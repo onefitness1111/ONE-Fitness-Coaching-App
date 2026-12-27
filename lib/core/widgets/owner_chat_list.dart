@@ -275,7 +275,8 @@ class _Row extends StatelessWidget {
                       Expanded(
                         child: Text(
                           row.title,
-                          maxLines: 1,
+                          maxLines: 2,
+                          softWrap: true,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 14,
@@ -298,7 +299,8 @@ class _Row extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     label,
-                    maxLines: 1,
+                    maxLines: 2,
+                    softWrap: true,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.gold),
                   ),

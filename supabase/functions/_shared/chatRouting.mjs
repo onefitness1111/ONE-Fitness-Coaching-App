@@ -3,7 +3,8 @@
 // The inbound text handler and the app-send texter both use these functions.
 // test/chat_routing.test.mjs walks the scenarios Coach Chris asked for.
 // Keep the wording of the business name identical to the app:
-// "ONE Fitness Marketplace" (the prefix already stored on messages).
+// "ONE Fitness | Coaching App". Older messages may still carry the
+// previous "ONE Fitness Marketplace" prefix.
 
 import { OWNER_DISPLAY_NAME, SMS_PREFIX } from "./businessName.mjs";
 import {

@@ -14,7 +14,7 @@ import "../../../core/utils/notification_triggers.dart";
 import "../../../core/widgets/widgets.dart";
 
 /// Staff Chat: coaches message each other and the business contact
-/// (ONE Fitness Marketplace). Marketplace messages reach the owner and go
+/// (ONE Fitness | Coaching App). Business messages reach the owner and go
 /// by In app or Email only, never SMS. A coach does not get a separate
 /// owner person in this list. The owner still messages coaches directly.
 /// Staff talking to each other may see a legal name when no coach name is set.
@@ -43,7 +43,7 @@ String staffTextSendError(Object error) {
 ///
 /// A coach keeps the business contact and other coaches. They do not get a
 /// separate tile for an owner profile (`role == "owner"`). That person is
-/// reached through ONE Fitness Marketplace (`id` "market", no recipient).
+/// reached through ONE Fitness | Coaching App (`id` "market", no recipient).
 /// The owner still sees every other owner and every coach.
 ///
 /// This list is only the new-chat picker. A direct thread that already
@@ -299,7 +299,7 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                    Text(title, softWrap: true, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
                     Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, color: AppColors.mute)),
                   ],
                 ),
@@ -349,7 +349,7 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
         if (_pick == "market")
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text("SMS isn't available for $kMarketplaceName.", style: TextStyle(fontSize: 11, color: AppColors.mute)),
+            child: Text("SMS isn't available for $kMarketplaceName.", softWrap: true, style: TextStyle(fontSize: 11, color: AppColors.mute)),
           ),
         const SizedBox(height: 14),
         FilledButton(
@@ -381,7 +381,7 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
           child: Row(
             children: [
               IconButton(onPressed: _close, icon: const Icon(LucideIcons.chevronLeft, size: 20)),
-              Expanded(child: Text(name, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
+              Expanded(child: Text(name, softWrap: true, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800))),
             ],
           ),
         ),
@@ -435,7 +435,7 @@ class _TeamChatScreenState extends State<TeamChatScreen> {
                 if (toMarket)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
-                    child: Text("SMS isn't available for $kMarketplaceName.", style: TextStyle(fontSize: 11, color: AppColors.mute)),
+                    child: Text("SMS isn't available for $kMarketplaceName.", softWrap: true, style: TextStyle(fontSize: 11, color: AppColors.mute)),
                   ),
                 ChatFormatToolbar(controller: _text, focusNode: _focus),
                 Row(

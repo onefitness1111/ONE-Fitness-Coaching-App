@@ -11,6 +11,7 @@
 //   supabase functions deploy calendar-feed --no-verify-jwt
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { resolvedBusinessName } from "../_shared/businessName.mjs";
 import {
   CACHE_CONTROL,
   businessTimeZone,
@@ -51,9 +52,12 @@ serve(async (req) => {
     const { data: settingsRow } = await admin.from("platform_settings")
       .select("data").eq("id", "global").maybeSingle();
     const tz = businessTimeZone(settingsRow?.data);
-    const businessName = settingsRow?.data?.workouts?.businessName
+    const storedBusinessName = settingsRow?.data?.workouts?.businessName
       || settingsRow?.data?.businessName
-      || "ONE Fitness";
+      || "";
+    const businessName = String(storedBusinessName).trim()
+      ? resolvedBusinessName(storedBusinessName)
+      : "ONE Fitness";
 
     const since = new Date(Date.now() - PAST_DAYS * 86400000).toISOString().slice(0, 10);
     const isStaff = profile.role === "coach" || profile.role === "owner";

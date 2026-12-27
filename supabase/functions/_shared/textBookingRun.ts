@@ -11,6 +11,7 @@ import { canText, loadTextPerson } from "./autoSms.ts";
 import { deliverBookingConfirmation } from "./bookingConfirmation.ts";
 import { clientToStaff, smsRecipientId } from "./chatRouting.mjs";
 import { loadParty } from "./chatPeople.ts";
+import { OWNER_DISPLAY_NAME } from "./businessName.mjs";
 import { sendPush } from "./sendPush.ts";
 import { sendSmsDetailed } from "./sendSms.ts";
 import { pushStaffForClientMessage } from "./staffAlert.ts";
@@ -190,7 +191,7 @@ async function say(
     }));
     if (error) console.warn(`text booking reply not saved: ${error.message}`);
   }
-  await sendPush(await pushTokens(admin, msg.client_id), "ONE Fitness Marketplace", reply.slice(0, 180), {
+  await sendPush(await pushTokens(admin, msg.client_id), OWNER_DISPLAY_NAME, reply.slice(0, 180), {
     type: "chat",
     message_id: msg.id,
     client_id: msg.client_id,

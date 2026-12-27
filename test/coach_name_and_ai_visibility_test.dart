@@ -23,7 +23,7 @@ void main() {
     expect(exposesLegalCoachName(shown: "Chris McCarthy Coach Chris", legalName: coach.name, coachName: coach.coachName), isTrue);
     expect(prefixMessage("Coach Chris", "see you at 6"), "Coach Chris: see you at 6");
     expect(prefixMessage("Coach Chris", "Coach Chris: see you at 6"), "Coach Chris: see you at 6");
-    expect(prefixMessage("ONE Fitness Marketplace", "We're open"), "ONE Fitness Marketplace: We're open");
+    expect(prefixMessage("ONE Fitness | Coaching App", "We're open"), "ONE Fitness | Coaching App: We're open");
   });
 
   test("only the owner sees the word AI", () {

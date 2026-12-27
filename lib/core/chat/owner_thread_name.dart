@@ -8,17 +8,18 @@ const kOwnerThreadNameForClients = kMarketplaceName;
 ///
 /// Messages carry their sender as a "Name: " prefix. When that name is the
 /// owner's (any of [ownerNames]) or a business label, it is shown as
-/// "ONE Fitness Marketplace: " instead. Anything else is left as it is.
+/// "ONE Fitness | Coaching App: " instead. Anything else is left as it is.
 String ownerThreadTextForClient(String text, {Iterable<String> ownerNames = const []}) {
   final labels = <String>{
     for (final n in ownerNames)
       if (n.trim().isNotEmpty) n.trim(),
     kMarketplaceName,
+    "ONE Fitness Marketplace",
     "ONE Fitness",
     // The short name used before Nov 27, 2026.
     "ONE Fitness Market",
   }.toList()
-    // Longest first, so "ONE Fitness Marketplace" wins over "ONE Fitness".
+    // Longest first, so "ONE Fitness | Coaching App" wins over "ONE Fitness".
     ..sort((a, b) => b.length.compareTo(a.length));
   final lead = text.length - text.trimLeft().length;
   final body = text.substring(lead);

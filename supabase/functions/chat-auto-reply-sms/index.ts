@@ -3,7 +3,7 @@
 // Deploying this replaces the live function. The live one texts
 // "Hey, your coach has received your message and will get back to you ASAP."
 // This one texts the message itself, prefixed with the sender's public name
-// ("Coach Chris: …", a client's name, or "ONE Fitness Marketplace: …").
+// ("Coach Chris: …", a client's name, or "ONE Fitness | Coaching App: …").
 //
 // Run the messaging migration first. Deploy with JWT verification OFF:
 //   supabase functions deploy chat-auto-reply-sms --no-verify-jwt

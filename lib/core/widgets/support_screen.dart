@@ -109,6 +109,7 @@ class SupportScreen extends ConsumerWidget {
                 children: [
                   Text(
                     settings.businessName.isEmpty ? "Call us" : "Call ${settings.businessName}",
+                    softWrap: true,
                     style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
                   ),
                   const SizedBox(height: 4),

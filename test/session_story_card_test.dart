@@ -293,6 +293,7 @@ void main() {
     expect(find.text("Powered by"), findsOneWidget);
     expect(find.text("ONE Fitness"), findsOneWidget);
     expect(find.text("The ONE Fitness Marketplace"), findsNothing);
+    expect(find.text("The ONE Fitness | Coaching App"), findsNothing);
     expect(find.textContaining("@"), findsNothing);
     expect(tester.takeException(), isNull);
   });

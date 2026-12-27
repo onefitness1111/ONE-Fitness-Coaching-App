@@ -28,7 +28,7 @@ function tokens(overrides = {}) {
 
 test("an 8-session package fills price, rate, purchase date and expiration", () => {
   const v = tokens();
-  assert.equal(v.business_name, "ONE Fitness Marketplace");
+  assert.equal(v.business_name, "ONE Fitness | Coaching App");
   assert.equal(v.package_price, "$640.00");
   assert.equal(v.billing_amount, "$640.00");
   assert.equal(v.session_rate, "$80.00");
@@ -85,7 +85,7 @@ test("a cancelled enrollment's old price is ignored", () => {
 test("a membership fills billing tokens, and does not invent a start date", () => {
   const v = planAgreementTokens({
     now: SIGNING_AT,
-    businessName: "ONE Fitness Marketplace",
+    businessName: "ONE Fitness | Coaching App",
     billingAnchorDay: 14,
     plan: {
       id: "p1",

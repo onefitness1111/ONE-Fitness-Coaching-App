@@ -1,4 +1,5 @@
 import "package:flutter_riverpod/flutter_riverpod.dart";
+import "../../core/utils/chat_channels.dart";
 import "../../core/utils/domain_labels.dart";
 import "../../core/utils/offered_catalog.dart";
 import "../../core/utils/package_renewal.dart";
@@ -113,7 +114,7 @@ class PlatformSettings {
     this.defaultWeightUnit = "lb",
     this.clientsCanSwapExercises = false,
     this.businessTimeZone = "America/Los_Angeles",
-    this.businessName = "ONE Fitness Marketplace",
+    this.businessName = kMarketplaceName,
     this.offeredSessionTypes = const ["semi-private", "one-on-one", "large-group"],
     this.offeredDisciplines = const ["personal-training", "boxing", "hike", "outdoor-hiit", "stretch", "stick-mobility", "yoga"],
     this.sessionTypeCaps = const {},

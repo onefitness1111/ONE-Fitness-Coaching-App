@@ -144,7 +144,7 @@ class _CoachChatScreenState extends ConsumerState<CoachChatScreen> {
   String _ownerQuery = "";
   String? _ownerCoachKey;
 
-  /// Coaches / owner / ONE Fitness Marketplace, and the staff messages
+  /// Coaches / owner / ONE Fitness | Coaching App, and the staff messages
   /// involving this person, so teammates sit in the same list as clients.
   List<Map<String, dynamic>> _staff = [];
   List<Map<String, dynamic>> _staffMessages = [];
@@ -1529,13 +1529,15 @@ class _ContextBar extends StatelessWidget {
               children: [
                 Text(
                   client.name,
-                  maxLines: 1,
+                  maxLines: 2,
+                  softWrap: true,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.txt),
                 ),
                 Text(
                   withLabel == null ? "via $channelLabel" : "$withLabel · via $channelLabel",
-                  maxLines: 1,
+                  maxLines: 2,
+                  softWrap: true,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 11, color: AppColors.mute),
                 ),

@@ -63,7 +63,7 @@ void main() {
     expect(find.text("SMS"), findsNothing);
     expect(find.text("In app"), findsOneWidget);
     expect(find.text("Email"), findsOneWidget);
-    expect(find.text("Texts aren't available for ONE Fitness Marketplace."), findsOneWidget);
+    expect(find.text("Texts aren't available for ONE Fitness | Coaching App."), findsOneWidget);
 
     await tester.tap(find.text("Add a phone number in Profile Settings to get texts"));
     expect(tapped, isTrue);

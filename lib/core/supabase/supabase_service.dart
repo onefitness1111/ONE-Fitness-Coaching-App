@@ -21,6 +21,7 @@ import "../programs/program_edit.dart";
 import "../calendar/calendar_sync_hooks.dart";
 import "../utils/challenge_utils.dart";
 import "../utils/date_utils.dart";
+import "../utils/chat_channels.dart";
 import "../utils/merge_token_utils.dart";
 import "../utils/open_spots.dart";
 import "../utils/sms_delivery.dart";
@@ -2387,8 +2388,9 @@ class SupabaseService {
           defaults.clientsCanSwapExercises,
       businessTimeZone:
           workouts["businessTimeZone"] as String? ?? defaults.businessTimeZone,
-      businessName:
-          workouts["businessName"] as String? ?? defaults.businessName,
+      businessName: resolvedBusinessDisplayName(
+        workouts["businessName"] as String? ?? defaults.businessName,
+      ),
       offeredSessionTypes:
           (services["offeredSessionTypes"] as List?)?.whereType<String>().toList() ?? defaults.offeredSessionTypes,
       offeredDisciplines:
@@ -5618,7 +5620,7 @@ class SupabaseService {
     return rows.map((r) => r.cast<String, dynamic>()).toList();
   }
 
-  /// [recipientId] null addresses the business (ONE Fitness Marketplace).
+  /// [recipientId] null addresses the business (ONE Fitness | Coaching App).
   static Future<void> sendStaffMessage({String? recipientId, required String body, String? channel}) async {
     final me = currentUser?.id;
     if (me == null) throw Exception("You're signed out — sign in and try again.");

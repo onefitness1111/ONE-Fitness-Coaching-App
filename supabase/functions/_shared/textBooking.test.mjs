@@ -472,7 +472,7 @@ test("the coach question stays open for the next message, from the app or by tex
     assert.notEqual(row.who, "client");
     assert.equal(row.who, "auto");
     assert.equal(row.channel, "auto");
-    assert.match(row.body, /^ONE Fitness Marketplace: /);
+    assert.match(row.body, /^ONE Fitness \| Coaching App: /);
     assert.equal(messageCameBySms({
       origin_channel: origin,
       channel: origin === "sms" ? "sms" : "inapp",

@@ -235,7 +235,7 @@ void main() {
         plan: eightSessions,
         now: signingAt,
       );
-      expect(v["business_name"], "ONE Fitness Marketplace");
+      expect(v["business_name"], "ONE Fitness | Coaching App");
       expect(v["package_price"], r"$640.00");
       expect(v["session_rate"], r"$80.00");
       expect(v["purchase_date"], "December 13, 2026");
@@ -245,7 +245,7 @@ void main() {
           "purchased on {{purchase_date}}, expiring on {{package_expiration}}.";
       expect(
         readableWaiverText(body, v),
-        r"ONE Fitness Marketplace charges $640.00 ($80.00 per session) "
+        r"ONE Fitness | Coaching App charges $640.00 ($80.00 per session) "
         "purchased on December 13, 2026, expiring on March 13, 2027.",
       );
       expect(readableWaiverText(body, v), isNot(contains("{{")));
@@ -316,7 +316,7 @@ void main() {
     test("a membership fills the billing tokens from the plan and the client", () {
       final v = buildMergeTokenValues(
         info: const ClientInfo(id: "c1", name: "Tina Smith", billingAnchorDay: 14),
-        businessName: "ONE Fitness Marketplace",
+        businessName: "ONE Fitness | Coaching App",
         plan: plan,
         now: signingAt,
       );
@@ -432,7 +432,7 @@ void main() {
       expect(buildMergeTokenValues(info: agreed, plan: program)["program_price"], r"$250.00");
     });
 
-    test("a missing business name falls back to the marketplace name", () {
+    test("a missing business name falls back to the coaching app name", () {
       final blank = buildMergeTokenValues(
         info: const ClientInfo(id: "c1", name: "Jordan Hale"),
         businessName: "  ",
@@ -444,6 +444,15 @@ void main() {
       );
       expect(blank["business_name"], kMarketplaceName);
       expect(missing["business_name"], kMarketplaceName);
+    });
+
+    test("the previous Marketplace name resolves to the coaching app name", () {
+      final v = buildMergeTokenValues(
+        info: const ClientInfo(id: "c1", name: "Jordan Hale"),
+        businessName: "ONE Fitness Marketplace",
+        plan: eightSessions,
+      );
+      expect(v["business_name"], kMarketplaceName);
     });
 
     test("the version hash is the raw template, and fill-in happens after it", () {

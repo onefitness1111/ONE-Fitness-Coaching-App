@@ -1,6 +1,6 @@
 /// Who a client may message.
 ///
-/// A new chat offers their coaches and ONE Fitness Marketplace. An owner
+/// A new chat offers their coaches and ONE Fitness | Coaching App. An owner
 /// profile is never a new contact. A direct thread that already exists with
 /// the owner stays in history and is not folded into Marketplace.
 class ClientRecipients {

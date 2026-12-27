@@ -74,7 +74,7 @@ test("3. an untagged text at 6h01m goes to Business Chat and texts the owner", (
   assert.equal(reply.message.senderId, "sam");
   assert.equal(reply.sms.length, 1);
   assert.equal(reply.sms[0].toId, "owner");
-  assert.equal(reply.sms[0].body, "New message from Sam in ONE Fitness Marketplace.");
+  assert.equal(reply.sms[0].body, "New message from Sam in ONE Fitness | Coaching App.");
 });
 
 test("4. @CoachChris reaches Coach Chris even when nothing is active", () => {
@@ -234,7 +234,7 @@ test("an unknown number gets the signup text and the owner gets a notice", () =>
   const book = gym();
   const lead = book.receiveSms({ fromId: null, phone: "+15559990000", text: "Do you have openings?", now: T0 });
   assert.equal(lead.kind, "lead");
-  assert.match(lead.twiml, /not a ONE Fitness Marketplace client yet/);
+  assert.match(lead.twiml, /not a ONE Fitness | Coaching App client yet/);
   assert.match(lead.twiml, /https:\/\/apps\.apple\.com\/app\/one-fitness-marketplace\/id6811959585/);
   assert.equal(/APP_STORE_LINK|GOOGLE_PLAY_LINK/.test(lead.twiml), false);
   // Not on Google Play yet: Android phones get the website.
@@ -300,7 +300,7 @@ test("the tagged coach's text names the client", () => {
   const book = gym();
   const sent = book.sendApp({ fromId: "owner", toId: "sam", text: "@CoachChris can you take this one?", now: T0 });
   const coachText = sent.sms.find((row) => row.toId === "chris");
-  assert.equal(coachText.body, "ONE Fitness Marketplace: @CoachChris can you take this one? (re: Sam)");
+  assert.equal(coachText.body, "ONE Fitness | Coaching App: @CoachChris can you take this one? (re: Sam)");
 });
 
 test("planTextsForSavedMessage opens a reply route for any owner tag on a client thread", () => {
@@ -355,7 +355,7 @@ test("the owner can tag a coach in Business Chat to pass the message along", () 
   assert.equal(sent.sms.some((row) => row.toId === "chris"), true);
   const coachThread = book.messages.filter((m) => m.conversationKey === book.convoBetween("sam", "chris").key);
   assert.equal(coachThread.length, 1);
-  assert.match(coachThread[0].body, /ONE Fitness Marketplace: @CoachChris/);
+  assert.match(coachThread[0].body, /ONE Fitness | Coaching App: @CoachChris/);
 });
 
 test("names ignore case and spaces, and a longer coach name wins", () => {
@@ -671,7 +671,7 @@ test("a saved in-app client message texts staff with the coach-facing name", () 
     coaches: [],
     includeSms: true,
   });
-  assert.equal(notice.sms[0].body, "New message from Sam in ONE Fitness Marketplace.");
+  assert.equal(notice.sms[0].body, "New message from Sam in ONE Fitness | Coaching App.");
 });
 
 test("staff to client still follows the channel picker and client consent", () => {
