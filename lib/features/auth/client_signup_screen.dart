@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../core/analytics/meta_events.dart";
+import "../../core/motion/signin_shatter_logic.dart";
 import "../../core/legal/sms_consent.dart";
 import "../../core/legal/terms_screen.dart";
 import "../../core/legal/terms_text.dart";
@@ -197,16 +198,18 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
       // Load the new account while this page is still showing. It used to
       // close itself first, so the login screen appeared while loading —
       // and stayed there if anything about the load was slow or failed.
-      await loadAndSeedCoreData(ref);
-      if (!ref.read(clientSignedInProvider)) {
-        // Signup didn't leave a session behind (or it hadn't settled yet):
-        // sign in with the details just entered, then load again.
-        await SupabaseService.signIn(email, password);
+      await armSignInShatter(SignInShatterMode.tap, () async {
         await loadAndSeedCoreData(ref);
-      }
-      if (!ref.read(clientSignedInProvider)) {
-        throw Exception("Your account was created, but we couldn't open it just now. Please sign in with the email and password you chose.");
-      }
+        if (!ref.read(clientSignedInProvider)) {
+          // Signup didn't leave a session behind (or it hadn't settled yet):
+          // sign in with the details just entered, then load again.
+          await SupabaseService.signIn(email, password);
+          await loadAndSeedCoreData(ref);
+        }
+        if (!ref.read(clientSignedInProvider)) {
+          throw Exception("Your account was created, but we couldn't open it just now. Please sign in with the email and password you chose.");
+        }
+      });
       // Only now leave the signup page — straight into the app.
       ref.read(clientSigningUpProvider.notifier).set(false);
     } catch (e) {

@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/auth/biometric_sign_in.dart";
+import "../../../core/motion/signin_shatter_logic.dart";
 import "../../../core/auth/password_rules.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
@@ -105,19 +106,21 @@ class _TrainerAuthScreenState extends ConsumerState<TrainerAuthScreen> {
     final email = _email.text.trim();
     final password = _password.text;
     try {
-      await SupabaseService.signIn(email, password);
-      if (mounted) {
-        await offerBiometricEnableAfterPasswordSignIn(
-          context: context,
-          biometric: ref.read(biometricSignInProvider),
-          role: BiometricAccountRole.coach,
-          email: email,
-        );
-      }
-      // The role read overlaps the first data round. A non-coach account
-      // is signed out inside loadAndSeedCoreData.
-      final roleF = SupabaseService.currentRole();
-      await loadAndSeedCoreData(ref, knownRole: "coach", roleGate: roleF);
+      await armSignInShatter(SignInShatterMode.tap, () async {
+        await SupabaseService.signIn(email, password);
+        if (mounted) {
+          await offerBiometricEnableAfterPasswordSignIn(
+            context: context,
+            biometric: ref.read(biometricSignInProvider),
+            role: BiometricAccountRole.coach,
+            email: email,
+          );
+        }
+        // The role read overlaps the first data round. A non-coach account
+        // is signed out inside loadAndSeedCoreData.
+        final roleF = SupabaseService.currentRole();
+        await loadAndSeedCoreData(ref, knownRole: "coach", roleGate: roleF);
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -150,19 +153,24 @@ class _TrainerAuthScreenState extends ConsumerState<TrainerAuthScreen> {
     }
     final session = unlocked.session!;
     try {
-      await restoreUnlockedBiometricSession(session);
-      final roleF = SupabaseService.currentRole();
-      await loadAndSeedCoreData(ref, knownRole: "coach", roleGate: roleF);
+      await armSignInShatter(SignInShatterMode.auto, () async {
+        await restoreUnlockedBiometricSession(session);
+        final roleF = SupabaseService.currentRole();
+        await loadAndSeedCoreData(ref, knownRole: "coach", roleGate: roleF);
+      });
     } catch (e) {
       // Face ID restored the session. A verified authenticator still needs
       // the 6-digit code on StaffMfaScreen — do not drop Face ID for that.
       if (e is BiometricMfaRequired) {
         try {
+          SignInShatterGate.instance.arm(SignInShatterMode.auto);
           final roleF = SupabaseService.currentRole();
           await loadAndSeedCoreData(ref, knownRole: "coach", roleGate: roleF);
           if (mounted) setState(() => _busy = false);
           return;
-        } catch (_) {}
+        } catch (_) {
+          SignInShatterGate.instance.disarm();
+        }
       }
       await biometric.clearSession(BiometricAccountRole.coach);
       if (!mounted) return;
@@ -192,17 +200,19 @@ class _TrainerAuthScreenState extends ConsumerState<TrainerAuthScreen> {
     final email = _ownerEmail.text.trim();
     final password = _ownerPassword.text;
     try {
-      await SupabaseService.signIn(email, password);
-      if (mounted) {
-        await offerBiometricEnableAfterPasswordSignIn(
-          context: context,
-          biometric: ref.read(biometricSignInProvider),
-          role: BiometricAccountRole.owner,
-          email: email,
-        );
-      }
-      final roleF = SupabaseService.currentRole();
-      await loadAndSeedCoreData(ref, knownRole: "owner", roleGate: roleF);
+      await armSignInShatter(SignInShatterMode.tap, () async {
+        await SupabaseService.signIn(email, password);
+        if (mounted) {
+          await offerBiometricEnableAfterPasswordSignIn(
+            context: context,
+            biometric: ref.read(biometricSignInProvider),
+            role: BiometricAccountRole.owner,
+            email: email,
+          );
+        }
+        final roleF = SupabaseService.currentRole();
+        await loadAndSeedCoreData(ref, knownRole: "owner", roleGate: roleF);
+      });
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -236,19 +246,24 @@ class _TrainerAuthScreenState extends ConsumerState<TrainerAuthScreen> {
     }
     final session = unlocked.session!;
     try {
-      await restoreUnlockedBiometricSession(session);
-      final roleF = SupabaseService.currentRole();
-      await loadAndSeedCoreData(ref, knownRole: "owner", roleGate: roleF);
+      await armSignInShatter(SignInShatterMode.auto, () async {
+        await restoreUnlockedBiometricSession(session);
+        final roleF = SupabaseService.currentRole();
+        await loadAndSeedCoreData(ref, knownRole: "owner", roleGate: roleF);
+      });
     } catch (e) {
       // Face ID restored the session. A verified authenticator still needs
       // the 6-digit code on StaffMfaScreen — do not drop Face ID for that.
       if (e is BiometricMfaRequired) {
         try {
+          SignInShatterGate.instance.arm(SignInShatterMode.auto);
           final roleF = SupabaseService.currentRole();
           await loadAndSeedCoreData(ref, knownRole: "owner", roleGate: roleF);
           if (mounted) setState(() => _ownerBusy = false);
           return;
-        } catch (_) {}
+        } catch (_) {
+          SignInShatterGate.instance.disarm();
+        }
       }
       await biometric.clearSession(BiometricAccountRole.owner);
       if (!mounted) return;
