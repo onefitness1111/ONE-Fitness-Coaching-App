@@ -17,6 +17,8 @@ import "signin_shatter_logic.dart";
 const _surface = Color(0xFF000000);
 const _surfaceEdge = Color(0xFF08080A);
 const _crack = Color(0xFFFFFFFF);
+const _silver = Color(0xFFD8D8DE);
+const _glass = Color(0xFF121216);
 
 void _haptic(Future<void> Function() haptic) {
   try {
@@ -56,7 +58,11 @@ class SignInShatterPainter extends CustomPainter {
     }
 
     if (stage > 0 && shatterT <= 0) {
+      if (stage >= 2) {
+        _paintFacets(canvas, size, appear: crackT.clamp(0.0, 1.0));
+      }
       _paintCracks(canvas, size);
+      _paintImpactCore(canvas, appear: crackT.clamp(0.0, 1.0));
     }
 
     if (shatterT > 0) {
@@ -64,10 +70,65 @@ class SignInShatterPainter extends CustomPainter {
     }
   }
 
+  void _paintGlassSheen(Canvas canvas, Size size) {
+    canvas.drawRect(
+      Offset.zero & size,
+      Paint()
+        ..shader = ui.Gradient.linear(
+          Offset(size.width * 0.08, 0),
+          Offset(size.width * 0.72, size.height * 0.55),
+          [
+            _silver.withValues(alpha: 0.10),
+            _silver.withValues(alpha: 0.0),
+            _crack.withValues(alpha: 0.04),
+          ],
+          const [0.0, 0.42, 1.0],
+        ),
+    );
+  }
+
+  void _paintFacets(Canvas canvas, Size size, {required double appear}) {
+    _paintGlassSheen(canvas, size);
+    for (final shard in network.shards) {
+      if (shard.vertices.length < 3) continue;
+      final path = Path()..addPolygon(shard.vertices, true);
+      final fill = Color.lerp(
+        const Color(0xFF050507),
+        const Color(0xFF3C3C44),
+        0.22 + shard.sheen * 0.62,
+      )!;
+      canvas.drawPath(path, Paint()..color = fill.withValues(alpha: appear));
+      final bounds = path.getBounds();
+      if (bounds.isEmpty) continue;
+      canvas.drawPath(
+        path,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            bounds.topLeft,
+            bounds.bottomRight,
+            [
+              _crack.withValues(alpha: 0.04 * appear),
+              _silver.withValues(alpha: 0.42 * shard.sheen * appear),
+              _crack.withValues(alpha: 0.0),
+            ],
+            const [0.0, 0.36, 1.0],
+          ),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = _surface.withValues(alpha: 0.55 * appear)
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6,
+      );
+    }
+  }
+
   void _paintCracks(Canvas canvas, Size size) {
     final appear = crackT.clamp(0.0, 1.0);
     if (appear <= 0) return;
     final maxDist = network.size.longestSide;
+    if (stage == 1) _paintGlassSheen(canvas, size);
 
     for (final segment in network.segmentsForStage(stage)) {
       if (segment.points.length < 2) continue;
@@ -77,25 +138,26 @@ class SignInShatterPainter extends CustomPainter {
       }
 
       final taper = (1.0 - (segment.distance / maxDist).clamp(0.0, 1.0));
-      final core = 0.7 + 1.7 * taper;
+      final core = (0.55 + 1.55 * taper) * segment.weight;
       final fade = appear;
+      final heavy = stage >= 2;
 
       canvas.drawPath(
         drawn,
         Paint()
-          ..color = _crack.withValues(alpha: 0.16 * fade * appear)
+          ..color = _silver.withValues(alpha: (heavy ? 0.22 : 0.14) * fade)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = core + 7.5
+          ..strokeWidth = core + (heavy ? 5.4 : 3.6)
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3.2),
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.4),
       );
       canvas.drawPath(
         drawn,
         Paint()
-          ..color = _crack.withValues(alpha: 0.42 * fade)
+          ..color = _crack.withValues(alpha: (heavy ? 0.55 : 0.38) * fade)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = core + 2.4
+          ..strokeWidth = core + (heavy ? 1.8 : 1.1)
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round,
       );
@@ -109,26 +171,39 @@ class SignInShatterPainter extends CustomPainter {
           ..strokeJoin = StrokeJoin.round,
       );
     }
+  }
 
-    final bloom = Paint()
-      ..color = _crack.withValues(alpha: 0.22 * appear * (shatterT <= 0 ? 1 : (1 - shatterT)))
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 16);
-    canvas.drawCircle(network.origin, 10 + 8.0 * stage, bloom);
+  void _paintImpactCore(Canvas canvas, {required double appear}) {
+    if (appear <= 0) return;
+    final radius = stage >= 2 ? 34.0 : 22.0;
     canvas.drawCircle(
       network.origin,
-      2.2 + stage * 0.6,
-      Paint()..color = _crack.withValues(alpha: appear),
+      radius,
+      Paint()
+        ..color = _crack.withValues(alpha: 0.28 * appear)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
+    );
+    canvas.drawCircle(
+      network.origin,
+      stage >= 2 ? 8 : 5.5,
+      Paint()..color = _crack.withValues(alpha: 0.92 * appear),
+    );
+    canvas.drawCircle(
+      network.origin,
+      stage >= 2 ? 4.5 : 3.2,
+      Paint()..color = _silver.withValues(alpha: appear),
     );
   }
 
   void _paintShards(Canvas canvas, Size size) {
-    for (final shard in network.shards) {
+    void paintShard(SignInShatterShard shard, {required bool micro}) {
       final local = ((shatterT - shard.delay) / (1.0 - shard.delay)).clamp(0.0, 1.0);
       final eased = motionLuxuryCurve.transform(local);
       final dir = shard.centroid - network.origin;
       final mag = dir.distance == 0 ? 1.0 : dir.distance;
       final unit = dir / mag;
-      final fly = unit * (70 + 260 * eased) + Offset(0, 180 * eased * eased);
+      final fly = unit * ((micro ? 40 : 70) + (micro ? 180 : 260) * eased) +
+          Offset(0, (micro ? 120 : 180) * eased * eased);
       final path = Path()..addPolygon(shard.vertices, true);
 
       canvas.save();
@@ -137,17 +212,42 @@ class SignInShatterPainter extends CustomPainter {
       canvas.scale(1.0 + 0.04 * eased);
       canvas.translate(-shard.centroid.dx, -shard.centroid.dy);
 
-      final opacity = (1.0 - eased * 0.15).clamp(0.0, 1.0);
-      canvas.drawPath(path, Paint()..color = _surface.withValues(alpha: opacity));
+      final opacity = (1.0 - eased * 0.18).clamp(0.0, 1.0);
+      final fill = Color.lerp(_surface, _glass, 0.4 + shard.sheen * 0.4)!;
+      canvas.drawPath(path, Paint()..color = fill.withValues(alpha: opacity));
+      final bounds = path.getBounds();
+      if (!bounds.isEmpty) {
+        canvas.drawPath(
+          path,
+          Paint()
+            ..shader = ui.Gradient.linear(
+              bounds.topLeft,
+              bounds.bottomRight,
+              [
+                _crack.withValues(alpha: 0.0),
+                _silver.withValues(alpha: 0.34 * shard.sheen * opacity),
+                _crack.withValues(alpha: 0.0),
+              ],
+              const [0.0, 0.4, 1.0],
+            ),
+        );
+      }
       canvas.drawPath(
         path,
         Paint()
-          ..color = _crack.withValues(alpha: 0.88 * opacity)
+          ..color = _crack.withValues(alpha: 0.92 * opacity)
           ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.15
+          ..strokeWidth = micro ? 0.8 : 1.25
           ..strokeJoin = StrokeJoin.miter,
       );
       canvas.restore();
+    }
+
+    for (final shard in network.shards) {
+      paintShard(shard, micro: false);
+    }
+    for (final shard in network.microShards) {
+      paintShard(shard, micro: true);
     }
   }
 
@@ -188,7 +288,6 @@ class SignInShatterOverlayState extends State<SignInShatterOverlay>
   SignInShatterNetwork? network;
   Size? lastSize;
   Timer? _auto2;
-  Timer? _auto3;
   Timer? _shatterHold;
   double shakeAmp = 0;
   bool _done = false;
@@ -221,9 +320,6 @@ class SignInShatterOverlayState extends State<SignInShatterOverlay>
         _auto2 = Timer(motionShatterStageGap, () {
           if (mounted) _fireStage(machine.origin);
         });
-        _auto3 = Timer(motionShatterStageGap * 2, () {
-          if (mounted) _fireStage(machine.origin);
-        });
       }
     });
   }
@@ -231,7 +327,6 @@ class SignInShatterOverlayState extends State<SignInShatterOverlay>
   @override
   void dispose() {
     _auto2?.cancel();
-    _auto3?.cancel();
     _shatterHold?.cancel();
     crack.dispose();
     shatter.dispose();
@@ -266,13 +361,11 @@ class SignInShatterOverlayState extends State<SignInShatterOverlay>
       ..duration = motionDurationOf(context, motionShatterCrack)
       ..forward(from: 0);
     if (next == 1) {
-      _haptic(HapticFeedback.lightImpact);
-    } else if (next == 2) {
-      shakeAmp = 3.2;
+      shakeAmp = 3.4;
       shake.forward(from: 0);
       _haptic(HapticFeedback.mediumImpact);
-    } else if (next == 3) {
-      shakeAmp = 6.0;
+    } else if (next == 2) {
+      shakeAmp = 6.4;
       shake.forward(from: 0);
       _haptic(HapticFeedback.heavyImpact);
       _shatterHold = Timer(motionShatterCrack, _beginShatter);
@@ -372,7 +465,7 @@ class _TapPrompt extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const Text(
-            "Tap 3 times to enter",
+            "Tap twice to enter",
             style: TextStyle(
               color: _crack,
               fontSize: 16,
@@ -385,7 +478,7 @@ class _TapPrompt extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (var i = 0; i < 3; i++) ...[
+              for (var i = 0; i < 2; i++) ...[
                 if (i > 0) const SizedBox(width: 10),
                 Container(
                   width: 8,
@@ -680,7 +773,7 @@ class _SampleCard extends StatelessWidget {
   }
 }
 
-/// Plays Face ID auto-crack, then the interactive 3-tap shatter.
+/// Plays Face ID auto-crack, then the interactive 2-tap shatter.
 class SignInShatterDemo extends StatefulWidget {
   const SignInShatterDemo({super.key});
 
@@ -726,7 +819,7 @@ class SignInShatterDemoState extends State<SignInShatterDemo> {
             bottom: 28,
             child: IgnorePointer(
               child: Text(
-                _pass == 0 ? "Face ID  ·  hands-free auto-crack" : "Standard sign-in  ·  tap 3 times",
+                _pass == 0 ? "Face ID  ·  hands-free auto-crack" : "Standard sign-in  ·  tap twice",
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white.withValues(alpha: _overlay ? 0.0 : 0.72),

@@ -86,14 +86,14 @@ const motionDragSettle = Duration(milliseconds: 280);
 /// Fraction of the track the thumb must cross before a release confirms.
 const swipeConfirmThreshold = 0.82;
 
-/// Sign-in shatter. Face ID fires three escalating cracks, then the
-/// surface splits. Crisp ease-out, zero bounce.
-const motionShatterStageGap = Duration(milliseconds: 400);
+/// Sign-in shatter. Face ID hits the spiderweb, then the full-screen
+/// tempered-glass break. Crisp ease-out, zero bounce.
+const motionShatterStageGap = Duration(milliseconds: 420);
 const motionShatterCrack = Duration(milliseconds: 160);
-const motionShatterBreak = Duration(milliseconds: 380);
+const motionShatterBreak = Duration(milliseconds: 420);
 const motionShatterShake = Duration(milliseconds: 180);
 const motionShatterFade = Duration(milliseconds: 220);
-const motionShatterAutoTotal = Duration(milliseconds: 1200);
+const motionShatterAutoTotal = Duration(milliseconds: 1180);
 
 bool reduceMotionOf(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context);

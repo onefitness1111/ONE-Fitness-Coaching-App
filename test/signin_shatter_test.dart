@@ -37,8 +37,8 @@ void main() {
     AppColors.apply(AppPalette.dark);
   });
 
-  group("3-stage state machine", () {
-    test("tap mode waits, then advances exactly three stages", () {
+  group("2-stage state machine", () {
+    test("tap mode waits, then advances exactly two cracks", () {
       final machine = SignInShatterMachine(
         mode: SignInShatterMode.tap,
         reduceMotion: false,
@@ -49,7 +49,6 @@ void main() {
       expect(machine.advance(tapOrigin: const Offset(40, 80)), 1);
       expect(machine.origin, const Offset(40, 80));
       expect(machine.advance(), 2);
-      expect(machine.advance(), 3);
       expect(machine.acceptsTap, isFalse);
       expect(machine.advance(), isNull);
       machine.beginShatter();
@@ -68,7 +67,7 @@ void main() {
       expect(machine.showPrompt, isFalse);
       expect(machine.advance(), 1);
       expect(machine.advance(), 2);
-      expect(machine.advance(), 3);
+      expect(machine.advance(), isNull);
     });
 
     test("Reduce Motion skips the crack machine", () {
@@ -81,25 +80,22 @@ void main() {
       expect(machine.advance(), isNull);
     });
 
-    test("network grows from a local cluster to the screen edges", () {
+    test("crack 1 reaches the screen edges and crack 2 densifies the glass", () {
       const size = Size(390, 844);
       const origin = Offset(200, 360);
       final network = generateSignInShatterNetwork(origin: origin, size: size);
       expect(network.segmentsForStage(1), isNotEmpty);
       expect(
-        network.segmentsForStage(3).length,
+        network.segmentsForStage(2).length,
         greaterThan(network.segmentsForStage(1).length),
       );
       final stage1Max = network
           .segmentsForStage(1)
           .map((s) => s.distance)
           .reduce((a, b) => a > b ? a : b);
-      final stage3Max = network
-          .segmentsForStage(3)
-          .map((s) => s.distance)
-          .reduce((a, b) => a > b ? a : b);
-      expect(stage3Max, greaterThan(stage1Max));
+      expect(stage1Max, greaterThan(size.shortestSide * 0.35));
       expect(network.shards, isNotEmpty);
+      expect(network.microShards, isNotEmpty);
     });
   });
 
@@ -126,7 +122,7 @@ void main() {
   });
 
   group("overlay modes", () {
-    testWidgets("3-tap mode shows the prompt and advances on each tap", (tester) async {
+    testWidgets("2-tap mode shows the prompt and advances on each tap", (tester) async {
       var done = false;
       await tester.pumpWidget(_app(
         Stack(
@@ -140,7 +136,7 @@ void main() {
         ),
       ));
       await tester.pump();
-      expect(find.text("Tap 3 times to enter"), findsOneWidget);
+      expect(find.text("Tap twice to enter"), findsOneWidget);
       expect(find.byKey(const Key("signin-shatter-prompt")), findsOneWidget);
 
       final overlay = tester.state<SignInShatterOverlayState>(
@@ -149,15 +145,11 @@ void main() {
       await tester.tapAt(const Offset(180, 320));
       await tester.pump();
       expect(overlay.debugMachine.stage, 1);
-      expect(find.text("Tap 3 times to enter"), findsNothing);
+      expect(find.text("Tap twice to enter"), findsNothing);
 
       await tester.tapAt(const Offset(210, 400));
       await tester.pump();
       expect(overlay.debugMachine.stage, 2);
-
-      await tester.tapAt(const Offset(160, 280));
-      await tester.pump();
-      expect(overlay.debugMachine.stage, 3);
 
       await tester.pump(const Duration(milliseconds: 160));
       await tester.pump(const Duration(milliseconds: 400));
@@ -165,7 +157,7 @@ void main() {
       expect(done, isTrue);
     });
 
-    testWidgets("Face ID auto-crack fires all three stages without taps", (tester) async {
+    testWidgets("Face ID auto-crack fires both cracks without taps", (tester) async {
       var done = false;
       await tester.pumpWidget(_app(
         Stack(
@@ -184,12 +176,10 @@ void main() {
         find.byType(SignInShatterOverlay),
       );
       expect(overlay.debugMachine.stage, 1);
-      expect(find.text("Tap 3 times to enter"), findsNothing);
+      expect(find.text("Tap twice to enter"), findsNothing);
 
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 420));
       expect(overlay.debugMachine.stage, 2);
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(overlay.debugMachine.stage, 3);
       await tester.pump(const Duration(milliseconds: 160));
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
@@ -212,7 +202,7 @@ void main() {
         reduceMotion: true,
       ));
       await tester.pump();
-      expect(find.text("Tap 3 times to enter"), findsNothing);
+      expect(find.text("Tap twice to enter"), findsNothing);
       expect(find.byKey(const Key("signin-shatter-overlay")), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 220));
       await tester.pumpAndSettle();
@@ -248,7 +238,7 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
       expect(find.byKey(const Key("signin-shatter-overlay")), findsOneWidget);
-      expect(find.text("Tap 3 times to enter"), findsOneWidget);
+      expect(find.text("Tap twice to enter"), findsOneWidget);
     });
 
     testWidgets("settings off skips the overlay after sign-in", (tester) async {

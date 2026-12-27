@@ -6,10 +6,10 @@ import "package:shared_preferences/shared_preferences.dart";
 
 /// How the shatter overlay is driven after a completed sign-in.
 enum SignInShatterMode {
-  /// Face ID / biometric: three cracks fire on their own.
+  /// Face ID / biometric: two cracks fire on their own.
   auto,
 
-  /// Email, password, Apple, Google, or signup: three taps.
+  /// Email, password, Apple, Google, or signup: two taps.
   tap,
 }
 
@@ -97,7 +97,7 @@ Future<T> armSignInShatter<T>(
   }
 }
 
-/// Pure 3-stage state machine. The overlay widget owns timing and paint.
+/// Pure 2-stage state machine. The overlay widget owns timing and paint.
 class SignInShatterMachine {
   SignInShatterMachine({
     required this.mode,
@@ -122,7 +122,7 @@ class SignInShatterMachine {
       mode == SignInShatterMode.tap &&
       (phase == SignInShatterPhase.waiting ||
           phase == SignInShatterPhase.cracking) &&
-      stage < 3;
+      stage < 2;
 
   bool get showPrompt =>
       !reduceMotion &&
@@ -137,8 +137,7 @@ class SignInShatterMachine {
         phase == SignInShatterPhase.done) {
       return null;
     }
-    if (mode == SignInShatterMode.tap && stage >= 3) return null;
-    if (mode == SignInShatterMode.auto && stage >= 3) return null;
+    if (stage >= 2) return null;
     if (tapOrigin != null) origin = tapOrigin;
     stage += 1;
     phase = SignInShatterPhase.cracking;
@@ -147,7 +146,7 @@ class SignInShatterMachine {
 
   void beginShatter() {
     if (reduceMotion) return;
-    if (stage < 3) return;
+    if (stage < 2) return;
     phase = SignInShatterPhase.shattering;
   }
 
@@ -162,6 +161,7 @@ class SignInShatterSegment {
     required this.points,
     required this.stage,
     required this.distance,
+    this.weight = 1,
   });
 
   final List<Offset> points;
@@ -169,6 +169,9 @@ class SignInShatterSegment {
 
   /// Mean distance from the impact origin, used to taper stroke width.
   final double distance;
+
+  /// Hairline vs medium fracture.
+  final double weight;
 }
 
 /// A black polygon shard with a white fractured rim.
@@ -178,6 +181,7 @@ class SignInShatterShard {
     required this.centroid,
     required this.spin,
     required this.delay,
+    this.sheen = 0.4,
   });
 
   final List<Offset> vertices;
@@ -186,6 +190,9 @@ class SignInShatterShard {
 
   /// 0–0.28 of the shatter timeline. Outer shards leave first.
   final double delay;
+
+  /// Specular catch, 0–1. Higher shards read as brighter glass facets.
+  final double sheen;
 }
 
 /// Precomputed spiderweb and shard mesh for one impact origin and size.
@@ -195,18 +202,24 @@ class SignInShatterNetwork {
     required this.size,
     required this.segments,
     required this.shards,
+    required this.microShards,
   });
 
   final Offset origin;
   final Size size;
   final List<SignInShatterSegment> segments;
   final List<SignInShatterShard> shards;
+  final List<SignInShatterShard> microShards;
 
   Iterable<SignInShatterSegment> segmentsForStage(int stage) =>
       segments.where((s) => s.stage <= stage);
 }
 
-/// Builds a deterministic spiderweb from [origin] across [size].
+/// Builds a deterministic tempered-glass fracture from [origin] across [size].
+///
+/// Stage 1 is the heavy spiderweb: pulverized core, tight rings, jagged
+/// branches to every edge. Stage 2 densifies that web into reflective
+/// glass panes that then shatter.
 SignInShatterNetwork generateSignInShatterNetwork({
   required Offset origin,
   required Size size,
@@ -222,103 +235,160 @@ SignInShatterNetwork generateSignInShatterNetwork({
   );
   final rng = math.Random(seed ^ impact.dx.round() * 73856093 ^ impact.dy.round() * 19349663);
   final maxReach = _maxReach(impact, safeSize);
-  const spokeCount = 13;
+  const spokeCount = 16;
   final angles = <double>[];
   for (var i = 0; i < spokeCount; i++) {
     final base = (i / spokeCount) * math.pi * 2;
-    angles.add(base + (rng.nextDouble() - 0.5) * 0.28);
+    angles.add(base + (rng.nextDouble() - 0.5) * 0.42);
   }
 
-  // Fractions of each ray's own length to the screen edge, so stage 3
-  // actually reaches all four sides instead of stopping on a circle.
-  const ringFactors = <double>[0.12, 0.22, 0.36, 0.52, 0.70, 0.86, 1.0];
-  final edgeHits = <Offset>[
-    for (final angle in angles)
-      _edgePoint(impact, impact + Offset(math.cos(angle), math.sin(angle)), safeSize),
-  ];
+  final rays = <List<Offset>>[];
+  for (var s = 0; s < spokeCount; s++) {
+    final edge = _edgePoint(
+      impact,
+      impact + Offset(math.cos(angles[s]), math.sin(angles[s])),
+      safeSize,
+    );
+    rays.add(_jaggedRay(impact, angles[s], edge, safeSize, rng));
+  }
 
   Offset pointOnRay(int spoke, double factor) {
-    final edge = edgeHits[spoke];
-    final jitter = factor >= 0.999
-        ? Offset.zero
-        : Offset(
-            (rng.nextDouble() - 0.5) * 10,
-            (rng.nextDouble() - 0.5) * 10,
-          );
-    final p = Offset.lerp(impact, edge, factor.clamp(0.0, 1.0))! + jitter;
-    return Offset(
-      p.dx.clamp(0.0, safeSize.width),
-      p.dy.clamp(0.0, safeSize.height),
+    final pts = rays[spoke];
+    if (pts.length < 2) return pts.first;
+    final target = factor.clamp(0.0, 1.0) * (pts.length - 1);
+    final i = target.floor().clamp(0, pts.length - 2);
+    final t = target - i;
+    return Offset.lerp(pts[i], pts[i + 1], t)!;
+  }
+
+  final segments = <SignInShatterSegment>[];
+
+  void addSeg(List<Offset> points, int stage, {double weight = 1}) {
+    if (points.length < 2) return;
+    var dist = 0.0;
+    for (final p in points) {
+      dist += (p - impact).distance;
+    }
+    segments.add(SignInShatterSegment(
+      points: points,
+      stage: stage,
+      distance: dist / points.length,
+      weight: weight,
+    ));
+  }
+
+  // Primary jagged fractures running to the screen edges.
+  for (var s = 0; s < spokeCount; s++) {
+    addSeg(rays[s], 1, weight: 1.15);
+  }
+
+  // Tight concentric bullseye rings around the pulverized core.
+  const bullseye = <double>[0.035, 0.06, 0.09, 0.13, 0.18];
+  for (final factor in bullseye) {
+    final ring = <Offset>[
+      for (var s = 0; s < spokeCount; s++)
+        pointOnRay(s, factor + (rng.nextDouble() - 0.5) * 0.012),
+    ];
+    for (var s = 0; s < spokeCount; s++) {
+      addSeg(_kink(ring[s], ring[(s + 1) % spokeCount], rng, 1), 1, weight: 0.85);
+    }
+  }
+
+  // Pulverized micro-fracture star at the impact.
+  for (var i = 0; i < 28; i++) {
+    final angle = rng.nextDouble() * math.pi * 2;
+    final len = 6 + rng.nextDouble() * 22;
+    final end = impact + Offset(math.cos(angle), math.sin(angle)) * len;
+    addSeg(_kink(impact, end, rng, 1), 1, weight: 0.55);
+  }
+
+  // Organic branching forks and irregular cross-cracks. Not wheel spokes.
+  for (var s = 0; s < spokeCount; s++) {
+    final forks = 2 + rng.nextInt(3);
+    for (var f = 0; f < forks; f++) {
+      final start = pointOnRay(s, 0.22 + rng.nextDouble() * 0.62);
+      final heading = angles[s] + (rng.nextBool() ? 1 : -1) * (0.45 + rng.nextDouble() * 0.7);
+      final len = 36 + rng.nextDouble() * 110;
+      var end = start + Offset(math.cos(heading), math.sin(heading)) * len;
+      end = Offset(end.dx.clamp(0, safeSize.width), end.dy.clamp(0, safeSize.height));
+      addSeg(_kink(start, end, rng, 2), 1, weight: 0.7);
+      if (rng.nextDouble() < 0.55) {
+        final mid = Offset.lerp(start, end, 0.45 + rng.nextDouble() * 0.3)!;
+        final side = heading + (rng.nextBool() ? 0.8 : -0.8);
+        var tip = mid + Offset(math.cos(side), math.sin(side)) * (18 + rng.nextDouble() * 40);
+        tip = Offset(tip.dx.clamp(0, safeSize.width), tip.dy.clamp(0, safeSize.height));
+        addSeg(_kink(mid, tip, rng, 1), 1, weight: 0.5);
+      }
+    }
+  }
+
+  // Sparse irregular cross-cracks so the web forms real glass panes.
+  for (var s = 0; s < spokeCount; s++) {
+    final next = (s + 1) % spokeCount;
+    final hops = 2 + rng.nextInt(3);
+    for (var h = 0; h < hops; h++) {
+      final t = 0.28 + rng.nextDouble() * 0.62;
+      final a = pointOnRay(s, t + (rng.nextDouble() - 0.5) * 0.08);
+      final b = pointOnRay(next, t + (rng.nextDouble() - 0.5) * 0.1);
+      addSeg(_kink(a, b, rng, 2), 1, weight: 0.65);
+    }
+  }
+
+  // Stage 2: catastrophic denser shatter across the whole pane.
+  for (var s = 0; s < spokeCount; s++) {
+    final extra = 3 + rng.nextInt(3);
+    for (var f = 0; f < extra; f++) {
+      final start = pointOnRay(s, 0.12 + rng.nextDouble() * 0.8);
+      final heading = rng.nextDouble() * math.pi * 2;
+      final len = 28 + rng.nextDouble() * 140;
+      var end = start + Offset(math.cos(heading), math.sin(heading)) * len;
+      end = Offset(end.dx.clamp(0, safeSize.width), end.dy.clamp(0, safeSize.height));
+      addSeg(_kink(start, end, rng, 2), 2, weight: 0.9);
+    }
+  }
+  for (var i = 0; i < 36; i++) {
+    final angle = rng.nextDouble() * math.pi * 2;
+    final len = 10 + rng.nextDouble() * 34;
+    final end = impact + Offset(math.cos(angle), math.sin(angle)) * len;
+    addSeg(_kink(impact, end, rng, 1), 2, weight: 0.7);
+  }
+  for (var i = 0; i < 22; i++) {
+    final x = rng.nextDouble() * safeSize.width;
+    final y = rng.nextDouble() * safeSize.height;
+    final start = Offset(x, y);
+    final angle = rng.nextDouble() * math.pi * 2;
+    final end = start + Offset(math.cos(angle), math.sin(angle)) * (16 + rng.nextDouble() * 48);
+    addSeg(
+      _kink(
+        start,
+        Offset(end.dx.clamp(0, safeSize.width), end.dy.clamp(0, safeSize.height)),
+        rng,
+        1,
+      ),
+      2,
+      weight: 0.45,
     );
   }
 
+  // Shard mesh for the stage-2 facets and the break-apart.
+  const ringFactors = <double>[0.08, 0.18, 0.32, 0.48, 0.66, 0.84, 1.0];
   final ringPoints = List.generate(
     ringFactors.length,
     (r) => List.generate(spokeCount, (s) {
       final wobble = r == ringFactors.length - 1
           ? 1.0
-          : (ringFactors[r] + (rng.nextDouble() - 0.5) * 0.045);
+          : (ringFactors[r] + (rng.nextDouble() - 0.5) * 0.05);
       return pointOnRay(s, wobble);
     }),
   );
 
-  int stageForRadius(double factor) {
-    if (factor <= 0.24) return 1;
-    if (factor <= 0.54) return 2;
-    return 3;
-  }
-
-  final segments = <SignInShatterSegment>[];
-
-  for (var s = 0; s < spokeCount; s++) {
-    var prev = impact;
-    var prevDist = 0.0;
-    for (var r = 0; r < ringFactors.length; r++) {
-      final next = ringPoints[r][s];
-      final dist = (next - impact).distance;
-      final stage = stageForRadius(ringFactors[r]);
-      segments.add(SignInShatterSegment(
-        points: _kink(prev, next, rng, 2),
-        stage: stage,
-        distance: (prevDist + dist) / 2,
-      ));
-      prev = next;
-      prevDist = dist;
-    }
-  }
-
-  for (var r = 0; r < ringFactors.length; r++) {
-    final stage = stageForRadius(ringFactors[r]);
-    for (var s = 0; s < spokeCount; s++) {
-      final a = ringPoints[r][s];
-      final b = ringPoints[r][(s + 1) % spokeCount];
-      segments.add(SignInShatterSegment(
-        points: _kink(a, b, rng, 2),
-        stage: stage,
-        distance: ((a - impact).distance + (b - impact).distance) / 2,
-      ));
-    }
-  }
-
-  // Hairline branches that only appear once the web fills the screen.
-  for (var i = 0; i < 12; i++) {
-    final spoke = rng.nextInt(spokeCount);
-    final start = pointOnRay(spoke, 0.58 + rng.nextDouble() * 0.28);
-    final angle = angles[spoke] + (rng.nextBool() ? 0.65 : -0.65);
-    final end = start + Offset(math.cos(angle), math.sin(angle)) * (26 + rng.nextDouble() * 42);
-    segments.add(SignInShatterSegment(
-      points: _kink(start, end, rng, 1),
-      stage: 3,
-      distance: (start - impact).distance,
-    ));
-  }
-
   final shards = <SignInShatterShard>[];
-  final inner = <Offset>[
-    for (var s = 0; s < spokeCount; s++) ringPoints[0][s],
-  ];
-  shards.add(_shardFrom(inner, impact, maxReach, rng));
-
+  shards.add(_shardFrom(
+    [for (var s = 0; s < spokeCount; s++) ringPoints[0][s]],
+    impact,
+    maxReach,
+    rng,
+  ));
   for (var r = 0; r < ringFactors.length - 1; r++) {
     for (var s = 0; s < spokeCount; s++) {
       final next = (s + 1) % spokeCount;
@@ -330,8 +400,31 @@ SignInShatterNetwork generateSignInShatterNetwork({
         verts.addAll(_cornersBetween(ringPoints[r + 1][s], ringPoints[r + 1][next], safeSize));
       }
       verts.addAll([ringPoints[r + 1][next], ringPoints[r][next]]);
-      shards.add(_shardFrom(verts, impact, maxReach, rng));
+      // Split some panes into two triangles so facets read as tempered glass.
+      if (rng.nextDouble() < 0.55 && verts.length >= 4) {
+        shards.add(_shardFrom([verts[0], verts[1], verts[2]], impact, maxReach, rng));
+        shards.add(_shardFrom([verts[0], verts[2], verts[verts.length - 1]], impact, maxReach, rng));
+      } else {
+        shards.add(_shardFrom(verts, impact, maxReach, rng));
+      }
     }
+  }
+
+  final microShards = <SignInShatterShard>[];
+  for (var i = 0; i < 26; i++) {
+    final spoke = rng.nextInt(spokeCount);
+    final c = pointOnRay(spoke, 0.2 + rng.nextDouble() * 0.75);
+    final a = 7 + rng.nextDouble() * 16;
+    microShards.add(_shardFrom(
+      [
+        c,
+        c + Offset(a, rng.nextDouble() * 6 - 3),
+        c + Offset(rng.nextDouble() * 8 - 4, a * 0.8),
+      ],
+      impact,
+      maxReach,
+      rng,
+    ));
   }
 
   return SignInShatterNetwork(
@@ -339,6 +432,7 @@ SignInShatterNetwork generateSignInShatterNetwork({
     size: safeSize,
     segments: segments,
     shards: shards,
+    microShards: microShards,
   );
 }
 
@@ -360,9 +454,40 @@ SignInShatterShard _shardFrom(
   return SignInShatterShard(
     vertices: vertices,
     centroid: centroid,
-    spin: (rng.nextDouble() - 0.5) * 0.9,
+    spin: (rng.nextDouble() - 0.5) * 1.05,
     delay: delay,
+    sheen: 0.18 + rng.nextDouble() * 0.82,
   );
+}
+
+List<Offset> _jaggedRay(
+  Offset origin,
+  double angle,
+  Offset edge,
+  Size size,
+  math.Random rng,
+) {
+  final points = <Offset>[origin];
+  var current = origin;
+  var heading = angle;
+  final total = (edge - origin).distance;
+  var traveled = 0.0;
+  while (traveled < total - 10) {
+    heading += (rng.nextDouble() - 0.5) * 0.34;
+    // Ease heading back toward the edge so the crack still exits the screen.
+    final toEdge = edge - current;
+    final desired = math.atan2(toEdge.dy, toEdge.dx);
+    heading = heading * 0.72 + desired * 0.28;
+    final step = 16 + rng.nextDouble() * 26;
+    current = current + Offset(math.cos(heading), math.sin(heading)) * step;
+    traveled += step;
+    points.add(Offset(
+      current.dx.clamp(0.0, size.width),
+      current.dy.clamp(0.0, size.height),
+    ));
+  }
+  points.add(edge);
+  return points;
 }
 
 List<Offset> _kink(Offset a, Offset b, math.Random rng, int extra) {

@@ -28,7 +28,7 @@ Future<void> _loadDemoFonts() async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets("capture Face ID auto-crack and 3-tap shatter demo frames", (tester) async {
+  testWidgets("capture Face ID auto-crack and 2-tap shatter demo frames", (tester) async {
     if (Platform.environment["WRITE_SHATTER_DEMO"] != "1") {
       return;
     }
@@ -89,18 +89,16 @@ void main() {
     await play(const Duration(milliseconds: 1400));
     await play(const Duration(milliseconds: 900));
 
-    // Interactive 3-tap crack-to-shatter.
+    // Interactive 2-tap crack-to-shatter.
     demoKey.currentState!.replayTapPass();
     await tester.pump();
     await tester.runAsync(snap);
     await play(const Duration(milliseconds: 500));
 
     await tester.tapAt(const Offset(168, 310));
-    await play(const Duration(milliseconds: 420));
+    await play(const Duration(milliseconds: 520));
     await tester.tapAt(const Offset(214, 388));
-    await play(const Duration(milliseconds: 420));
-    await tester.tapAt(const Offset(150, 270));
-    await play(const Duration(milliseconds: 700));
+    await play(const Duration(milliseconds: 780));
     await play(const Duration(milliseconds: 900));
 
     expect(frame, greaterThan(60));
