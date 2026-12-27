@@ -18,13 +18,13 @@
 /// accept again on next sign-in.
 library;
 
-const String kTermsVersion = "2026-12-04";
+const String kTermsVersion = "2026-12-27";
 
-const String kTermsEffectiveDate = "4 December 2026";
+const String kTermsEffectiveDate = "27 December 2026";
 
 const String kTermsOfUse = """
 These Terms govern your use of the services, app, website and text messaging
-program of One Fitness Workout d/b/a ONE Fitness Marketplace ("ONE Fitness,"
+program of One Fitness Workout d/b/a ONE Fitness | Coaching App ("ONE Fitness,"
 "we," "us"). By booking a session, purchasing a package or membership, using
 our app or website, or opting in to texts, you agree to these Terms and our
 Privacy Policy.

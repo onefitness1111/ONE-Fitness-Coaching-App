@@ -636,7 +636,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   /// A message as this client reads it. In a direct thread with the owner,
-  /// the sender shows as ONE Fitness Marketplace, never the owner's name.
+  /// the sender shows as ONE Fitness | Coaching App, never the owner's name.
   String _clientText(CommMessage m, String threadId) {
     if (m.who == "client") return m.text;
     final owners = ref.read(ownerDirectoryProvider);
@@ -778,6 +778,7 @@ class ClientSendViaSection extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             "Texts aren't available for $kMarketplaceName.",
+            softWrap: true,
             style: TextStyle(fontSize: 11, color: AppColors.mute, height: 1.4),
           ),
         ],
@@ -943,7 +944,8 @@ class _RecipientSetupState extends ConsumerState<_RecipientSetup> {
                         Flexible(
                           child: Text(
                             current.displayTitle,
-                            maxLines: 1,
+                            maxLines: 2,
+                            softWrap: true,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.txt),
                           ),
@@ -954,7 +956,7 @@ class _RecipientSetupState extends ConsumerState<_RecipientSetup> {
                     ),
                   )
                 else
-                  Text(current.displayTitle, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.txt)),
+                  Text(current.displayTitle, softWrap: true, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.txt)),
                 const SizedBox(height: 3),
                 Text("Training, form checks, plan questions", style: TextStyle(fontSize: 12, color: AppColors.mute, height: 1.4)),
               ],
@@ -981,7 +983,11 @@ class _RecipientSetupState extends ConsumerState<_RecipientSetup> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(kMarketplaceName, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.txt)),
+                Text(
+                  kMarketplaceName,
+                  softWrap: true,
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.txt),
+                ),
                 const SizedBox(height: 3),
                 Text(
                   "Billing, emergencies, or anything that can't wait for your coach",
@@ -1158,7 +1164,8 @@ class _ContextBar extends StatelessWidget {
               children: [
                 Text(
                   coach.displayTitle,
-                  maxLines: 1,
+                  maxLines: 2,
+                  softWrap: true,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.txt),
                 ),

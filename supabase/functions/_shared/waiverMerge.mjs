@@ -9,7 +9,7 @@
 // The document version hash is NOT computed here. sign-waiver hashes the
 // raw template body first, and only then fills these tokens in.
 
-import { OWNER_DISPLAY_NAME } from "./businessName.mjs";
+import { resolvedBusinessName } from "./businessName.mjs";
 import { enrollmentChargeCents } from "./membershipPrice.mjs";
 
 export const NO_EXPIRATION_DATE = "no expiration date";
@@ -108,8 +108,7 @@ function dayInMonth(value) {
 }
 
 function businessLabel(configured) {
-  const name = String(configured ?? "").trim();
-  return name || OWNER_DISPLAY_NAME;
+  return resolvedBusinessName(configured);
 }
 
 /**

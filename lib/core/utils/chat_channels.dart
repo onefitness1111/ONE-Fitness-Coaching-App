@@ -11,10 +11,33 @@
 /// choice and asks for nothing. SMS is the only one that needs a phone
 /// number, and it's the only one that asks for it.
 /// The one name the business (the owner) goes by everywhere: chat, texts and
-/// emails. Coach Chris picked it on Nov 27, 2026. Change it here only; the
-/// server copy is supabase/functions/_shared/businessName.mjs and the
-/// database copy is public.business_display_name().
-const kMarketplaceName = "ONE Fitness Marketplace";
+/// emails. Coach Chris picked "ONE Fitness | Coaching App" on Dec 27, 2026.
+/// Change it here only; the server copy is
+/// supabase/functions/_shared/businessName.mjs and the database copy is
+/// public.business_display_name().
+const kMarketplaceName = "ONE Fitness | Coaching App";
+
+/// Previous display names that still appear in stored settings, signed
+/// prefixes, and older messages. They resolve to [kMarketplaceName].
+const kLegacyMarketplaceNames = [
+  "ONE Fitness Marketplace",
+  "One Fitness Marketplace",
+  "The ONE Fitness Marketplace",
+  "The ONE Fitness | Coaching App",
+];
+
+/// The name to show for a configured business label. Empty values and the
+/// previous Marketplace names become [kMarketplaceName]. A custom name the
+/// owner typed is left as it is.
+String resolvedBusinessDisplayName(String? configured) {
+  final name = configured?.trim() ?? "";
+  if (name.isEmpty) return kMarketplaceName;
+  final lower = name.toLowerCase();
+  for (final legacy in kLegacyMarketplaceNames) {
+    if (lower == legacy.toLowerCase()) return kMarketplaceName;
+  }
+  return name;
+}
 
 enum ChatChannel {
   /// Lands in the recipient's thread and pushes their device. The message

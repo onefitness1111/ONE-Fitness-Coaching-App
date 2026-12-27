@@ -9,7 +9,7 @@ import "package:onefitness/features/trainer/chat/team_chat_screen.dart";
 void main() {
   const me = "coach-1";
   final people = [
-    {"id": "market", "name": "ONE Fitness Marketplace", "role": "market"},
+    {"id": "market", "name": "ONE Fitness | Coaching App", "role": "market"},
     {"id": "owner-1", "name": "ONE Fitness", "role": "owner"},
     {"id": "coach-2", "name": "Coach Pat", "role": "coach"},
   ];

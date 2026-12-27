@@ -24,7 +24,7 @@ export type AutoSmsInput = {
   ref?: string | null;
   /** A queued text past this time is dropped (a waitlist offer that ran out). */
   expiresAt?: string | null;
-  /** Already prefixed (a broadcast with its own sender name). Default adds "ONE Fitness Marketplace: ". */
+  /** Already prefixed (a broadcast with its own sender name). Default adds "ONE Fitness | Coaching App: ". */
   raw?: boolean;
 };
 

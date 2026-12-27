@@ -62,7 +62,11 @@ String safeLikeLabel(String raw) {
   final text = raw.trim();
   if (text.isEmpty || text.contains("@") || _looksLikePhone(text)) return "Member";
   final lower = text.toLowerCase();
-  if (lower == "one fitness" || lower == "one fitness marketplace") return "ONE Fitness";
+  if (lower == "one fitness" ||
+      lower == "one fitness marketplace" ||
+      lower == "one fitness | coaching app") {
+    return "ONE Fitness";
+  }
   if (lower == "your coach") return "your coach";
   if (lower.startsWith("coach ")) return text;
   final first = text.split(RegExp(r"\s+")).first;

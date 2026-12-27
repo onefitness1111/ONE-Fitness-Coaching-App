@@ -15,7 +15,7 @@ export type Template = { key: string; enabled: boolean; subject: string; body: s
 const GOLD = "#D4AF37";
 const INK = "#0B0B0B";
 
-import { OWNER_DISPLAY_NAME } from "./businessName.mjs";
+import { OWNER_DISPLAY_NAME, resolvedBusinessName } from "./businessName.mjs";
 
 export const BUSINESS_NAME_FALLBACK = OWNER_DISPLAY_NAME;
 
@@ -31,7 +31,7 @@ export async function loadTemplate(admin: Admin, key: string): Promise<Template 
 export async function businessName(admin: Admin): Promise<string> {
   const { data } = await admin.from("platform_settings").select("data").eq("id", "global").maybeSingle();
   const n = (data?.data as Record<string, Record<string, unknown>> | null)?.workouts?.businessName;
-  return typeof n === "string" && n.trim() ? n.trim() : BUSINESS_NAME_FALLBACK;
+  return resolvedBusinessName(typeof n === "string" ? n : "");
 }
 
 const TOKEN = /\{\{\s*([a-zA-Z_]+)\s*\}\}/g;

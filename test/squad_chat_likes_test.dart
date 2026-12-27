@@ -159,6 +159,7 @@ void main() {
     expect(safeLikeLabel("Coach Chris"), "Coach Chris");
     expect(safeLikeLabel("your coach"), "your coach");
     expect(safeLikeLabel("ONE Fitness Marketplace"), "ONE Fitness");
+    expect(safeLikeLabel("ONE Fitness | Coaching App"), "ONE Fitness");
     expect(safeLikeLabel("alex@example.com"), "Member");
     expect(safeLikeLabel("Alex alex@example.com"), "Member");
     expect(safeLikeLabel("(818) 555-0199"), "Member");

@@ -52,7 +52,7 @@ void main() {
   testWidgets("signing screen shows the filled 8-session package agreement", (tester) async {
     await _open(tester, client: const ClientInfo(id: "client-jordan", name: "Jordan Hale"));
 
-    expect(find.textContaining("ONE Fitness Marketplace"), findsWidgets);
+    expect(find.textContaining("ONE Fitness | Coaching App"), findsWidgets);
     expect(find.textContaining("Jordan Hale"), findsWidgets);
     expect(find.textContaining(r"$640.00"), findsOneWidget);
     expect(find.textContaining(r"$80.00"), findsOneWidget);
@@ -101,7 +101,7 @@ Future<void> _open(WidgetTester tester, {required ClientInfo client}) async {
 
   final values = buildMergeTokenValues(
     info: client,
-    businessName: "ONE Fitness Marketplace",
+    businessName: "ONE Fitness | Coaching App",
     plan: _plan,
     now: _signingAt,
   );
@@ -117,7 +117,7 @@ Future<void> _open(WidgetTester tester, {required ClientInfo client}) async {
         clientRecordProvider.overrideWith(() => _Record(ClientRecord(id: client.id))),
         membershipPlansProvider.overrideWith(() => _Plans(const [_plan])),
         platformSettingsProvider.overrideWith(
-          () => _Settings(const PlatformSettings(businessName: "ONE Fitness Marketplace")),
+          () => _Settings(const PlatformSettings(businessName: "ONE Fitness | Coaching App")),
         ),
       ],
       child: MaterialApp(

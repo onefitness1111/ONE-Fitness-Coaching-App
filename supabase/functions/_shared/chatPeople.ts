@@ -1,5 +1,5 @@
 // Names and consent for a text. Coaches and the owner never contribute a
-// legal name. The owner is always "ONE Fitness Marketplace".
+// legal name. The owner is always "ONE Fitness | Coaching App".
 
 import { hasSmsConsent } from "./chatRouting.mjs";
 import { publicCoachName } from "./coachName.ts";

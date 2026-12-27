@@ -136,10 +136,7 @@ DateTime? _calendarDate(String? raw) {
   return DateTime(year, month, day);
 }
 
-String _businessLabel(String? configured) {
-  final name = configured?.trim() ?? "";
-  return name.isEmpty ? kMarketplaceName : name;
-}
+String _businessLabel(String? configured) => resolvedBusinessDisplayName(configured);
 
 /// Purchase date plus the plan's expiration days, when that window is on.
 /// Otherwise a phrase that still fits "expires on ___".
