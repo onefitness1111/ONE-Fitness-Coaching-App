@@ -17,6 +17,7 @@ import "core/web/browser_path.dart";
 import "core/web/portal_frame.dart";
 import "core/web/portal_path.dart";
 import "core/web/portal_route.dart";
+import "core/web/portal_intent.dart";
 import "core/web/url_strategy.dart";
 import "features/client/shell/client_shell_state.dart";
 import "core/notifications/push_prompt.dart";
@@ -51,6 +52,9 @@ Future<void> main() async {
   final storedTheme = ThemeModeNotifier.readStored();
   final launchUri = kIsWeb ? Uri.base : null;
   final launch = launchUri == null ? WebLaunchPlan.none : planWebLaunch(launchUri);
+  // Save plan and free-assessment query values before the address bar is
+  // rewritten to /login, so login and signup still know what was chosen.
+  if (launchUri != null) loadPortalIntent(launchUri);
   runApp(
     ProviderScope(
       overrides: [

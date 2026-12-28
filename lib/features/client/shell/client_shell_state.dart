@@ -158,6 +158,19 @@ final freeAssessmentIntentProvider =
       FreeAssessmentIntentNotifier.new,
     );
 
+/// Marketing-site plan slug or live plan id, kept through login and signup.
+class PendingPortalPlanNotifier extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? planKey) => state = planKey;
+
+  void clear() => state = null;
+}
+
+final pendingPortalPlanProvider =
+    NotifierProvider<PendingPortalPlanNotifier, String?>(PendingPortalPlanNotifier.new);
+
 /// Challenge the invite pop-up asked the Challenges screen to open.
 class PendingChallengeIdNotifier extends Notifier<String?> {
   @override

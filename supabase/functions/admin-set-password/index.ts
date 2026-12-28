@@ -17,7 +17,9 @@ serve(async (req) => {
     const profileId = String(body.profileId ?? "").trim();
     const password = String(body.password ?? "");
     if (!profileId) throw new Error("Choose an account first.");
-    if (password.length < 6) throw new Error("Use at least 6 characters.");
+    if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+      throw new Error("Use at least 8 characters, including a letter and a number.");
+    }
 
     const url = Deno.env.get("SUPABASE_URL") ?? "";
     const authed = createClient(url, Deno.env.get("SUPABASE_ANON_KEY") ?? "", {

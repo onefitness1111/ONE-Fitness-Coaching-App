@@ -11,6 +11,8 @@ import "../../../core/widgets/widgets.dart";
 import "../../../data/providers/supabase_bootstrap_provider.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/phone_guard.dart";
+import "../../../core/auth/password_rules.dart";
+import "../../../core/utils/age_policy.dart";
 
 /// Coach/owner adding a client in person — the desk-signup path for someone
 /// who isn't going to download the app and register themselves first.
@@ -115,8 +117,9 @@ class _AddClientPageState extends ConsumerState<_AddClientPage> {
       setState(() => _error = "First name, last name, email, password, phone number, and city are all required.");
       return;
     }
-    if (password.length < 6) {
-      setState(() => _error = "Password must be at least 6 characters.");
+    final passwordProblem = passwordStrengthError(password);
+    if (passwordProblem != null) {
+      setState(() => _error = passwordProblem);
       return;
     }
     if (password != _password2.text) {
@@ -127,6 +130,14 @@ class _AddClientPageState extends ConsumerState<_AddClientPage> {
     if (gymErr != null) {
       setState(() => _error = gymErr);
       return;
+    }
+    final birthday = _birthday.text.trim();
+    if (birthday.isNotEmpty) {
+      final age = decideClientAge(birthday: birthday, guardianName: "staff", guardianConsent: true);
+      if (!age.allowed && age.age != null && age.age! < kClientMinimumAge) {
+        setState(() => _error = age.error);
+        return;
+      }
     }
     setState(() {
       _error = null;

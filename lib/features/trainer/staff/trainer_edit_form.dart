@@ -18,6 +18,7 @@ import "../../../data/providers/platform_settings_provider.dart";
 import "availability_block_editor.dart";
 import "unavailability_section.dart";
 import "../../../core/utils/phone_guard.dart";
+import "../../../core/auth/password_rules.dart";
 
 const _largeGroupDisciplines = {"hike", "outdoor-hiit"};
 
@@ -256,10 +257,10 @@ class _TrainerEditFormState extends State<TrainerEditForm> {
       return setState(() => _error = "Choose at least one session type.");
     }
     if (widget.initial == null) {
-      if (_pw.text.length < 6)
-        return setState(
-          () => _error = "Password must be at least 6 characters.",
-        );
+      final passwordProblem = passwordStrengthError(_pw.text);
+      if (passwordProblem != null) {
+        return setState(() => _error = passwordProblem);
+      }
       if (_pw.text != _pw2.text)
         return setState(() => _error = "Passwords don't match.");
     }

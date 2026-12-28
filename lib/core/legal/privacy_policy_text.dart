@@ -10,7 +10,7 @@
 /// brackets rather than invented: [WEBSITE].
 library;
 
-const String kPrivacyPolicyEffectiveDate = "14 December 2026";
+const String kPrivacyPolicyEffectiveDate = "28 December 2026";
 
 const String kPrivacyPolicy = """
 One Fitness Workout d/b/a ONE Fitness | Coaching App ("ONE Fitness," "we,"
@@ -128,10 +128,12 @@ secure.
 
 7. CHILDREN
 
-Our services are intended for adults. We do not knowingly collect
-information from children under 13. Clients under 18 train only with a
-parent or guardian's consent, and the parent or guardian manages the account
-and any text messaging consent.
+Clients must be 13 or older to create an account. We do not knowingly
+collect personal information from children under 13, and anyone under 13
+cannot register. Clients ages 13 to 17 may use ONE Fitness only with a
+parent or guardian's consent. That parent or guardian manages the account
+and any text messaging consent. Clients 18 or older manage their own
+account.
 
 8. CHANGES TO THIS POLICY
 

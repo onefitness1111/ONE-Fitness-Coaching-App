@@ -18,6 +18,8 @@ import "../../../data/models/trainer.dart";
 import "../../../data/providers/platform_settings_provider.dart";
 import "../../../data/providers/supabase_bootstrap_provider.dart";
 import "../../../core/utils/phone_guard.dart";
+import "../../../core/auth/password_rules.dart";
+import "../../../core/widgets/auth_form_frame.dart";
 
 /// Real coach self-signup — mirrors TrainerForm.jsx's account-creation
 /// fields (photo, name, email, phone, disciplines, a location, bio,
@@ -229,8 +231,9 @@ class _CoachSignupScreenState extends ConsumerState<CoachSignupScreen> {
       );
       return;
     }
-    if (password.length < 6) {
-      setState(() => _error = "Password must be at least 6 characters.");
+    final passwordProblem = passwordStrengthError(password);
+    if (passwordProblem != null) {
+      setState(() => _error = passwordProblem);
       return;
     }
     if (password != _password2.text) {
@@ -465,6 +468,7 @@ class _CoachSignupScreenState extends ConsumerState<CoachSignupScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: AuthFormFrame(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1067,6 +1071,7 @@ class _CoachSignupScreenState extends ConsumerState<CoachSignupScreen> {
                 child: const Text("Back to sign in"),
               ),
             ],
+          ),
           ),
         ),
       ),

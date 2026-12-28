@@ -374,6 +374,26 @@ class BookingCheck {
   final String? planId;
 }
 
+/// Regular training stays closed until the free in-person assessment is
+/// booked or already completed. Buying a plan is not blocked here.
+/// Clients who already booked a regular session keep access.
+BookingCheck? assessmentGateCheck({
+  required ClientInfo info,
+  required List<Booking> bookings,
+  required ClientRecord record,
+}) {
+  if (info.isStaff) return null;
+  if (record.intake["physical"]?.completed ?? false) return null;
+  final mine = bookings.where((b) => b.clientId == info.id && b.status != "cancelled");
+  if (mine.any((b) => b.isPhysicalAssessment)) return null;
+  if (mine.any((b) => !b.isPhysicalAssessment)) return null;
+  return const BookingCheck(
+    ok: false,
+    reason: "assessment-required",
+    msg: "Book your free physical assessment before regular training sessions. You can still buy a membership or program.",
+  );
+}
+
 /// Mirrors lib/helpers.js `canBookOffering`, trimmed to the checks that
 /// matter for a client's own self-service booking flow: membership
 /// access + plan type coverage, session budget, lead-time/horizon window,
@@ -392,6 +412,7 @@ BookingCheck canBookOffering(
   List<MembershipPlan> plans, {
   int minBookingLeadHours = kMinBookingLeadHours,
   int maxBookingHorizonDays = kMaxBookingHorizonDays,
+  ClientRecord? record,
 }) {
   final target = DateTime.parse(date).add(Duration(minutes: slot));
   final hoursAway = target.difference(DateTime.now()).inMinutes / 60.0;
@@ -415,6 +436,11 @@ BookingCheck canBookOffering(
   // no membership at all — mirrors canAccessService/withinBookingLimits
   // both short-circuiting to ok:true for clientInfo.isStaff on the web.
   if (info.isStaff) return const BookingCheck(ok: true);
+
+  if (record != null) {
+    final assessment = assessmentGateCheck(info: info, bookings: bookings, record: record);
+    if (assessment != null) return assessment;
+  }
 
   if (plans.isEmpty) {
     return const BookingCheck(ok: false, reason: "no-membership", msg: "You need a membership to book this. Visit the Access Hub to get started.", noMembership: true);

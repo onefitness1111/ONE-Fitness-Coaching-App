@@ -233,8 +233,8 @@ class SupabaseService {
   }
 
   /// Records that this user accepted the Terms of Use (Apple guideline 1.2)
-  /// and, at signup, confirmed they are 18 or older (guideline 5.1.1, which
-  /// is why no date of birth is required).
+  /// and, for a coach, confirmed they are 18 or older. Client signup records
+  /// a birthday and, for ages 13 to 17, a parent or guardian's consent.
   ///
   /// Stores the version accepted, so a later revision of the text re-prompts
   /// on next sign-in rather than silently counting the old acceptance.
@@ -249,6 +249,21 @@ class SupabaseService {
       "accepted_terms_version": version,
       if (confirmedOver18) "over_18_confirmed_at": now,
     }).eq("id", userId);
+  }
+
+  /// Stores the parent or guardian who consented for a client aged 13 to 17.
+  /// Written into the existing client record so signup does not depend on a
+  /// migration that has not been applied.
+  static Future<void> saveSignupGuardianConsent(
+    String userId, {
+    required String guardianName,
+  }) async {
+    final row = await client.from("client_records").select("data").eq("profile_id", userId).maybeSingle();
+    final data = Map<String, dynamic>.from((row?["data"] as Map?) ?? const {});
+    data["guardianName"] = guardianName;
+    data["guardianConsentAt"] = DateTime.now().toUtc().toIso8601String();
+    data["guardianConsent"] = true;
+    await client.from("client_records").update({"data": data}).eq("profile_id", userId);
   }
 
   /// Whether this user still needs to accept the current Terms — true for

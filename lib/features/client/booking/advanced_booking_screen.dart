@@ -293,6 +293,7 @@ class _AdvancedBookingScreenState extends ConsumerState<AdvancedBookingScreen> {
         plans,
         minBookingLeadHours: settings.minBookingLeadHours,
         maxBookingHorizonDays: settings.maxBookingHorizonDays,
+        record: ref.read(clientRecordProvider),
       );
       if (check.ok && budgetLeft) {
         // Carries the plan it was charged to, so the next occurrence's

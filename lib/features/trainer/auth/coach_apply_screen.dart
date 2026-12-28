@@ -16,6 +16,7 @@ import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/coach_application_files.dart";
 import "../../../core/widgets/widgets.dart";
+import "../../../core/widgets/auth_form_frame.dart";
 
 /// Apply now. Does not create a login. The owner gets an email and approves
 /// or denies it in the app. An approval emails the coach code when one is
@@ -306,6 +307,10 @@ class _CoachApplyScreenState extends State<CoachApplyScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 28),
           children: [
+            AuthFormFrame(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
             BackBar(onBack: _busy ? () {} : widget.onBack, title: "Coach sign-up"),
             const SizedBox(height: 8),
             const SectionLabel("Apply now"),
@@ -435,6 +440,9 @@ class _CoachApplyScreenState extends State<CoachApplyScreen> {
               full: true,
               onPressed: _busy ? null : _submit,
               child: Text(_busy ? "Sending…" : "Send application"),
+            ),
+                ],
+              ),
             ),
           ],
         ),

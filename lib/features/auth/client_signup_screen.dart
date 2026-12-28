@@ -15,6 +15,10 @@ import "../../data/providers/client_providers.dart";
 import "../../data/providers/supabase_bootstrap_provider.dart";
 import "../../core/utils/phone_guard.dart";
 import "../../core/utils/notification_triggers.dart";
+import "../../core/auth/password_rules.dart";
+import "../../core/utils/age_policy.dart";
+import "../../core/utils/merge_token_utils.dart";
+import "../../core/widgets/auth_form_frame.dart";
 
 /// Real self-signup — creates an actual Supabase Auth account + `clients`
 /// row + blank `client_records` row (mirrors signUpClient in
@@ -45,14 +49,14 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
   final _state = TextEditingController();
   final _birthday = TextEditingController();
   final _coachCode = TextEditingController();
+  final _guardianName = TextEditingController();
   String? _photoDataUrl;
   String? _error;
   bool _busy = false;
   bool _pickingPhoto = false;
 
-  /// Apple guideline 5.1.1 — an age confirmation replaces asking for a date
-  /// of birth, which isn't needed to run the app. Birthday stays optional.
-  bool _over18 = false;
+  /// Parent or guardian consent for a client aged 13 to 17.
+  bool _guardianConsent = false;
 
   /// Apple guideline 1.2 — signup is blocked until the Terms are accepted.
   bool _agreedToTerms = false;
@@ -78,6 +82,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
     _state.dispose();
     _birthday.dispose();
     _coachCode.dispose();
+    _guardianName.dispose();
     super.dispose();
   }
 
@@ -125,8 +130,9 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
       setState(() => _error = "First name, last name, email, and password are all required.");
       return;
     }
-    if (password.length < 6) {
-      setState(() => _error = "Password must be at least 6 characters.");
+    final passwordProblem = passwordStrengthError(password);
+    if (passwordProblem != null) {
+      setState(() => _error = passwordProblem);
       return;
     }
     if (password != _password2.text) {
@@ -138,8 +144,13 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
       setState(() => _error = gymErr);
       return;
     }
-    if (!_over18) {
-      setState(() => _error = "You must confirm you are 18 or older to use ONE Fitness.");
+    final age = decideClientAge(
+      birthday: _birthday.text.trim(),
+      guardianName: _guardianName.text,
+      guardianConsent: _guardianConsent,
+    );
+    if (!age.allowed) {
+      setState(() => _error = age.error);
       return;
     }
     if (!_agreedToTerms) {
@@ -160,7 +171,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
         phone: phone,
         city: city,
         state: _state.text.trim(),
-        birthday: _birthday.text.trim().isEmpty ? null : _birthday.text.trim(),
+        birthday: _birthday.text.trim(),
         coachCode: _coachCode.text.trim().isEmpty ? null : _coachCode.text.trim(),
       );
       // Recorded against the account as evidence of acceptance, with the
@@ -188,8 +199,14 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
       await SupabaseService.recordTermsAcceptance(
         userId,
         version: kTermsVersion,
-        confirmedOver18: true,
+        confirmedOver18: (ageFromBirthday(_birthday.text.trim()) ?? 0) >= 18,
       );
+      if (age.needsGuardian) {
+        await SupabaseService.saveSignupGuardianConsent(
+          userId,
+          guardianName: _guardianName.text.trim(),
+        );
+      }
       MetaEvents.logCompletedRegistration();
       if (_photoDataUrl != null) {
         await SupabaseService.updateClientRow(userId, photo: _photoDataUrl);
@@ -240,6 +257,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+          child: AuthFormFrame(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -281,6 +299,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
                 ),
               ),
               const SizedBox(height: 4),
+              const AuthFormSection(title: "Your name", children: []),
               Row(
                 children: [
                   Expanded(
@@ -299,6 +318,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
                 ],
               ),
               const SizedBox(height: 10),
+              const AuthFormSection(title: "Sign-in", children: []),
               FieldLabeled(
                 label: "Email",
                 child: AppField(controller: _email, placeholder: "name@email.com", keyboardType: TextInputType.emailAddress, textInputAction: TextInputAction.next, onChanged: (_) => setState(() => _error = null)),
@@ -306,7 +326,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
               const SizedBox(height: 10),
               FieldLabeled(
                 label: "Password",
-                child: AppField(kind: FieldKind.password, controller: _password, placeholder: "At least 6 characters", obscureText: true, textInputAction: TextInputAction.next, onChanged: (_) => setState(() => _error = null)),
+                child: AppField(kind: FieldKind.password, controller: _password, placeholder: "At least 8 characters, with a letter and a number", obscureText: true, textInputAction: TextInputAction.next, onChanged: (_) => setState(() => _error = null)),
               ),
               const SizedBox(height: 10),
               FieldLabeled(
@@ -314,6 +334,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
                 child: AppField(kind: FieldKind.password, controller: _password2, placeholder: "••••••", obscureText: true, textInputAction: TextInputAction.next, onChanged: (_) => setState(() => _error = null)),
               ),
               const SizedBox(height: 10),
+              const AuthFormSection(title: "Contact and birthday", children: []),
               FieldLabeled(
                 label: "Phone number (optional)",
                 child: AppField(controller: _phone, keyboardType: TextInputType.phone, textInputAction: TextInputAction.next, onChanged: (_) => setState(() => _error = null)),
@@ -336,7 +357,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
               ),
               const SizedBox(height: 10),
               FieldLabeled(
-                label: "Birthday (optional)",
+                label: "Birthday",
                 child: TapHighlight(
                   onTap: _pickBirthday,
                   child: InputDecorator(
@@ -373,20 +394,33 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
                 padding: EdgeInsets.only(top: 4),
                 child: Text("If a coach gave you a code, enter it here to link your account to them.", style: TextStyle(fontSize: 11, color: AppColors.mute, fontStyle: FontStyle.italic)),
               ),
+              if (clientNeedsGuardian(_birthday.text.trim())) ...[
+                const SizedBox(height: 14),
+                const AuthFormSection(
+                  title: "Parent or guardian consent",
+                  children: [
+                    HintBox(text: "Clients ages 13 to 17 need a parent or guardian to consent. The parent or guardian manages the account."),
+                  ],
+                ),
+                FieldLabeled(
+                  label: "Parent / guardian full name",
+                  child: AppField(kind: FieldKind.name, controller: _guardianName, textInputAction: TextInputAction.next, onChanged: (_) => setState(() => _error = null)),
+                ),
+                ConsentCheckbox(
+                  value: _guardianConsent,
+                  onChanged: (v) => setState(() {
+                    _guardianConsent = v;
+                    _error = null;
+                  }),
+                  child: const Text(
+                    "I am the parent or guardian, and I consent to this account",
+                    style: TextStyle(fontSize: 13, height: 1.4),
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               Divider(color: AppColors.line, height: 1),
               const SizedBox(height: 6),
-              ConsentCheckbox(
-                value: _over18,
-                onChanged: (v) => setState(() {
-                  _over18 = v;
-                  _error = null;
-                }),
-                child: const Text(
-                  "I confirm I am 18 or older",
-                  style: TextStyle(fontSize: 13, height: 1.4),
-                ),
-              ),
               ConsentCheckbox(
                 value: _agreedToTerms,
                 onChanged: (v) => setState(() {
@@ -443,7 +477,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
               ),
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, style: TextStyle(color: AppColors.errorText, fontSize: 12)),
+                Text(_error!, style: TextStyle(color: AppColors.warning, fontSize: 12)),
               ],
               const SizedBox(height: 16),
               BtnGold(
@@ -464,6 +498,7 @@ class _ClientSignupScreenState extends ConsumerState<ClientSignupScreen> {
               const SizedBox(height: 10),
               BtnGhost(onPressed: _busy ? null : widget.onBack, full: true, child: const Text("Back to sign in")),
             ],
+          ),
           ),
         ),
       ),

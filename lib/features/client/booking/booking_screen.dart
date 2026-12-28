@@ -187,6 +187,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       heldAccessPlans(info, ref.read(membershipPlansProvider)),
       minBookingLeadHours: settings.minBookingLeadHours,
       maxBookingHorizonDays: settings.maxBookingHorizonDays,
+      record: ref.read(clientRecordProvider),
     );
     final cents = _singlePayCents(check, sessionType);
     if (cents == null) return null;
@@ -364,6 +365,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       heldAccessPlans(info, ref.read(membershipPlansProvider)),
       minBookingLeadHours: settings.minBookingLeadHours,
       maxBookingHorizonDays: settings.maxBookingHorizonDays,
+      record: ref.read(clientRecordProvider),
     );
     setState(() {
       _date = p.date;
@@ -721,6 +723,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         held,
         minBookingLeadHours: settings.minBookingLeadHours,
         maxBookingHorizonDays: settings.maxBookingHorizonDays,
+        record: ref.read(clientRecordProvider),
       );
       if (!check.ok) {
         // Nothing the client holds covers this session. A paid-for single
@@ -788,6 +791,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       _date,
       slot,
       held,
+      record: ref.read(clientRecordProvider),
       minBookingLeadHours: settings.minBookingLeadHours,
       maxBookingHorizonDays: settings.maxBookingHorizonDays,
     );
