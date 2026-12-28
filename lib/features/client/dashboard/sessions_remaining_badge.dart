@@ -59,8 +59,22 @@ class SessionsRemainingBadge extends ConsumerWidget {
     // If the membership was cancelled but packages remain, the first
     // package takes the lead spot rather than the card vanishing.
     final held = heldAccessPlans(info, ref.watch(membershipPlansProvider));
-    final plan = ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId) ?? (held.isEmpty ? null : held.first);
-    if (plan == null) return const SizedBox.shrink();
+    final slot = ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
+    // The slot can still name a package whose end date has passed. Showing
+    // that balance here, while Booking says there is no plan, told clients
+    // to buy access they already used up. Only a plan booking can still
+    // draw on is shown as remaining.
+    final plan = held.where((p) => p.id == info.membershipPlanId).firstOrNull ?? (held.isEmpty ? null : held.first);
+    if (plan == null) {
+      if (slot == null) return const SizedBox.shrink();
+      return AppCard(
+        borderColor: AppColors.goldDim,
+        child: Text(
+          "${slot.name} is no longer open for booking. Sessions left on an ended package cannot be used. You do not need to buy it again to see that.",
+          style: TextStyle(fontSize: 13, color: AppColors.txt, height: 1.4),
+        ),
+      );
+    }
     final others = held.where((p) => p.id != plan.id).toList();
 
     if (info.membershipPaused) {

@@ -4,6 +4,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../core/auth/biometric_sign_in.dart";
 import "../../core/auth/password_rules.dart";
+import "../../core/auth/credential_hygiene.dart";
 import "../../core/supabase/supabase_service.dart";
 import "../../core/theme/app_colors.dart";
 import "../../core/web/portal_layout.dart";
@@ -95,6 +96,8 @@ class _ClientAuthScreenState extends ConsumerState<ClientAuthScreen> {
     });
     final email = _email.text.trim();
     final password = _password.text;
+    clearCredentialFields(password: _password);
+    releaseCredentialFocus();
     try {
       await SupabaseService.signIn(email, password);
       if (mounted) {
@@ -113,6 +116,7 @@ class _ClientAuthScreenState extends ConsumerState<ClientAuthScreen> {
       // ignore: avoid_print
       print("[client sign-in] failed: $e\n$st");
       if (!mounted) return;
+      clearCredentialFields(password: _password);
       setState(() {
         _error = authErrorMessage(e);
         _busy = false;

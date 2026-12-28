@@ -1,6 +1,7 @@
 import "dart:convert";
 import "dart:typed_data";
 import "package:flutter/foundation.dart" show debugPrint, kIsWeb;
+import "package:flutter/services.dart";
 import "package:http/http.dart" as http;
 import "package:supabase_flutter/supabase_flutter.dart";
 import "../auth/biometric_sign_in.dart";
@@ -599,6 +600,9 @@ class SupabaseService {
       await BiometricSignIn.platform().clearSessionsOnSignOut();
     } catch (_) {}
     await client.auth.signOut();
+    // Drop any password the browser kept in a hidden input after the
+    // session ends. The value is never written to storage or logs.
+    TextInput.finishAutofillContext(shouldSave: false);
     _sessionPhone = null;
     await BootstrapCache.deleteFor(id);
     afterSignOut?.call();

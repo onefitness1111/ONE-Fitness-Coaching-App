@@ -86,6 +86,49 @@ cd build/web && python3 -m http.server 8088
 
 Open `http://127.0.0.1:8088/login?plan=semi-private-monthly-12&redirect=memberships` or `http://127.0.0.1:8088/login?intent=free-assessment`. Do not create accounts on the live project from this environment. Stripe MCP in this session is the live account only; no checkout was started.
 
+## Follow-up: authenticated live-portal findings
+
+Compared live portal 1.1.4+19 (`f5f4541`), current `main` (`5cdf2f9`), and this branch.
+
+### Booking eligibility
+
+The live portal and `main` use the same booking gate. This branch’s assessment check runs only after a plan is already held, so it was not the reason the Booking screen said “Booking needs a plan.”
+
+Dashboard, Access Hub, and the coach profile could still show the slot plan from `membershipPlanId` after that package’s `endsAt` had passed. Booking uses `heldAccessPlans`, which drops an ended package. The client then saw sessions remaining and was sent to buy access again.
+
+Read-only live check: 3 active enrollments on the 8 Semi-Private Package; 1 of those has an `endsAt` already in the past. No client names or contact details were read.
+
+Fix: bookable balances use the same open-plan rule as booking. An ended package is described as no longer open. The client is not told to repurchase that package. If the free assessment is still required, Booking says so and offers assessment scheduling.
+
+### Semi-private vs one-on-one
+
+Live 8 Semi-Private Package allowed types: semi-private, outdoor-session, intake, large-group. One-on-one is not included. Portal plan cards now say semi-private sessions cannot be used for one-on-one personal training.
+
+Marketing site wording to change later, out of scope for this pass:
+
+- “Buy sessions once and book Semi-Private Coaching, One-on-One Personal Training, or outdoor sessions across the network.”
+- “Semi-Private Coaching, One-on-One Personal Training, and the outdoor and studio disciplines all draw from the same session wallet.”
+
+Replace those with wording that sessions are bought once, then booked only for the session types that plan covers. Semi-Private Coaching and One-on-One Personal Training are separate.
+
+### Credentials
+
+Sign-in now clears the password field before the request finishes, clears it again if sign-in fails, and ends the browser autofill context on sign-out. Passwords are not stored or logged.
+
+### Coach permissions
+
+The audit account was the owner, so owner reports were expected. A standard coach is limited in the reports UI. Live `charges` select is owner, the client, or a coach reading only their own charges with `see_own_revenue`. `coach_report_bookings` returns only that coach’s sessions unless the caller is the owner. Coaches can still read client roster rows, which matches the current rule that coaches are not limited to assigned clients. No new migration was required for that check.
+
+### Workout history
+
+A zero-volume PR and a boxing workout marked complete with zero rounds are completion-validation defects for new saves and for how history labels a log. Historical rows were not rewritten.
+
+A data cleanup, if Coach Chris approves it later, would: list workout logs with zero completed volume or zero boxing rounds that are marked done or PR; leave the stored sets unchanged unless a separate correction is approved; and not recalculate badges until that list is reviewed.
+
+### End-to-end
+
+Local Supabase did not come up. Docker and the Supabase CLI were installed, but `supabase start` stopped while initializing the database (`error running container: exit 1`). Live Supabase and live Stripe were not used. Booking, cancellation, messages, checkout, and web/iOS sync against a real backend were therefore not retested here. Regression tests cover the eligibility, credential, report-scope, and workout-label rules.
+
 ## Deployment plan
 
 1. Review this draft. Do not merge until Coach Chris accepts it.

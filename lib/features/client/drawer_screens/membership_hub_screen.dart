@@ -739,7 +739,12 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
     final plans = ref.watch(membershipPlansProvider);
     final plansNotifier = ref.watch(membershipPlansProvider.notifier);
     final board = membershipBoard(info, plans, bookings);
-    final plan = board.primary?.plan ?? plansNotifier.byId(info.membershipPlanId);
+    final slotPlan = plansNotifier.byId(info.membershipPlanId);
+    final heldNow = heldAccessPlans(info, plans);
+    // Do not fall back to the slot id when that package is no longer open.
+    // That fallback showed sessions remaining for a plan Booking then
+    // refused, and sent the client to buy access again.
+    final plan = board.primary?.plan ?? (heldNow.isEmpty ? null : heldNow.first);
     _ensureSubscriptionPrice(info, plan);
     final pendingPlan = info.pendingPlanId != null ? plansNotifier.byId(info.pendingPlanId) : null;
     // Everything held that grants sessions — the membership slot plus every
@@ -1331,9 +1336,11 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
               ),
               const HintBox(text: "No recurring membership right now — your packages above still work. Add a membership below whenever you like."),
             ] else if (plan == null)
-              HintBox(text: programs.isEmpty
-                  ? "You don't have a membership yet. Choose a plan below to get started."
-                  : "You don't have a training membership yet. Your programs are listed below.")
+              HintBox(text: slotPlan != null
+                  ? "${slotPlan.name} is no longer open for booking. You already own that package, so this is not a missing purchase. Choose a new plan below only if you want more sessions."
+                  : programs.isEmpty
+                      ? "You don't have a membership yet. Choose a plan below to get started."
+                      : "You don't have a training membership yet. Your programs are listed below.")
             else
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1976,6 +1983,8 @@ class _CatalogCard extends StatelessWidget {
               if ((plan.maxSessions ?? 0) > 0)
                 "${plan.maxSessions} sessions ${plan.kind == PlanKind.membership ? "per month" : "total"}",
               if (plan.allowedTypes.isNotEmpty) "Covers ${coversLabel(plan)}",
+          if (plan.allowedTypes.contains("semi-private") && !plan.allowedTypes.contains("one-on-one"))
+            "Semi-Private Coaching sessions cannot be used for One-on-One Personal Training",
               if ((plan.startDate ?? "").isNotEmpty) "Starts ${plan.startDate}",
               if (isMonthlyPlan(plan)) "Renews ${_ordinalDay(billingDay ?? monthlyRenewalDay(plan))} monthly",
             ].join(" · "),

@@ -304,7 +304,8 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     final meta = kStatusMeta[status]!;
     final slotPlan = ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
     final board = membershipBoard(info, ref.watch(membershipPlansProvider), bookings);
-    final plan = board.primary?.plan ?? slotPlan;
+    final held = heldAccessPlans(info, ref.watch(membershipPlansProvider));
+    final plan = board.primary?.plan ?? (held.isEmpty ? null : held.first);
     _ensureStripePrice(info, plan);
     final agreed = plan == null
         ? null

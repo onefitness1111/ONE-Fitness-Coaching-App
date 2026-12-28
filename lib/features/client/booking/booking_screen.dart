@@ -1313,7 +1313,28 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               !_freeAssessment &&
               !ref.watch(platformSettingsProvider).anySingleSessionOffered &&
               !_credits.any((c) => c.usable))
-            _NoPlanGate(onGoMemberships: widget.onGoMemberships)
+            _NoPlanGate(
+              onGoMemberships: widget.onGoMemberships,
+              ownedPlanName: ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId)?.name,
+              assessmentNeeded: assessmentGateCheck(
+                    info: info,
+                    bookings: bookings,
+                    record: ref.watch(clientRecordProvider),
+                  ) !=
+                  null,
+              onBookAssessment: _startFreeAssessment,
+            )
+          else if (!info.isStaff &&
+              !_freeAssessment &&
+              assessmentGateCheck(
+                    info: info,
+                    bookings: bookings,
+                    record: ref.watch(clientRecordProvider),
+                  ) !=
+                  null)
+            _AssessmentGate(
+              onBookAssessment: _startFreeAssessment,
+            )
           else
           Builder(builder: (context) {
           // Only one type the client can book (e.g. a single Semi-Private
@@ -1781,9 +1802,48 @@ class _FreeSessionActiveBanner extends StatelessWidget {
 /// Nothing on the schedule is bookable for them, so rather than list slots
 /// they'd be refused on, this says why and sends them to the one place that
 /// changes it.
+class _AssessmentGate extends StatelessWidget {
+  const _AssessmentGate({required this.onBookAssessment});
+  final VoidCallback onBookAssessment;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        border: Border.all(color: AppColors.gold),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("Book your free physical assessment first", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.txt)),
+          const SizedBox(height: 8),
+          Text(
+            "Your package is already on this account. Regular training opens after the free in-person assessment. You do not need to buy the package again.",
+            style: TextStyle(fontSize: 12.5, color: AppColors.mute, height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          BtnGold(full: true, onPressed: onBookAssessment, child: const Text("Book free assessment")),
+        ],
+      ),
+    );
+  }
+}
+
 class _NoPlanGate extends StatelessWidget {
-  const _NoPlanGate({required this.onGoMemberships});
+  const _NoPlanGate({
+    required this.onGoMemberships,
+    this.ownedPlanName,
+    this.assessmentNeeded = false,
+    this.onBookAssessment,
+  });
   final VoidCallback onGoMemberships;
+  final String? ownedPlanName;
+  final bool assessmentNeeded;
+  final VoidCallback? onBookAssessment;
 
   @override
   Widget build(BuildContext context) {
@@ -1802,15 +1862,31 @@ class _NoPlanGate extends StatelessWidget {
             children: [
               Icon(LucideIcons.lock, size: 16, color: AppColors.gold),
               SizedBox(width: 8),
-              Text("Booking needs a plan", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              Text(
+                ownedPlanName == null ? "Booking needs a plan" : "This package is not open for booking",
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            "Sessions are booked against a membership or package. Pick one in the Access Hub and the full schedule opens up here.",
+            ownedPlanName == null
+                ? "Sessions are booked against a membership or package. Pick one in the Access Hub and the full schedule opens up here."
+                : "$ownedPlanName is already on this account, but it is no longer open for booking. You do not need to buy that same package again. A new plan is only needed if you want more sessions.",
             style: TextStyle(fontSize: 12.5, color: AppColors.mute, height: 1.5),
           ),
+          if (assessmentNeeded && onBookAssessment != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              "Your free physical assessment is also still open. Book that first if you have not trained yet.",
+              style: TextStyle(fontSize: 12.5, color: AppColors.warning, height: 1.5),
+            ),
+          ],
           const SizedBox(height: 14),
+          if (assessmentNeeded && onBookAssessment != null) ...[
+            BtnGold(full: true, onPressed: onBookAssessment, child: const Text("Book free assessment")),
+            const SizedBox(height: 8),
+          ],
           BtnGold(
             full: true,
             onPressed: onGoMemberships,
@@ -1820,7 +1896,7 @@ class _NoPlanGate extends StatelessWidget {
               children: [
                 Icon(LucideIcons.creditCard, size: 15, color: AppColors.onGold),
                 SizedBox(width: 6),
-                Text("See plans and what each covers"),
+                Text(ownedPlanName == null ? "See plans and what each covers" : "See Access Hub"),
               ],
             ),
           ),
