@@ -127,4 +127,86 @@ void main() {
     expect(find.text("The Google Play link isn't in yet."), findsNothing);
     expect(tester.widget<BtnGold>(find.byType(BtnGold)).onPressed, isNull);
   });
+
+  testWidgets("web never paints the blocking or optional store update gate", (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: wrapWithStoreUpdateNotice(
+          child: const Text("portal"),
+          config: noticeConfig(),
+          prompt: UpdatePrompt.blocking,
+          dismissed: false,
+          isWeb: true,
+          platform: UpdatePlatform.ios,
+        ),
+      ),
+    );
+
+    expect(find.text("portal"), findsOneWidget);
+    expect(find.text("Update now"), findsNothing);
+    expect(find.text("This version of the app can't be used until it's updated."), findsNothing);
+    expect(find.byType(AppUpdateNotice), findsNothing);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: wrapWithStoreUpdateNotice(
+          child: const Text("portal"),
+          config: noticeConfig(),
+          prompt: UpdatePrompt.optional,
+          dismissed: false,
+          isWeb: true,
+          platform: UpdatePlatform.ios,
+          onDismiss: () {},
+        ),
+      ),
+    );
+
+    expect(find.text("portal"), findsOneWidget);
+    expect(find.text("Update now"), findsNothing);
+    expect(find.text("Not now"), findsNothing);
+    expect(find.byType(AppUpdateNotice), findsNothing);
+  });
+
+  testWidgets("native installs still show the blocking store update gate", (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: wrapWithStoreUpdateNotice(
+          child: const Text("dashboard"),
+          config: noticeConfig(),
+          prompt: UpdatePrompt.blocking,
+          dismissed: false,
+          isWeb: false,
+          platform: UpdatePlatform.ios,
+        ),
+      ),
+    );
+
+    expect(find.text("dashboard"), findsOneWidget);
+    expect(find.byType(AppUpdateNotice), findsOneWidget);
+    expect(find.text("This version of the app can't be used until it's updated."), findsOneWidget);
+    expect(find.text("Update now"), findsOneWidget);
+    expect(find.text("Not now"), findsNothing);
+  });
+
+  testWidgets("native optional store updates can still be dismissed", (tester) async {
+    var dismissed = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: wrapWithStoreUpdateNotice(
+          child: const Text("dashboard"),
+          config: noticeConfig(),
+          prompt: UpdatePrompt.optional,
+          dismissed: false,
+          isWeb: false,
+          platform: UpdatePlatform.ios,
+          onDismiss: () => dismissed = true,
+        ),
+      ),
+    );
+
+    expect(find.text("You can keep using this version for now."), findsOneWidget);
+    expect(find.text("Not now"), findsOneWidget);
+    await tester.tap(find.text("Not now"));
+    expect(dismissed, isTrue);
+  });
 }

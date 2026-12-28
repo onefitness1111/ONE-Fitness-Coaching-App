@@ -289,6 +289,9 @@ class _ClientShellState extends ConsumerState<ClientShell> {
     AppAnnouncement? announcement,
   }) async {
     if (!mounted || _announcementSheetOpen) return;
+    // Owner announcements send people to the App Store. The website has no
+    // store install to update, including iPhone Safari.
+    if (!storeUpdateGateApplies()) return;
     _announcementSheetOpen = true;
     try {
       Map<String, dynamic>? config;

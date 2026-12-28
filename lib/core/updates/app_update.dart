@@ -7,10 +7,18 @@ enum UpdatePrompt { none, optional, blocking }
 /// Which store, if any, an update check should use.
 enum UpdatePlatform { ios, android, web, other }
 
-/// Runtime platform for update checks. Tests pass [UpdatePlatform] directly.
-UpdatePlatform currentUpdatePlatform() {
-  if (kIsWeb) return UpdatePlatform.web;
-  switch (defaultTargetPlatform) {
+/// Store update checks belong on the native iOS and Android apps only.
+/// A browser, including iPhone Safari where [defaultTargetPlatform] is iOS,
+/// has no App Store or Play Store install to replace.
+bool storeUpdateGateApplies({bool isWeb = kIsWeb}) => !isWeb;
+
+/// Runtime platform for update checks. Tests pass [isWeb] and [targetPlatform].
+UpdatePlatform currentUpdatePlatform({
+  bool? isWeb,
+  TargetPlatform? targetPlatform,
+}) {
+  if (isWeb ?? kIsWeb) return UpdatePlatform.web;
+  switch (targetPlatform ?? defaultTargetPlatform) {
     case TargetPlatform.iOS:
       return UpdatePlatform.ios;
     case TargetPlatform.android:
@@ -137,8 +145,11 @@ UpdatePrompt updatePromptFor({
   required String installed,
   required AppUpdateConfig config,
   UpdatePlatform? platform,
+  bool? isWeb,
+  TargetPlatform? targetPlatform,
 }) {
-  final resolved = platform ?? currentUpdatePlatform();
+  final resolved = platform ??
+      currentUpdatePlatform(isWeb: isWeb, targetPlatform: targetPlatform);
   if (resolved == UpdatePlatform.web || resolved == UpdatePlatform.other) {
     return UpdatePrompt.none;
   }
