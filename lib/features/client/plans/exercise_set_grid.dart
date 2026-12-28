@@ -1388,12 +1388,10 @@ class _LiftTrend extends StatelessWidget {
           SizedBox(
             height: 42,
             width: double.infinity,
-            child: CustomPaint(
-              painter: LineChartPainter(
-                series: [ChartSeries(values: points, color: AppColors.txt)],
-                minY: minY,
-                maxY: maxY,
-              ),
+            child: PortalLineChart(
+              series: [ChartSeries(values: points, color: AppColors.txt)],
+              minY: minY,
+              maxY: maxY,
             ),
           ),
         ],

@@ -187,12 +187,10 @@ class _MeasurementsTabState extends ConsumerState<MeasurementsTab> {
                   SizedBox(
                     height: 80,
                     width: double.infinity,
-                    child: CustomPaint(
-                      painter: LineChartPainter(
-                        series: [ChartSeries(values: weights, color: AppColors.grn)],
-                        minY: weights.reduce((a, b) => a < b ? a : b),
-                        maxY: weights.reduce((a, b) => a > b ? a : b),
-                      ),
+                    child: PortalLineChart(
+                      series: [ChartSeries(values: weights, color: AppColors.grn)],
+                      minY: weights.reduce((a, b) => a < b ? a : b),
+                      maxY: weights.reduce((a, b) => a > b ? a : b),
                     ),
                   ),
                 ],

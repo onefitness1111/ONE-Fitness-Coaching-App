@@ -7,6 +7,7 @@ import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/freeze_utils.dart";
 import "../../../core/utils/membership_utils.dart";
 import "../../../core/utils/session_low.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/booking.dart";
 import "../../../data/models/client_info.dart";
@@ -243,7 +244,7 @@ class SessionsRemainingBadge extends ConsumerWidget {
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
+            child: PortalMeterBar(
               value: pct.clamp(0.0, 1.0),
               minHeight: 6,
               backgroundColor: AppColors.line,

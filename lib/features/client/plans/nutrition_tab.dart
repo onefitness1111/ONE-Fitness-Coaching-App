@@ -7,6 +7,7 @@ import "../../../core/utils/meal_resize.dart";
 import "../../../core/utils/nutrition_utils.dart";
 import "../../../core/utils/water_liters.dart";
 import "../../../core/widgets/swipe_to_delete.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/client_record.dart";
 import "../../../data/models/food_log.dart";
@@ -1486,7 +1487,7 @@ class _CalorieBudgetPanel extends StatelessWidget {
             const SizedBox(height: 5),
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
+              child: PortalMeterBar(
                 value: (allocated / dailyCalTarget).clamp(0.0, 1.0),
                 minHeight: 3,
                 backgroundColor: AppColors.line,

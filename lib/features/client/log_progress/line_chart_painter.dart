@@ -1,5 +1,8 @@
 import "package:flutter/material.dart";
 
+import "../../../core/web/portal_layout.dart";
+import "../../../core/web/portal_motion.dart";
+
 /// One series (a list of y-values, already aligned to a shared x-axis) to
 /// draw as a polyline — mirrors the inline SVG `<polyline>` charts in
 /// LogProgressPage.jsx (no charting package needed for a few line series).
@@ -10,11 +13,19 @@ class ChartSeries {
 }
 
 class LineChartPainter extends CustomPainter {
-  const LineChartPainter({required this.series, required this.minY, required this.maxY});
+  const LineChartPainter({
+    required this.series,
+    required this.minY,
+    required this.maxY,
+    this.progress = 1,
+  });
 
   final List<ChartSeries> series;
   final double minY;
   final double maxY;
+
+  /// 0 draws every point on the baseline; 1 is the finished chart.
+  final double progress;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -26,7 +37,8 @@ class LineChartPainter extends CustomPainter {
         final v = s.values[i];
         if (v == null) continue;
         final x = n > 1 ? (i / (n - 1)) * size.width : size.width / 2;
-        final y = size.height - ((v - minY) / range) * size.height;
+        final yFull = size.height - ((v - minY) / range) * size.height;
+        final y = size.height + (yFull - size.height) * progress.clamp(0.0, 1.0);
         points.add(Offset(x, y));
       }
       if (points.length < 2) continue;
@@ -46,5 +58,41 @@ class LineChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant LineChartPainter oldDelegate) =>
-      oldDelegate.series != series || oldDelegate.minY != minY || oldDelegate.maxY != maxY;
+      oldDelegate.series != series ||
+      oldDelegate.minY != minY ||
+      oldDelegate.maxY != maxY ||
+      oldDelegate.progress != progress;
+}
+
+/// Line chart that grows from the baseline on a wide portal.
+class PortalLineChart extends StatelessWidget {
+  const PortalLineChart({
+    super.key,
+    required this.series,
+    required this.minY,
+    required this.maxY,
+  });
+
+  final List<ChartSeries> series;
+  final double minY;
+  final double maxY;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!portalIsWide(context)) {
+      return CustomPaint(
+        painter: LineChartPainter(series: series, minY: minY, maxY: maxY),
+      );
+    }
+    return PortalReveal(
+      builder: (context, t) => CustomPaint(
+        painter: LineChartPainter(
+          series: series,
+          minY: minY,
+          maxY: maxY,
+          progress: t,
+        ),
+      ),
+    );
+  }
 }

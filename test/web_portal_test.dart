@@ -50,6 +50,8 @@ void main() {
     ));
     expect(find.byKey(const Key("portal-sidebar")), findsOneWidget);
     expect(find.text("page"), findsOneWidget);
+    await tester.pump();
+    expect(find.byKey(const Key("portal-sidebar-pill")), findsOneWidget);
 
     await tester.pumpWidget(const MaterialApp(
       home: PortalBody(wide: false, sidebar: sidebar, child: Text("page")),

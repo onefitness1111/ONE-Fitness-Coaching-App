@@ -1,6 +1,7 @@
 import "package:flutter/material.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/utils/nutrition_helpers.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/nutrition_plan.dart";
@@ -92,7 +93,7 @@ class _ScaledMealCardState extends State<ScaledMealCard> {
                   const SizedBox(height: 4),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(2),
-                    child: LinearProgressIndicator(
+                    child: PortalMeterBar(
                       value: (match.pct.clamp(0, 130)) / 130,
                       minHeight: 4,
                       backgroundColor: AppColors.line,

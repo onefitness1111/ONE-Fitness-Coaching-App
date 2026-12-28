@@ -281,12 +281,10 @@ class _HealthTrendsBlockState extends State<HealthTrendsBlock> {
             SizedBox(
               height: widget.compact ? 72 : 110,
               width: double.infinity,
-              child: CustomPaint(
-                painter: LineChartPainter(
-                  series: [ChartSeries(values: series, color: AppColors.txt)],
-                  minY: numbers.reduce((a, b) => a < b ? a : b),
-                  maxY: numbers.reduce((a, b) => a > b ? a : b),
-                ),
+              child: PortalLineChart(
+                series: [ChartSeries(values: series, color: AppColors.txt)],
+                minY: numbers.reduce((a, b) => a < b ? a : b),
+                maxY: numbers.reduce((a, b) => a > b ? a : b),
               ),
             ),
           if (lines.isNotEmpty) ...[

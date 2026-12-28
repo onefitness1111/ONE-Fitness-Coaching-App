@@ -18,6 +18,7 @@ import "../../../data/providers/client_providers.dart";
 import "../../../data/providers/supabase_bootstrap_provider.dart";
 import "../../../data/providers/trainer_providers.dart";
 import "../../../core/web/portal_layout.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/motion/skeleton.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/providers/dashboard_extras.dart";
@@ -419,19 +420,32 @@ Widget _portalDashboard({required bool wide, required List<Widget> children}) {
       headers.add(child);
     }
   }
+  Widget rise(Widget child, int index) => PortalStagger(index: index, child: child);
+  var next = 0;
   return Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      ...headers,
+      for (final child in headers) rise(child, next++),
       Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: side)),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final child in side) rise(child, next++)],
+            ),
+          ),
           const SizedBox(width: 20),
-          Expanded(flex: 2, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: main)),
+          Expanded(
+            flex: 2,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [for (final child in main) rise(child, next++)],
+            ),
+          ),
         ],
       ),
-      ...footers,
+      for (final child in footers) rise(child, next++),
     ],
   );
 }

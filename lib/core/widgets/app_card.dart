@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 import "../theme/app_colors.dart";
+import "../web/portal_layout.dart";
+import "../web/portal_motion.dart";
 import "tap_highlight.dart";
 
 /// Mirrors the web app's `card()` style helper (lib/helpers.js):
@@ -45,12 +47,17 @@ class AppCard extends StatelessWidget {
       child: child,
     );
     if (onTap == null && onTapFrom == null) return content;
-    return TapHighlight(
+    final tappable = TapHighlight(
       onTap: onTap,
       onTapFrom: onTapFrom,
       behavior: HitTestBehavior.opaque,
       borderRadius: radius,
       child: content,
+    );
+    if (!portalIsWide(context)) return tappable;
+    return PortalHoverLift(
+      borderRadius: radius,
+      child: tappable,
     );
   }
 }

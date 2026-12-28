@@ -21,6 +21,7 @@ import "capture_mode_sheet.dart";
 import "meal_fold.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/utils/food_catalog.dart";
 import "../../../core/utils/meal_resize.dart";
 import "../../../core/utils/nutrition_helpers.dart";
@@ -521,6 +522,28 @@ class _CalorieRingState extends State<_CalorieRing>
     _glow.addListener(_tick);
   }
 
+  bool _entered = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entered) return;
+    _entered = true;
+    if (!portalMotionActive(context)) return;
+    final next = _RingMetrics.of(widget.consumed, widget.target);
+    _move.removeListener(_tick);
+    _fromProgress = 0;
+    _fromOver = 0;
+    _fromNumber = 0;
+    _toProgress = next.progress;
+    _toOver = next.over;
+    _toNumber = next.number;
+    _showOver = next.isOver;
+    _move.value = 0;
+    _move.addListener(_tick);
+    _move.forward();
+  }
+
   @override
   void didUpdateWidget(_CalorieRing old) {
     super.didUpdateWidget(old);
@@ -773,7 +796,7 @@ class _MacroBar extends StatelessWidget {
           const SizedBox(height: 4),
           ClipRRect(
             borderRadius: BorderRadius.circular(2),
-            child: LinearProgressIndicator(
+            child: PortalMeterBar(
               value: fraction,
               minHeight: 3,
               backgroundColor: AppColors.line,

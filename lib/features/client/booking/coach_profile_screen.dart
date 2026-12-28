@@ -11,6 +11,7 @@ import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/open_spots.dart";
 import "../../../core/utils/unavailability.dart";
 import "../../../core/utils/domain_labels.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/trainer.dart";
 import "../../../data/providers/client_providers.dart";
@@ -258,7 +259,7 @@ class _StarBreakdown extends StatelessWidget {
                   Expanded(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
+                      child: PortalMeterBar(
                         value: counts.fraction(stars),
                         minHeight: 8,
                         color: Colors.white,

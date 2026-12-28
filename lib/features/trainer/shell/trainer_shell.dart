@@ -425,12 +425,7 @@ class _TrainerShellState extends ConsumerState<TrainerShell> {
             ],
             selected: mode,
             onSelect: (key) {
-              const kept = {"dashboard", "clients", "chat", "schedule", "staff"};
-              if (kept.contains(key)) {
-                goTab(key);
-              } else {
-                go(key);
-              }
+              go(key);
             },
             footer: PortalSignOutButton(
               onTap: () {
@@ -515,6 +510,7 @@ class _TrainerShellState extends ConsumerState<TrainerShell> {
                 Expanded(
                   child: KeptTabStack(
                     mode: mode,
+                    focusTransition: wide,
                     tabIds: [
                       "dashboard",
                       "clients",
@@ -534,6 +530,7 @@ class _TrainerShellState extends ConsumerState<TrainerShell> {
                         ? const SizedBox.expand()
                         : AnimatedScreenSwitcher(
                       screenKey: mode,
+                      focusTransition: wide,
                       child: switch (mode) {
                       "waitlist" => const WaitlistScreen(),
                       "requests" => const RequestsScreen(),

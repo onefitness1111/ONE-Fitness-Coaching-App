@@ -12,6 +12,7 @@ import "../../../core/feature_flags.dart";
 import "../../../core/navigation/local_back_stack.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/web/portal_layout.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/utils/attendee_utils.dart";
 import "../../../core/utils/attention_utils.dart";
 import "../../../core/utils/intake_resubmit.dart";
@@ -849,11 +850,14 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
     void goMode(String mode) => ref.read(trainerModeProvider.notifier).go(mode);
     void openClient(String clientId) => ref.read(trainerModeProvider.notifier).openClient(clientId);
 
-    // The dashboard is already filled when it appears. Sections do not
-    // fade in one after another.
-    Widget stag(Widget child) => child;
-
+    // Phone dashboards stay filled on arrival. A wide portal staggers
+    // the primary blocks without changing their layout size.
     final wide = portalIsWide(context);
+    var rise = 0;
+    Widget stag(Widget child) {
+      if (!wide) return child;
+      return PortalStagger(index: rise++, child: child);
+    }
     final dashboard = SingleChildScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: EdgeInsets.all(wide ? 28 : 18),
@@ -905,7 +909,7 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
           )),
           const TurnOnNotificationsBanner(),
           const SizedBox(height: 18),
-          const LiveWorkoutsCard(),
+          stag(const LiveWorkoutsCard()),
           // Update announcement and Text opt-in live under Customize Platform → Extras.
           if (isOwner)
             stag(Padding(
@@ -933,7 +937,7 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
                 ],
               ),
             )),
-          NeedsAttentionSection(
+          stag(NeedsAttentionSection(
             userId: trainerAuth,
             count: detailsReady ? needsAttention.length : null,
             child: !detailsReady
@@ -984,8 +988,8 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
                           ],
                         ),
                       ),
-          ),
-          TapHighlight(
+          )),
+          stag(TapHighlight(
             onTap: () => setState(() => _calendarOpen = !_calendarOpen),
             child: Container(
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
@@ -1034,7 +1038,7 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
                 ],
               ),
             ),
-          ),
+          )),
           if (_calendarOpen)
             DateStrip(
               date: _viewDate,
@@ -1044,7 +1048,7 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
               },
             ),
           const SizedBox(height: 10),
-          Row(
+          stag(Row(
             children: [
               Expanded(child: SectionLabel(isOwner ? "Sessions" : "Your sessions")),
               TextButton(
@@ -1062,10 +1066,10 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
                 ),
               ),
             ],
-          ),
+          )),
           const SizedBox(height: 8),
           if (slots.isEmpty)
-            const HintBox(text: "No sessions booked this day.", bordered: false)
+            stag(const HintBox(text: "No sessions booked this day.", bordered: false))
           else
             ...slots.map((slot) {
               // A past day's sessions are for review only — logging a set
@@ -1518,8 +1522,7 @@ class _StatBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: TactilePress.card(
+    final box = TactilePress.card(
         child: TapHighlight(
         onTapFrom: (card) => armMorph(card, onTap, radius: BorderRadius.circular(10)),
         borderRadius: BorderRadius.circular(10),
@@ -1553,7 +1556,14 @@ class _StatBox extends StatelessWidget {
           ),
         ),
         ),
-      ),
+    );
+    return Expanded(
+      child: portalIsWide(context)
+          ? PortalHoverLift(
+              borderRadius: BorderRadius.circular(10),
+              child: box,
+            )
+          : box,
     );
   }
 }

@@ -3,6 +3,7 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/progress_summary.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/app_card.dart";
 import "../../../data/models/progress_goal.dart";
 import "../../../data/providers/client_providers.dart";
@@ -116,7 +117,7 @@ class _GoalProgressBarState extends ConsumerState<GoalProgressBar> {
             const SizedBox(height: 6),
             ClipRRect(
               borderRadius: BorderRadius.circular(6),
-              child: LinearProgressIndicator(
+              child: PortalMeterBar(
                 value: fraction,
                 minHeight: 10,
                 backgroundColor: AppColors.line,
