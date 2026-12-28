@@ -1,3 +1,4 @@
+import "package:flutter/foundation.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:onefitness/core/updates/app_update.dart";
 
@@ -222,6 +223,79 @@ void main() {
     expect(
       updatePromptFor(installed: "1.0.0", config: forced, platform: UpdatePlatform.other),
       UpdatePrompt.none,
+    );
+  });
+
+  test("the store update gate runs on native installs and stays off on web", () {
+    expect(storeUpdateGateApplies(isWeb: false), isTrue);
+    expect(storeUpdateGateApplies(isWeb: true), isFalse);
+  });
+
+  test("iPhone Safari is treated as web, not as an iOS App Store install", () {
+    expect(
+      currentUpdatePlatform(isWeb: true, targetPlatform: TargetPlatform.iOS),
+      UpdatePlatform.web,
+    );
+    expect(
+      currentUpdatePlatform(isWeb: true, targetPlatform: TargetPlatform.android),
+      UpdatePlatform.web,
+    );
+    final forced = config(min: "9.0.0", latest: "9.0.0", force: true);
+    expect(
+      updatePromptFor(
+        installed: "1.0.0",
+        config: forced,
+        isWeb: true,
+        targetPlatform: TargetPlatform.iOS,
+      ),
+      UpdatePrompt.none,
+    );
+    expect(
+      updatePromptFor(
+        installed: "1.1.0",
+        config: config(),
+        isWeb: true,
+        targetPlatform: TargetPlatform.iOS,
+      ),
+      UpdatePrompt.none,
+    );
+  });
+
+  test("native iOS and Android still use the store update gate", () {
+    expect(
+      currentUpdatePlatform(isWeb: false, targetPlatform: TargetPlatform.iOS),
+      UpdatePlatform.ios,
+    );
+    expect(
+      currentUpdatePlatform(isWeb: false, targetPlatform: TargetPlatform.android),
+      UpdatePlatform.android,
+    );
+    expect(
+      updatePromptFor(
+        installed: "1.1.0",
+        config: config(),
+        isWeb: false,
+        targetPlatform: TargetPlatform.iOS,
+      ),
+      UpdatePrompt.optional,
+    );
+    expect(
+      updatePromptFor(
+        installed: "0.9.0",
+        config: config(),
+        isWeb: false,
+        targetPlatform: TargetPlatform.android,
+      ),
+      UpdatePrompt.blocking,
+    );
+    expect(
+      updatePromptFor(
+        installed: "1.1.0",
+        config: config(force: true),
+        isWeb: false,
+        targetPlatform: TargetPlatform.iOS,
+      ),
+      UpdatePrompt.blocking,
     );
   });
 

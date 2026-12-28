@@ -1,8 +1,39 @@
+import "package:flutter/foundation.dart" show kIsWeb;
 import "package:flutter/material.dart";
 import "package:url_launcher/url_launcher.dart";
 import "../theme/app_colors.dart";
 import "../widgets/widgets.dart";
 import "app_update.dart";
+
+/// Paints the store update notice over [child] on native installs only.
+/// The website never shows this gate, even if a stale check left a prompt.
+Widget wrapWithStoreUpdateNotice({
+  required Widget child,
+  required AppUpdateConfig? config,
+  required UpdatePrompt prompt,
+  required bool dismissed,
+  VoidCallback? onDismiss,
+  bool isWeb = kIsWeb,
+  UpdatePlatform? platform,
+}) {
+  if (!storeUpdateGateApplies(isWeb: isWeb)) return child;
+  if (config == null || prompt == UpdatePrompt.none) return child;
+  if (prompt == UpdatePrompt.optional && dismissed) return child;
+  final blocking = prompt == UpdatePrompt.blocking;
+  return Stack(
+    children: [
+      child,
+      Positioned.fill(
+        child: AppUpdateNotice(
+          config: config,
+          blocking: blocking,
+          platform: platform,
+          onDismiss: blocking ? null : onDismiss,
+        ),
+      ),
+    ],
+  );
+}
 
 /// The optional sheet and the blocking screen for an old install.
 class AppUpdateNotice extends StatelessWidget {

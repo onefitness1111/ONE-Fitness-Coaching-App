@@ -209,7 +209,9 @@ class _RootGateState extends ConsumerState<_RootGate> {
 
   Future<void> _checkAppUpdate() async {
     // The web portal has no App Store or Play Store listing to open.
-    if (kIsWeb) return;
+    // iPhone Safari still reports TargetPlatform.iOS, so this must key off
+    // kIsWeb rather than the iOS/Android store split.
+    if (!storeUpdateGateApplies()) return;
     final row = await SupabaseService.loadAppConfig();
     if (!mounted || row == null) return;
     final config = AppUpdateConfig.fromJson(row);
@@ -292,21 +294,12 @@ class _RootGateState extends ConsumerState<_RootGate> {
   }
 
   Widget _withUpdateNotice(Widget child) {
-    final config = _updateConfig;
-    if (config == null || _updatePrompt == UpdatePrompt.none) return child;
-    if (_updatePrompt == UpdatePrompt.optional && _updateDismissed) return child;
-    final blocking = _updatePrompt == UpdatePrompt.blocking;
-    return Stack(
-      children: [
-        child,
-        Positioned.fill(
-          child: AppUpdateNotice(
-            config: config,
-            blocking: blocking,
-            onDismiss: blocking ? null : () => setState(() => _updateDismissed = true),
-          ),
-        ),
-      ],
+    return wrapWithStoreUpdateNotice(
+      child: child,
+      config: _updateConfig,
+      prompt: _updatePrompt,
+      dismissed: _updateDismissed,
+      onDismiss: () => setState(() => _updateDismissed = true),
     );
   }
 
