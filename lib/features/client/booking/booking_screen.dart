@@ -25,6 +25,8 @@ import "../../../core/utils/schedule_day_fill.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_expiry.dart";
+import "../../../core/widgets/expired_package_notice.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/merge_token_utils.dart";
 import "../../../core/utils/onboarding_utils.dart";
@@ -1315,6 +1317,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               !_credits.any((c) => c.usable))
             _NoPlanGate(
               onGoMemberships: widget.onGoMemberships,
+              expired: latestExpiredPackage(info, ref.watch(membershipPlansProvider)),
               ownedPlanName: ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId)?.name,
               assessmentNeeded: assessmentGateCheck(
                     info: info,
@@ -1837,16 +1840,21 @@ class _NoPlanGate extends StatelessWidget {
   const _NoPlanGate({
     required this.onGoMemberships,
     this.ownedPlanName,
+    this.expired,
     this.assessmentNeeded = false,
     this.onBookAssessment,
   });
   final VoidCallback onGoMemberships;
   final String? ownedPlanName;
+  final ExpiredPackage? expired;
   final bool assessmentNeeded;
   final VoidCallback? onBookAssessment;
 
   @override
   Widget build(BuildContext context) {
+    if (expired != null) {
+      return ExpiredPackageNotice(expired: expired!, onBuy: onGoMemberships);
+    }
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -1872,7 +1880,7 @@ class _NoPlanGate extends StatelessWidget {
           Text(
             ownedPlanName == null
                 ? "Sessions are booked against a membership or package. Pick one in the Access Hub and the full schedule opens up here."
-                : "$ownedPlanName is already on this account, but it is no longer open for booking. You do not need to buy that same package again. A new plan is only needed if you want more sessions.",
+                : "$ownedPlanName is no longer open for booking. Buy a new package to keep booking.",
             style: TextStyle(fontSize: 12.5, color: AppColors.mute, height: 1.5),
           ),
           if (assessmentNeeded && onBookAssessment != null) ...[

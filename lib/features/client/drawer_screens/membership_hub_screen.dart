@@ -17,6 +17,8 @@ import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/freeze_utils.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_expiry.dart";
+import "../../../core/widgets/expired_package_notice.dart";
 import "../../../core/widgets/billing_address_form.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/client_info.dart";
@@ -1336,8 +1338,13 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
               ),
               const HintBox(text: "No recurring membership right now — your packages above still work. Add a membership below whenever you like."),
             ] else if (plan == null)
-              HintBox(text: slotPlan != null
-                  ? "${slotPlan.name} is no longer open for booking. You already own that package, so this is not a missing purchase. Choose a new plan below only if you want more sessions."
+              latestExpiredPackage(info, plans) != null
+                  ? ExpiredPackageNotice(
+                      expired: latestExpiredPackage(info, plans)!,
+                      onBuy: () => setState(() => _browsing = true),
+                    )
+                  : HintBox(text: slotPlan != null
+                  ? "${slotPlan.name} expired. Buy a new package to keep booking."
                   : programs.isEmpty
                       ? "You don't have a membership yet. Choose a plan below to get started."
                       : "You don't have a training membership yet. Your programs are listed below.")

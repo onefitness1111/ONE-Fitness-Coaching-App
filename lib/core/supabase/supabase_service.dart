@@ -2668,6 +2668,7 @@ class SupabaseService {
       billingPeriodStart: p["billingPeriodStart"] as String?,
       billingPeriodEnd: p["billingPeriodEnd"] as String?,
       billingPeriodInvoiceId: p["billingPeriodInvoiceId"] as String?,
+      sessionsRemainingAtExpiry: _asInt(p["sessionsRemainingAtExpiry"]),
     );
 
   /// Every entry of a `clients.plans` value, skipping anything malformed.

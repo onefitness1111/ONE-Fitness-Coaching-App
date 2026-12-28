@@ -76,9 +76,11 @@ List<MembershipPlan> heldAccessPlans(ClientInfo info, List<MembershipPlan> allPl
   // booking access. A cancelled row is still history and does not revoke a
   // plan the client holds with no active enrolment.
   final slotRows = info.plans.where((e) => e.planId == info.membershipPlanId).toList();
+  // "ended" is the used-up close. "expired" is the calendar-end close.
+  // Either one stops the slot from granting booking while the row stays
+  // on the profile as history.
   final slotEnded = slotRows.isNotEmpty &&
-      slotRows.any((e) => e.status == "ended") &&
-      slotRows.every((e) => e.status != "active");
+      slotRows.every((e) => e.status == "ended" || e.status == "expired");
   final slotEnrolment = slotRows.where((e) => e.status == "active").toList();
   // Any still-open purchase of the slot plan keeps it bookable. Using only
   // the first active row dropped a package when an older purchase of the

@@ -49,6 +49,7 @@ class ClientPlanEnrollment {
     this.billingPeriodStart,
     this.billingPeriodEnd,
     this.billingPeriodInvoiceId,
+    this.sessionsRemainingAtExpiry,
   });
 
   final String planId;
@@ -162,6 +163,10 @@ class ClientPlanEnrollment {
   /// invoice leaves the period and the session counts unchanged.
   final String? billingPeriodInvoiceId;
 
+  /// Sessions still unused when the expiry job closed this package.
+  /// Null until that job has run. The sessions themselves are zeroed.
+  final int? sessionsRemainingAtExpiry;
+
   /// True when [today] ("YYYY-MM-DD") is in the freeze or the held-sessions
   /// resume window. Held sessions stay in force from [frozenFrom] (or
   /// [heldFrom] when the freeze start was not stored) until [heldUntil].
@@ -234,6 +239,7 @@ class ClientPlanEnrollment {
         billingPeriodStart: clearBillingPeriod ? billingPeriodStart : (billingPeriodStart ?? this.billingPeriodStart),
         billingPeriodEnd: clearBillingPeriod ? billingPeriodEnd : (billingPeriodEnd ?? this.billingPeriodEnd),
         billingPeriodInvoiceId: clearBillingPeriod ? billingPeriodInvoiceId : (billingPeriodInvoiceId ?? this.billingPeriodInvoiceId),
+        sessionsRemainingAtExpiry: sessionsRemainingAtExpiry,
       );
 
   Map<String, dynamic> toJson() => {
@@ -269,5 +275,6 @@ class ClientPlanEnrollment {
         if (billingPeriodStart != null) "billingPeriodStart": billingPeriodStart,
         if (billingPeriodEnd != null) "billingPeriodEnd": billingPeriodEnd,
         if (billingPeriodInvoiceId != null) "billingPeriodInvoiceId": billingPeriodInvoiceId,
+        if (sessionsRemainingAtExpiry != null) "sessionsRemainingAtExpiry": sessionsRemainingAtExpiry,
       };
 }

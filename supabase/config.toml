@@ -114,3 +114,9 @@ verify_jwt = false
 # Catch-up sync. No cron is enabled. A timer would send no JWT.
 [functions.wearable-sync-daily]
 verify_jwt = false
+
+# Hourly package calendar expiry. The cron call has no user token.
+# The function checks the Vault cron secret. Not deployed until the owner
+# deploys it, and the matching migration is not applied until then.
+[functions.package-expiry-alerts]
+verify_jwt = false

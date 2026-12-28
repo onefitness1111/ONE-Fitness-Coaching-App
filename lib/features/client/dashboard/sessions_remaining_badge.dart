@@ -6,6 +6,8 @@ import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/freeze_utils.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_expiry.dart";
+import "../../../core/widgets/expired_package_notice.dart";
 import "../../../core/utils/session_low.dart";
 import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/widgets.dart";
@@ -18,7 +20,7 @@ import "../../../data/providers/client_providers.dart";
 /// (SizedBox.shrink) if the client has no membership plan, matching the
 /// React component's `return null`.
 class SessionsRemainingBadge extends ConsumerWidget {
-  const SessionsRemainingBadge({super.key, required this.info, required this.bookings, this.showEndNotice = true});
+  const SessionsRemainingBadge({super.key, required this.info, required this.bookings, this.showEndNotice = true, this.onBuyPackage});
 
   final ClientInfo info;
   final List<Booking> bookings;
@@ -26,6 +28,7 @@ class SessionsRemainingBadge extends ConsumerWidget {
   /// Adds "Membership cancelled — ends …" under the card once it's been
   /// cancelled. Off in the Membership Hub, which has its own fuller notice.
   final bool showEndNotice;
+  final VoidCallback? onBuyPackage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -66,14 +69,12 @@ class SessionsRemainingBadge extends ConsumerWidget {
     // draw on is shown as remaining.
     final plan = held.where((p) => p.id == info.membershipPlanId).firstOrNull ?? (held.isEmpty ? null : held.first);
     if (plan == null) {
+      final expired = latestExpiredPackage(info, ref.watch(membershipPlansProvider));
+      if (expired != null) {
+        return ExpiredPackageNotice(expired: expired, onBuy: onBuyPackage);
+      }
       if (slot == null) return const SizedBox.shrink();
-      return AppCard(
-        borderColor: AppColors.goldDim,
-        child: Text(
-          "${slot.name} is no longer open for booking. Sessions left on an ended package cannot be used. You do not need to buy it again to see that.",
-          style: TextStyle(fontSize: 13, color: AppColors.txt, height: 1.4),
-        ),
-      );
+      return const SizedBox.shrink();
     }
     final others = held.where((p) => p.id != plan.id).toList();
 
