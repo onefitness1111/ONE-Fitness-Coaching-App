@@ -1,0 +1,68 @@
+name: Deploy web portal
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-web-portal
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  deploy:
+    name: Build and deploy portal
+    runs-on: ubuntu-latest
+    # Production Pages deploys stay on main, including manual runs.
+    if: github.ref == 'refs/heads/main'
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Enable Flutter web
+        run: flutter config --enable-web
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run web update-gate and portal tests
+        run: >
+          flutter test
+          test/app_update_test.dart
+          test/app_update_notice_test.dart
+          test/web_portal_test.dart
+
+      - name: Build Flutter web
+        run: flutter build web --release
+
+      - name: Ensure SPA redirects are in the build
+        run: |
+          if [ ! -f build/web/_redirects ]; then
+            cp web/_redirects build/web/_redirects
+          fi
+          test -f build/web/_redirects
+          test -f build/web/index.html
+          test -f build/web/main.dart.js
+          grep -q '/index.html' build/web/_redirects
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy build/web --project-name=onefitness-portal --branch=main
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
