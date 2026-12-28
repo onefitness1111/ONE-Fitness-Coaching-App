@@ -1,5 +1,6 @@
 import "package:flutter/material.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/sync_controller_text.dart";
 
 /// Mirrors CalorieBudgetPanel.jsx — 4 compact per-meal calorie boxes
@@ -102,7 +103,7 @@ class CalorieBudgetPanel extends StatelessWidget {
             const SizedBox(height: 5),
             ClipRRect(
               borderRadius: BorderRadius.circular(2),
-              child: LinearProgressIndicator(
+              child: PortalMeterBar(
                 value: (allocated / dailyCalTarget).clamp(0, 1).toDouble(),
                 minHeight: 3,
                 backgroundColor: AppColors.line,

@@ -5,6 +5,7 @@ import "../../../core/navigation/local_back_stack.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/date_utils.dart";
+import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/client_info.dart";
 import "../../../data/models/roster_client.dart";
@@ -855,7 +856,7 @@ class _MembershipTab extends StatelessWidget {
           const SizedBox(height: 6),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
+            child: PortalMeterBar(
               value: pct,
               minHeight: 6,
               backgroundColor: AppColors.line,

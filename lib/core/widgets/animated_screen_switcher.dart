@@ -4,6 +4,7 @@ import "../motion/morph_clip.dart";
 import "../motion/morph_origin.dart";
 import "../motion/motion.dart";
 import "../theme/app_colors.dart";
+import "../web/portal_motion.dart";
 
 /// Wraps a shell's content area so switching between destinations gets a
 /// short fade, unless a card armed a [MorphFlights] rect — then the new
@@ -17,12 +18,16 @@ class AnimatedScreenSwitcher extends StatefulWidget {
     super.key,
     required this.screenKey,
     required this.child,
+    this.focusTransition = false,
   });
 
   /// Identifies "which screen this is" — changing it (e.g. the shell's
   /// current `screen`/`mode` string) is what triggers the transition.
   final Object screenKey;
   final Widget child;
+
+  /// Wide portal: blur-to-sharp instead of the short fade-and-slide.
+  final bool focusTransition;
 
   @override
   State<AnimatedScreenSwitcher> createState() => _AnimatedScreenSwitcherState();
@@ -137,7 +142,7 @@ class _AnimatedScreenSwitcherState extends State<AnimatedScreenSwitcher>
       return;
     }
     _mode = _SwitchMode.fade;
-    _controller.duration = motionEnter;
+    _controller.duration = widget.focusTransition ? portalFocusDuration : motionEnter;
     _controller.forward(from: 0);
   }
 
@@ -186,6 +191,26 @@ class _AnimatedScreenSwitcherState extends State<AnimatedScreenSwitcher>
                 origin: _origin!,
                 background: AppColors.bg,
                 child: previous,
+              ),
+            ],
+          );
+        }
+        if (widget.focusTransition) {
+          final t = portalFocusCurve.transform(raw);
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              IgnorePointer(
+                child: portalFocusPaint(
+                  opacity: 1 - t,
+                  sigma: 0,
+                  child: previous,
+                ),
+              ),
+              portalFocusPaint(
+                opacity: t,
+                sigma: portalFocusBlur * (1 - t),
+                child: current,
               ),
             ],
           );

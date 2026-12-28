@@ -4,6 +4,7 @@ import "../motion/morph_clip.dart";
 import "../motion/morph_origin.dart";
 import "../motion/motion.dart";
 import "../theme/app_colors.dart";
+import "../web/portal_motion.dart";
 
 /// Lazy, kept-alive bottom tabs.
 ///
@@ -22,6 +23,7 @@ class KeptTabStack extends StatefulWidget {
     required this.tabIds,
     required this.tabBuilder,
     required this.other,
+    this.focusTransition = false,
   });
 
   final String mode;
@@ -29,18 +31,24 @@ class KeptTabStack extends StatefulWidget {
   final Widget Function(String id) tabBuilder;
   final Widget other;
 
+  /// Wide portal: blur-to-sharp instead of an instant tab cut.
+  final bool focusTransition;
+
   @override
   State<KeptTabStack> createState() => _KeptTabStackState();
 }
 
-class _KeptTabStackState extends State<KeptTabStack> with SingleTickerProviderStateMixin {
+class _KeptTabStackState extends State<KeptTabStack> with TickerProviderStateMixin {
   final Map<String, GlobalKey> _tabKeys = {};
   final Set<String> _visited = {};
   late final AnimationController _morph = AnimationController(vsync: this, duration: motionMorph, value: 1);
+  late final AnimationController _focus = AnimationController(vsync: this, duration: portalFocusDuration, value: 1);
   String? _fromMode;
   String? _toMode;
   MorphOrigin? _origin;
   bool _shrinking = false;
+  bool _focusing = false;
+  String? _focusFrom;
   int _generation = 0;
 
   GlobalKey _tabKey(String id) => _tabKeys.putIfAbsent(id, GlobalKey.new);
@@ -54,6 +62,7 @@ class _KeptTabStackState extends State<KeptTabStack> with SingleTickerProviderSt
   @override
   void dispose() {
     _morph.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -64,6 +73,22 @@ class _KeptTabStackState extends State<KeptTabStack> with SingleTickerProviderSt
     if (old.mode == widget.mode) return;
     final kept = widget.tabIds.toSet();
     final bothKept = kept.contains(old.mode) && kept.contains(widget.mode);
+    if (widget.focusTransition) {
+      MorphFlights.takeTabSwitch();
+      MorphFlights.takeArmed();
+      MorphFlights.forget(old.mode);
+      MorphFlights.forgetAllReturns();
+      if (!bothKept) MorphFlights.handoff(old.mode);
+      final reduce = MediaQuery.disableAnimationsOf(context);
+      final otherToOther = !kept.contains(old.mode) && !kept.contains(widget.mode);
+      if (reduce || otherToOther) {
+        _endMorph();
+        _endFocus();
+        return;
+      }
+      _playFocus(from: old.mode);
+      return;
+    }
     if (!bothKept) {
       MorphFlights.handoff(old.mode);
       _endMorph();
@@ -114,11 +139,29 @@ class _KeptTabStackState extends State<KeptTabStack> with SingleTickerProviderSt
     });
   }
 
+  void _playFocus({required String from}) {
+    final generation = ++_generation;
+    setState(() {
+      _endMorph();
+      _focusing = true;
+      _focusFrom = from;
+    });
+    _focus.forward(from: 0).whenComplete(() {
+      if (!mounted || generation != _generation) return;
+      setState(_endFocus);
+    });
+  }
+
   void _endMorph() {
     _fromMode = null;
     _toMode = null;
     _origin = null;
     _shrinking = false;
+  }
+
+  void _endFocus() {
+    _focusing = false;
+    _focusFrom = null;
   }
 
   Widget _tab(String id, {required String? moving}) {
@@ -131,6 +174,14 @@ class _KeptTabStackState extends State<KeptTabStack> with SingleTickerProviderSt
     );
   }
 
+  Widget _keptOrOther(String id) {
+    if (widget.tabIds.contains(id) && _visited.contains(id)) {
+      return _tab(id, moving: null);
+    }
+    if (id == widget.mode) return widget.other;
+    return const SizedBox.expand();
+  }
+
   @override
   Widget build(BuildContext context) {
     _visited.add(widget.mode);
@@ -141,8 +192,42 @@ class _KeptTabStackState extends State<KeptTabStack> with SingleTickerProviderSt
     final index = keys.indexOf(shown);
     final onTab = keys.contains(widget.mode);
     return AnimatedBuilder(
-      animation: _morph,
+      animation: Listenable.merge([_morph, _focus]),
       builder: (context, _) {
+        if (_focusing && _focusFrom != null) {
+          final t = portalFocusCurve.transform(_focus.value);
+          final from = _focusFrom!;
+          final outgoing = _keptOrOther(from);
+          final incoming = onTab ? _tab(widget.mode, moving: null) : widget.other;
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              Offstage(
+                offstage: true,
+                child: IndexedStack(
+                  index: 0,
+                  sizing: StackFit.expand,
+                  children: [
+                    for (final k in keys)
+                      _tab(k, moving: k == from || k == widget.mode ? k : null),
+                  ],
+                ),
+              ),
+              IgnorePointer(
+                child: portalFocusPaint(
+                  opacity: 1 - t,
+                  sigma: 0,
+                  child: outgoing,
+                ),
+              ),
+              portalFocusPaint(
+                opacity: t,
+                sigma: portalFocusBlur * (1 - t),
+                child: incoming,
+              ),
+            ],
+          );
+        }
         final curved = motionCrispCurve.transform(_morph.value);
         return Stack(
           fit: StackFit.expand,

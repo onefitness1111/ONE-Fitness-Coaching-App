@@ -719,9 +719,9 @@ class _ClientShellState extends ConsumerState<ClientShell> {
             onSelect: (key) {
               const kept = {"dashboard", "plans", "booking", "chat", "memberships"};
               if (key == "booking") {
-                goBookingTab();
+                goBooking();
               } else if (kept.contains(key)) {
-                goTab(key);
+                go(key);
               } else {
                 go(key);
               }
@@ -859,6 +859,7 @@ class _ClientShellState extends ConsumerState<ClientShell> {
                     Expanded(
                       child: KeptTabStack(
                         mode: screen,
+                        focusTransition: wide,
                         tabIds: const ["dashboard", "plans", "booking", "chat", "memberships"],
                         tabBuilder: (id) => switch (id) {
                         "dashboard" => ClientDashboardScreen(
@@ -899,6 +900,7 @@ class _ClientShellState extends ConsumerState<ClientShell> {
                             ? const SizedBox.expand()
                             : AnimatedScreenSwitcher(
                         screenKey: screen,
+                        focusTransition: wide,
                         child: switch (screen) {
                         "day" => DayDetailScreen(
                           date: pendingDay ?? isoToday(),

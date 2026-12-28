@@ -839,12 +839,10 @@ class _ChartCard extends StatelessWidget {
               child: SizedBox(
                 width: 150,
                 height: 44,
-                child: CustomPaint(
-                  painter: LineChartPainter(
-                    series: series,
-                    minY: values.reduce((a, b) => a < b ? a : b),
-                    maxY: values.reduce((a, b) => a > b ? a : b),
-                  ),
+                child: PortalLineChart(
+                  series: series,
+                  minY: values.reduce((a, b) => a < b ? a : b),
+                  maxY: values.reduce((a, b) => a > b ? a : b),
                 ),
               ),
             ),
