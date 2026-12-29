@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/session/login_prompts.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/booking_utils.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/widgets/widgets.dart";
@@ -157,15 +158,20 @@ class _WorkoutCalendarState extends State<WorkoutCalendar> {
                   crossAxisCount: 7,
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
+                  childAspectRatio: isLargeText(context) ? 1.4 : 1,
                   children: const ["S", "M", "T", "W", "T", "F", "S"]
                       .map(
                         (d) => Center(
-                          child: Text(
-                            d,
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: AppColors.mute,
-                              fontWeight: FontWeight.w700,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              d,
+                              maxLines: 1,
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: AppColors.mute,
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                           ),
                         ),
@@ -175,8 +181,9 @@ class _WorkoutCalendarState extends State<WorkoutCalendar> {
                 GridView.builder(
                   shrinkWrap: true,
                   physics: const NeverScrollableScrollPhysics(),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 7,
+                    childAspectRatio: isLargeText(context) ? 0.72 : 1,
                   ),
                   itemCount: startDay + daysInMonth,
                   itemBuilder: (context, i) {
@@ -209,14 +216,18 @@ class _WorkoutCalendarState extends State<WorkoutCalendar> {
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text(
-                              "$day",
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: AppColors.txt,
-                                fontWeight: isToday
-                                    ? FontWeight.w700
-                                    : FontWeight.normal,
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                "$day",
+                                maxLines: 1,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.txt,
+                                  fontWeight: isToday
+                                      ? FontWeight.w700
+                                      : FontWeight.normal,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 2),

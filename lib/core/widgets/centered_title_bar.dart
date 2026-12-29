@@ -20,13 +20,13 @@ class CenteredTitleBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final large = isLargeText(context);
-    return SizedBox(
-      height: large ? 58 : 48,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
       child: Stack(
         alignment: Alignment.center,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 108),
+            padding: const EdgeInsets.symmetric(horizontal: 108, vertical: 4),
             child: Text(
               title,
               textAlign: TextAlign.center,

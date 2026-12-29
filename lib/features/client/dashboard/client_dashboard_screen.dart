@@ -307,7 +307,7 @@ class _ClientDashboardScreenState extends ConsumerState<ClientDashboardScreen> {
                       children: [
                         Icon(LucideIcons.mapPin, size: 12, color: AppColors.gold),
                         const SizedBox(width: 4),
-                        Text(_next!.locationName!, style: TextStyle(fontSize: 12, color: AppColors.mute)),
+                        Flexible(child: Text(_next!.locationName!, style: TextStyle(fontSize: 12, color: AppColors.mute))),
                       ],
                     ),
                   ],

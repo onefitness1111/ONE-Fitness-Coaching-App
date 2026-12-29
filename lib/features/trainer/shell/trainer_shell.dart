@@ -583,8 +583,8 @@ class _TrainerShellState extends ConsumerState<TrainerShell> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                SizedBox(
-                  height: isLargeText(context) ? 76 : 68,
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: isLargeText(context) ? 76 : 68),
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Row(

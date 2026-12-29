@@ -6,6 +6,7 @@ import "../../../core/motion/crisp_entrance.dart";
 import "../../../core/motion/morph_origin.dart";
 import "../../../core/motion/motion.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/theme/text_scale.dart";
 import "../../../core/widgets/avatar.dart";
 import "../../../core/widgets/tap_highlight.dart";
 import "../../../data/models/live_session.dart";
@@ -72,7 +73,7 @@ class CoachLiveClientSwitcher extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final beeps = kBeepYourCoachEnabled ? ref.watch(beepsProvider) : const <Beep>[];
     return SizedBox(
-      height: 72,
+      height: isLargeText(context) ? 96 : 72,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         clipBehavior: Clip.none,

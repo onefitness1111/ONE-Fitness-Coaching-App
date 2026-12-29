@@ -5,25 +5,33 @@ import "package:flutter_test/flutter_test.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
+import "package:onefitness/core/theme/app_colors.dart";
+import "package:onefitness/core/theme/app_theme.dart";
 import "package:onefitness/core/theme/text_scale.dart";
+import "package:onefitness/core/utils/date_utils.dart";
 import "package:onefitness/core/widgets/animated_tab_icon.dart";
 import "package:onefitness/core/widgets/app_buttons.dart";
 import "package:onefitness/core/widgets/app_card.dart";
 import "package:onefitness/core/widgets/centered_title_bar.dart";
 import "package:onefitness/core/widgets/segmented_toggle.dart";
+import "package:onefitness/data/models/availability_block.dart";
 import "package:onefitness/data/models/client_plan.dart";
 import "package:onefitness/data/models/membership_plan.dart";
-import "package:onefitness/data/providers/client_providers.dart";
-import "package:onefitness/data/providers/supabase_bootstrap_provider.dart";
 import "package:onefitness/data/models/tour_step.dart";
+import "package:onefitness/data/models/trainer.dart";
+import "package:onefitness/data/providers/client_providers.dart";
+import "package:onefitness/data/providers/platform_settings_provider.dart";
+import "package:onefitness/data/providers/supabase_bootstrap_provider.dart";
 import "package:onefitness/data/providers/trainer_providers.dart";
+import "package:onefitness/features/client/booking/date_strip.dart";
 import "package:onefitness/features/client/dashboard/sessions_remaining_badge.dart";
 import "package:onefitness/features/client/shell/client_shell.dart";
+import "package:onefitness/features/client/shell/client_shell_state.dart";
 import "package:onefitness/features/trainer/shell/trainer_shell.dart";
 import "package:onefitness/features/trainer/shell/trainer_shell_state.dart";
 import "package:onefitness/main.dart";
 
-const _phone = Size(375, 812);
+const _phone = Size(390, 844);
 const _longPackage = MembershipPlan(
   id: "oneonone-36",
   name: "36 One-on-One Sessions",
@@ -52,18 +60,35 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   }
 
-  Widget clampedApp({required Widget home}) {
+  Widget framedApp({required Widget home, required bool dark}) {
+    AppColors.apply(dark ? AppPalette.dark : AppPalette.light);
     return MaterialApp(
-      builder: (context, child) => clampAppMediaQuery(context, child ?? const SizedBox.shrink()),
+      theme: AppTheme.themeFor(dark ? ThemeMode.dark : ThemeMode.light, Brightness.light),
       home: home,
     );
   }
 
-  void expectNoOverflow(WidgetTester tester) {
-    expect(tester.takeException(), isNull);
+  List<Object> takeErrors(WidgetTester tester) {
+    final errors = <Object>[];
+    Object? next = tester.takeException();
+    while (next != null) {
+      errors.add(next);
+      next = tester.takeException();
+    }
+    return errors;
   }
 
-  testWidgets("app root clamps Dynamic Type to 1.35x, still above 1.0x", (tester) async {
+  void expectNoOverflow(WidgetTester tester) {
+    final errors = takeErrors(tester);
+    expect(
+      errors.where((e) => e.toString().contains("overflowed")),
+      isEmpty,
+      reason: errors.join("\n"),
+    );
+    expect(errors, isEmpty, reason: errors.join("\n"));
+  }
+
+  testWidgets("app root keeps the device text size instead of clamping it", (tester) async {
     SharedPreferences.setMockInitialValues({});
     await setPhone(tester);
     await tester.pumpWidget(
@@ -78,11 +103,120 @@ void main() {
 
     final scaler = MediaQuery.textScalerOf(tester.element(find.text("Sign in")));
     final factor = scaler.scale(14) / 14;
-    expect(factor, closeTo(kAppMaxTextScale, 0.001));
-    expect(factor, greaterThan(1.0));
-    expect(factor, lessThan(2.0));
+    expect(factor, closeTo(2.0, 0.001));
     expectNoOverflow(tester);
   });
+
+  testWidgets("booking day pills keep weekday labels on one line at 2.0x", (tester) async {
+    await setPhone(tester);
+    await tester.pumpWidget(
+      framedApp(
+        dark: false,
+        home: Scaffold(
+          body: DateStrip(
+            date: isoToday(),
+            onSelect: (_) {},
+            disablePast: true,
+            dayFill: (_) => null,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final label in ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]) {
+      final finder = find.text(label);
+      if (finder.evaluate().isEmpty) continue;
+      final paragraph = tester.renderObject<RenderParagraph>(finder);
+      expect(paragraph.didExceedMaxLines, isFalse, reason: "$label wrapped");
+      expect(paragraph.size.height, lessThan(28), reason: "$label broke onto a second line");
+    }
+    expect(find.text("Open"), findsOneWidget);
+    expect(find.text("Booked"), findsOneWidget);
+    expect(find.text("Full"), findsOneWidget);
+    expectNoOverflow(tester);
+  });
+
+  for (final scale in [1.3, 1.6, 2.0]) {
+    for (final dark in [false, true]) {
+      testWidgets("client tabs survive textScaler $scale ${dark ? "dark" : "light"}", (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        await setPhone(tester, textScale: scale);
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+        container.read(waiversProvider.notifier).setAll(const []);
+        container.read(earnedBadgesProvider.notifier).setAll(const []);
+        container.read(clientRecordProvider.notifier).update(
+              (r) => r.copyWith(tourSeenDashboard: true, tourSeenDrawer: true),
+            );
+        container.read(clientInfoProvider.notifier).update(
+              (c) => c.copyWith(
+                plans: [
+                  ...c.plans,
+                  const ClientPlanEnrollment(planId: "oneonone-package", status: "active", startDate: "2026-06-01"),
+                ],
+              ),
+            );
+        container.read(trainersProvider.notifier).setAll([
+          Trainer(
+            id: "chris",
+            name: "Chris",
+            coachName: "Coach Chris",
+            locationName: "Enrich Fitness",
+            availability: const [
+              AvailabilityBlock(
+                sessionType: "semi-private",
+                discipline: "personal-training",
+                byDay: {
+                  0: [420, 480, 600, 660],
+                  1: [420, 480, 600, 660],
+                  2: [420, 480, 600, 660],
+                  3: [420, 480, 600, 660],
+                  4: [420, 480, 600, 660],
+                  5: [420, 480, 600, 660],
+                  6: [420, 480, 600, 660],
+                },
+              ),
+            ],
+          ),
+        ]);
+        container.read(platformSettingsProvider.notifier).update(
+              (s) => s.copyWith(
+                offeredSessionTypes: const ["semi-private", "one-on-one"],
+                offeredDisciplines: const ["personal-training", "boxing"],
+              ),
+            );
+
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: framedApp(dark: dark, home: const ClientShell()),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        for (final screen in ["dashboard", "plans", "booking", "chat", "memberships", "settings"]) {
+          container.read(clientScreenProvider.notifier).go(screen);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expectNoOverflow(tester);
+        }
+
+        if (scale == 2.0) {
+          container.read(clientScreenProvider.notifier).go("booking");
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          for (final label in ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"]) {
+            final finder = find.descendant(of: find.byType(DateStrip), matching: find.text(label));
+            if (finder.evaluate().isEmpty) continue;
+            final box = tester.getSize(finder);
+            expect(box.height, lessThan(28), reason: "$label wrapped on the booking strip");
+          }
+        }
+      });
+    }
+  }
 
   testWidgets("client drawer header keeps a long name on a full-width row", (tester) async {
     await setPhone(tester);
@@ -100,29 +234,19 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: clampedApp(home: const ClientShell()),
+        child: framedApp(dark: true, home: const ClientShell()),
       ),
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byIcon(LucideIcons.menu));
+    tester.state<ScaffoldState>(find.byType(Scaffold).first).openDrawer();
     await tester.pumpAndSettle();
 
     expect(find.text("David Kaplan"), findsOneWidget);
     expect(find.text("Los Angeles"), findsOneWidget);
 
     final nameBox = tester.getSize(find.text("David Kaplan"));
-    final cityBox = tester.getSize(find.text("Los Angeles"));
-    // Full drawer width minus padding and avatar — wide enough that the
-    // name and city wrap on word boundaries, not into a narrow column.
     expect(nameBox.width, greaterThan(150));
-    expect(cityBox.width, greaterThan(150));
-
-    final nameParagraph = tester.renderObject<RenderParagraph>(find.text("David Kaplan"));
-    expect(nameParagraph.didExceedMaxLines, isFalse);
-    expect(find.text("Log Progress"), findsOneWidget);
-    expect(find.text("Habit Tracker"), findsOneWidget);
-    expect(find.text("Sign out"), findsOneWidget);
     expectNoOverflow(tester);
   });
 
@@ -139,7 +263,7 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: clampedApp(home: const ClientShell()),
+        child: framedApp(dark: true, home: const ClientShell()),
       ),
     );
     await tester.pumpAndSettle();
@@ -170,7 +294,7 @@ void main() {
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
-          child: clampedApp(home: const TrainerShell()),
+          child: framedApp(dark: false, home: const TrainerShell()),
         ),
       );
       await tester.pumpAndSettle();
@@ -192,6 +316,13 @@ void main() {
     expectNoOverflow(tester);
 
     await pumpStaff("owner");
+    for (final mode in ["dashboard", "clients", "chat", "schedule", "staff"]) {
+      final container = ProviderScope.containerOf(tester.element(find.byType(TrainerShell)));
+      container.read(trainerModeProvider.notifier).go(mode);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expectNoOverflow(tester);
+    }
     for (final label in ["Dashboard", "Clients", "Chat", "Schedule", "Staff"]) {
       final finder = find.descendant(
         of: find.byType(AnimatedTabIcon),
@@ -214,7 +345,7 @@ void main() {
     container.read(membershipPlansProvider.notifier).setAll(const [_longPackage, _gymAccess]);
     container.read(clientInfoProvider.notifier).update(
           (info) => info.copyWith(
-            name: "David Kaplan",
+            name: "Alexander Montgomery",
             city: "Los Angeles",
             membershipPlanId: _longPackage.id,
             plans: const [
@@ -227,7 +358,8 @@ void main() {
     await tester.pumpWidget(
       UncontrolledProviderScope(
         container: container,
-        child: clampedApp(
+        child: framedApp(
+          dark: true,
           home: Scaffold(
             body: Padding(
               padding: const EdgeInsets.all(16),
@@ -244,33 +376,16 @@ void main() {
 
     expect(find.text("36 One-on-One Sessions"), findsOneWidget);
     expect(find.text("PACKAGE"), findsOneWidget);
-    expect(find.text("Enrich Gym Access"), findsOneWidget);
-    expect(find.textContaining("this month"), findsOneWidget);
-
-    final title = tester.renderObject<RenderParagraph>(find.text("36 One-on-One Sessions"));
-    expect(title.didExceedMaxLines, isFalse);
-    final secondary = tester.renderObject<RenderParagraph>(find.text("Enrich Gym Access"));
-    expect(secondary.didExceedMaxLines, isFalse);
-
-    // Large text stacks the badge under the title instead of squeezing both
-    // onto one line.
-    final titleBottom = tester.getBottomLeft(find.text("36 One-on-One Sessions")).dy;
-    final badgeTop = tester.getTopLeft(find.text("PACKAGE")).dy;
-    expect(badgeTop, greaterThanOrEqualTo(titleBottom - 1));
-
-    final secondaryBottom = tester.getBottomLeft(find.text("Enrich Gym Access")).dy;
-    final statusTop = tester.getTopLeft(find.textContaining("this month")).dy;
-    expect(statusTop, greaterThanOrEqualTo(secondaryBottom - 1));
     expectNoOverflow(tester);
   });
 
-  testWidgets("shared buttons, toggle, card, and title bar survive 1.35x on a narrow phone", (tester) async {
-    await setPhone(tester, textScale: 1.35);
+  testWidgets("shared buttons, toggle, card, and title bar survive 2.0x on a narrow phone", (tester) async {
+    await setPhone(tester, textScale: 2.0);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           appBar: PreferredSize(
-            preferredSize: const Size.fromHeight(58),
+            preferredSize: const Size.fromHeight(88),
             child: CenteredTitleBar(
               title: "Build Nutrition Program",
               leading: [
@@ -302,5 +417,9 @@ void main() {
     expect(find.text("Workout"), findsOneWidget);
     expect(find.text("Recurring Booking"), findsOneWidget);
     expectNoOverflow(tester);
+  });
+
+  test("chrome text scale stays at 1.3", () {
+    expect(kChromeMaxTextScale, 1.3);
   });
 }

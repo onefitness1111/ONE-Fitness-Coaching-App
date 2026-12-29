@@ -3,6 +3,7 @@ import "../../../core/motion/tactile_press.dart";
 import "package:flutter/material.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/schedule_day_fill.dart";
 import "../../../core/widgets/schedule_day_dot.dart";
@@ -96,12 +97,12 @@ class MonthCalendar extends StatelessWidget {
               Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text("$d", style: TextStyle(fontSize: 13, fontWeight: isToday || available || fill != null ? FontWeight.w800 : FontWeight.w500, color: isToday || available ? AppColors.gold : AppColors.txt)),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text("$d", maxLines: 1, style: TextStyle(fontSize: 13, fontWeight: isToday || available || fill != null ? FontWeight.w800 : FontWeight.w500, color: isToday || available ? AppColors.gold : AppColors.txt))),
                   const SizedBox(height: 2),
                   ScheduleDayDot(fill: fill),
                   const SizedBox(height: 2),
                   for (final s in shown)
-                    Text(fmtSlotCompactAmPm(s), style: TextStyle(fontSize: 8, fontWeight: FontWeight.w700, color: AppColors.gold), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    FittedBox(fit: BoxFit.scaleDown, child: Text(fmtSlotCompactAmPm(s), style: TextStyle(fontSize: 8, fontWeight: FontWeight.w700, color: AppColors.gold), maxLines: 1)),
                   if (overflow > 0) Text("+$overflow", style: TextStyle(fontSize: 9, color: AppColors.mute)),
                 ],
               ),
@@ -116,14 +117,19 @@ class MonthCalendar extends StatelessWidget {
     return Column(
       children: [
         Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             IconButton(onPressed: () => onChangeMonth(-1), icon: Icon(LucideIcons.chevronLeft, size: 18, color: AppColors.mute)),
-            Text("${_monthNames[month.month - 1]} ${month.year}", style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+            Expanded(
+              child: Text(
+                "${_monthNames[month.month - 1]} ${month.year}",
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+            ),
             IconButton(onPressed: () => onChangeMonth(1), icon: Icon(LucideIcons.chevronRight, size: 18, color: AppColors.mute)),
           ],
         ),
-        Row(children: _dowLabels.map((l) => Expanded(child: Center(child: Text(l, style: TextStyle(fontSize: 11, color: AppColors.mute))))).toList()),
+        Row(children: _dowLabels.map((l) => Expanded(child: Center(child: FittedBox(fit: BoxFit.scaleDown, child: Text(l, maxLines: 1, style: TextStyle(fontSize: 11, color: AppColors.mute)))))).toList()),
         const SizedBox(height: 4),
         GridView.count(
           crossAxisCount: 7,
@@ -132,8 +138,9 @@ class MonthCalendar extends StatelessWidget {
           mainAxisSpacing: 4,
           crossAxisSpacing: 4,
           // Taller cells than the two-line original so four time lines
-          // sit under the date number without clipping.
-          childAspectRatio: 0.55,
+          // sit under the date number without clipping. Large text needs
+          // still more height.
+          childAspectRatio: isLargeText(context) ? 0.38 : 0.55,
           children: cells,
         ),
         if (dayFills.isNotEmpty) const ScheduleDayLegend(),

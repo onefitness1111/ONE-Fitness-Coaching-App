@@ -266,15 +266,15 @@ class _CoachesOverviewScreenState extends ConsumerState<CoachesOverviewScreen> {
                     child: SizedBox(height: 16, width: 16, child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.gold)),
                   )
                 else
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 10,
+                    runSpacing: 4,
                     children: [
                       Text(
                         code,
                         style: TextStyle(fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 3, color: AppColors.gold, fontFamily: "monospace"),
                       ),
-                      const SizedBox(width: 10),
                       Text(statusText, style: TextStyle(fontSize: 12, color: statusColor)),
                     ],
                   ),
@@ -284,24 +284,24 @@ class _CoachesOverviewScreenState extends ConsumerState<CoachesOverviewScreen> {
                   full: true,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(LucideIcons.link, size: 14),
                       const SizedBox(width: 8),
-                      Text(_linkCopied ? "Link copied!" : "Copy join link"),
+                      Flexible(child: Text(_linkCopied ? "Link copied!" : "Copy join link", textAlign: TextAlign.center)),
                     ],
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
                   children: [
                     Text("Valid for", style: TextStyle(fontSize: 12, color: AppColors.mute)),
-                    const SizedBox(width: 8),
                     SizedBox(
-                      width: 60,
+                      width: 72,
                       child: AppField(controller: _daysValid, keyboardType: TextInputType.number),
                     ),
-                    const SizedBox(width: 8),
                     Text("days", style: TextStyle(fontSize: 12, color: AppColors.mute)),
                   ],
                 ),
@@ -311,11 +311,10 @@ class _CoachesOverviewScreenState extends ConsumerState<CoachesOverviewScreen> {
                   full: true,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       const Icon(LucideIcons.refreshCw, size: 15),
                       const SizedBox(width: 6),
-                      Text(_busy ? "Generating…" : "Generate New Code"),
+                      Flexible(child: Text(_busy ? "Generating…" : "Generate New Code", textAlign: TextAlign.center)),
                     ],
                   ),
                 ),
@@ -332,18 +331,18 @@ class _CoachesOverviewScreenState extends ConsumerState<CoachesOverviewScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          Row(
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
               SectionLabel("All Coaches (${trainers.length})"),
-              if (newCount > 0) ...[
-                const SizedBox(width: 8),
+              if (newCount > 0)
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
                   decoration: BoxDecoration(color: AppColors.danger.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(6), border: Border.all(color: AppColors.danger.withValues(alpha: 0.4))),
                   child: Text("$newCount new", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: AppColors.danger)),
                 ),
-              ],
-              const Spacer(),
               if (widget.onAddTrainer != null)
                 TextButton.icon(
                   key: const Key("staff-add-trainer"),

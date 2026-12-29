@@ -12,9 +12,8 @@ import "../../../data/providers/platform_settings_provider.dart";
 
 /// Mirrors UpcomingSessionCard.jsx — a compact expandable tile in the
 /// upcoming-sessions grid with Reschedule/Cancel actions. Text scaling is
-/// clamped so a device's larger-text accessibility setting can't blow up
-/// this deliberately dense card (buttons would otherwise wrap to 2 lines
-/// and overflow into the sibling widget below it).
+/// eased on this dense tile (max 1.3x) so the date and actions stay on the
+/// card; the booking grid itself drops to two columns at large sizes.
 class UpcomingSessionCard extends ConsumerStatefulWidget {
   const UpcomingSessionCard({
     super.key,
@@ -58,7 +57,7 @@ class _UpcomingSessionCardState extends ConsumerState<UpcomingSessionCard> {
     final shortDate = "${_weekdayAbbr(d.weekday)} ${d.day}";
 
     return MediaQuery(
-      data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.15)),
+      data: MediaQuery.of(context).copyWith(textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3)),
       child: TactilePress.card(
         child: FluidHero(
           tag: fluidHeroTag("client-upcoming-session", b.id),

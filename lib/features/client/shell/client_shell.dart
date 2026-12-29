@@ -1052,33 +1052,38 @@ class _ClientShellState extends ConsumerState<ClientShell> {
           ),
           child: SafeArea(
             top: false,
-            child: SizedBox(
-              height: isLargeText(context) ? 76 : 68,
-              child: Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                children: _bottomItems.map((item) {
-                  final on = screen == item.key;
-                  return Expanded(
-                    key: kDashboardTourKeys["dash-nav-${item.key}"],
-                    child: TapHighlight(
-                      onTap: item.key == "booking"
-                          ? goBookingTab
-                          : () => goTab(item.key),
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 9, bottom: 11),
-                        child: AnimatedTabIcon(
-                          icon: item.icon,
-                          label: item.label,
-                          selected: on,
-                          showDot: item.key == "chat" && ref.watch(unreadChatKeysProvider.select((keys) => keys.isNotEmpty)),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: isLargeText(context) ? 76 : 68),
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                    children: _bottomItems.map((item) {
+                      final on = screen == item.key;
+                      return Expanded(
+                        key: kDashboardTourKeys["dash-nav-${item.key}"],
+                        child: TapHighlight(
+                          onTap: item.key == "booking"
+                              ? goBookingTab
+                              : () => goTab(item.key),
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 9, bottom: 11),
+                            child: AnimatedTabIcon(
+                              icon: item.icon,
+                              label: item.label,
+                              selected: on,
+                              showDot: item.key == "chat" && ref.watch(unreadChatKeysProvider.select((keys) => keys.isNotEmpty)),
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-              ),
+                      );
+                    }).toList(),
+                  ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
