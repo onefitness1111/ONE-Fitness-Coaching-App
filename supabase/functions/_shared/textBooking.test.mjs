@@ -357,6 +357,37 @@ test("weekly pattern, one-off, catalog, unavailability, and blocked time", () =>
   assert.ok(slots.some((s) => s.date === "2026-12-05" && s.slot === 17 * 60));
 });
 
+test("afternoon unavailability does not hide a morning text-booking slot", () => {
+  const trainers = [{
+    id: "coach-1",
+    coachName: "Coach Chris",
+    availability: [{
+      sessionType: "semi-private",
+      discipline: "boxing",
+      durationMin: 60,
+      byDay: { 2: [7 * 60, 8 * 60, 13 * 60] },
+    }],
+    unavailability: [{
+      startDate: "2027-01-05",
+      endDate: "2027-01-05",
+      allDay: false,
+      startMin: 13 * 60,
+      endMin: 14 * 60 + 30,
+      reason: "Off",
+    }],
+  }];
+  const slots = buildOfferedSlots({
+    trainers,
+    blocked: [],
+    catalog: { sessionTypes: ["semi-private"], disciplines: ["boxing"] },
+    fromDate: "2027-01-05",
+    days: 0,
+  });
+  assert.ok(slots.some((s) => s.date === "2027-01-05" && s.slot === 7 * 60));
+  assert.ok(slots.some((s) => s.date === "2027-01-05" && s.slot === 8 * 60));
+  assert.ok(!slots.some((s) => s.date === "2027-01-05" && s.slot === 13 * 60));
+});
+
 test("a named coach is used, and an unnamed time still asks", () => {
   const day = "2026-12-05";
   const chris = slot({ trainerId: "chris", coachName: "Coach Chris", date: day, names: ["Chris McCarthy"] });

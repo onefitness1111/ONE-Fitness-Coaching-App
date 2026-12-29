@@ -114,7 +114,7 @@ void main() {
       expect(u.displayReason, "Sick");
       expect(unavailabilityOverlapsSlot(u, "2026-11-25", 7 * 60), isTrue);
       expect(fallsInUnavailability(coach([u]), "2026-11-25"), isTrue);
-      expect(clientUnavailabilityText(u), "Unavailable · Sick · Wed, Nov 25");
+      expect(clientUnavailabilityText(u), "Sick · Wed, Nov 25");
     });
   });
 

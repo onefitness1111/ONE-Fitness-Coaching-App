@@ -113,6 +113,20 @@ class _SessionDetailBodyState extends ConsumerState<_SessionDetailBody> {
         !mounted)
       return;
 
+    final trainerMatches = ref.read(trainersProvider).where((t) => t.id == widget.trainerId);
+    if (trainerMatches.isNotEmpty &&
+        fallsInUnavailability(
+          trainerMatches.first,
+          widget.date,
+          slot: widget.slot,
+          sessionLen: session.durationMin,
+        )) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(kStaffUnavailableBookingMessage)),
+      );
+      return;
+    }
+
     final conflict = findTrainerConflict(
       allBookings,
       widget.trainerId,

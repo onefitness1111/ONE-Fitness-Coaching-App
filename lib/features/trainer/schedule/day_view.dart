@@ -7,6 +7,7 @@ import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/booking_utils.dart" show Offering, bookingHasStarted, coachAfterStartLockedMessage, trainerOfferingsOn;
 import "../../../core/utils/coach_fee_note.dart";
 import "../../../core/utils/schedule_day_fill.dart";
+import "../../../core/utils/unavailability.dart";
 import "../../../core/utils/scheduling_utils.dart";
 import "../../../core/widgets/schedule_day_dot.dart";
 import "../../../data/providers/platform_settings_provider.dart";
@@ -126,6 +127,19 @@ class DayView extends ConsumerWidget {
               ),
             ),
           const SizedBox(height: 12),
+          for (final trainer in relevantTrainers)
+            for (final u in trainer.unavailability.where((entry) => dateInUnavailability(entry, date)))
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(
+                  [
+                    if (isOwner) trainer.displayTitle,
+                    unavailabilityStaffTime(u),
+                    if (u.displayReason.isNotEmpty) u.displayReason,
+                  ].join(" · "),
+                  style: TextStyle(fontSize: 12, color: AppColors.statusYellow, fontWeight: FontWeight.w600),
+                ),
+              ),
           if (isOwner)
             AppCard(
               borderColor: AppColors.goldDim,

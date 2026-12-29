@@ -11,6 +11,7 @@ import "../../../core/utils/domain_labels.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/booking.dart";
 import "../../../data/models/waitlist_entry.dart";
+import "../../../data/providers/client_providers.dart";
 import "../../../data/providers/platform_settings_provider.dart";
 import "../../../data/providers/trainer_providers.dart";
 
@@ -46,6 +47,17 @@ class _WaitlistScreenState extends ConsumerState<WaitlistScreen> {
     try {
       final bookings = ref.read(allBookingsProvider);
       final semiPrivateCap = ref.read(platformSettingsProvider).semiPrivateCap;
+      final trainerMatches = ref.read(trainersProvider).where((t) => t.id == w.trainerId);
+      if (trainerMatches.isNotEmpty &&
+          fallsInUnavailability(trainerMatches.first, w.date, slot: w.slot)) {
+        if (mounted) {
+          setState(() {
+            _busyId = null;
+            _err = kStaffUnavailableBookingMessage;
+          });
+        }
+        return;
+      }
       final stillOpen = bookedCount(bookings, w.trainerId, w.date, w.slot) < capFor(w.sessionType, semiPrivateCap: semiPrivateCap);
       if (stillOpen) {
         if (!mounted) return;

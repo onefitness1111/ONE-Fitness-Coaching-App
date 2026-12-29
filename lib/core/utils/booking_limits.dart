@@ -28,6 +28,8 @@ const clientOverlapRefusal =
     "This coach was just booked for another session at that time. Please pick another time.";
 const clientCapacityRefusal =
     "That session just filled up. Pick another time, or join the waitlist.";
+const clientUnavailableRefusal =
+    "This coach is unavailable at that time. Please pick another time.";
 
 /// Both ways a swallowed single-session refusal can read, when the function
 /// reports "full" and drops the trigger sentence.
@@ -157,6 +159,10 @@ String clientBookingErrorMessage(Object error) {
       return clientCapacityRefusal;
     case null:
       break;
+  }
+  if (text.toLowerCase().contains("coach is unavailable") ||
+      text.toLowerCase().contains("coach_unavailable")) {
+    return clientUnavailableRefusal;
   }
   if (text.contains("membership") || text.contains("plan")) {
     return "That session isn't covered by your current plan — see Membership for what each plan covers.";

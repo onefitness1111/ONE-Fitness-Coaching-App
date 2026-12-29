@@ -149,17 +149,56 @@ String unavailabilityStaffTime(TrainerUnavailability u) {
   return "${fmtSlot(u.startMin ?? 0)}–${fmtSlot(u.endMin!)}";
 }
 
-/// What a client sees. Reason and the date range only — never a legal name.
+/// Default a client sees when the coach left no reason.
+const kCoachUnavailableDefault = "Coach unavailable";
+
+/// The reason a client is allowed to see. Never a legal name, and never
+/// the raw "Unavailable · Off · date, time range" dump.
+String clientUnavailabilityReason(TrainerUnavailability u) {
+  final reason = u.displayReason.trim();
+  return reason.isEmpty ? kCoachUnavailableDefault : reason;
+}
+
+/// What a client sees on a coach profile, and only when that block actually
+/// removes a session they would normally be offered. Reason and the date
+/// range — never a legal name, and never a time window that did not affect
+/// a session.
 String clientUnavailabilityText(TrainerUnavailability u) {
-  final reason = u.displayReason;
-  final head = reason.isEmpty ? "Unavailable" : "Unavailable · $reason";
+  final reason = clientUnavailabilityReason(u);
   final range = unavailabilityRangeLabel(u);
-  if (u.blocksWholeDay) return "$head · $range";
-  if (u.endMin == null) return "$head · $range, from ${fmtSlot(u.startMin ?? 0)}";
-  return "$head · $range, ${fmtSlot(u.startMin ?? 0)}–${fmtSlot(u.endMin!)}";
+  return "$reason · $range";
+}
+
+/// Blocks on [trainer] whose minutes overlap this one session.
+List<TrainerUnavailability> unavailabilityOverlappingSlot(
+  Trainer trainer,
+  String date,
+  int slot, {
+  int sessionLen = 60,
+}) {
+  final hits = trainer.unavailability
+      .where((u) => unavailabilityOverlapsSlot(u, date, slot, sessionLen: sessionLen))
+      .toList()
+    ..sort((a, b) => a.startDate.compareTo(b.startDate));
+  return hits;
+}
+
+/// Why this slot cannot be booked. Null when no unavailability overlaps it,
+/// so a 1:00–2:30 PM block never labels a 7:00 AM session.
+String? clientSlotUnavailabilityReason(
+  Trainer trainer,
+  String date,
+  int slot, {
+  int sessionLen = 60,
+}) {
+  final hits = unavailabilityOverlappingSlot(trainer, date, slot, sessionLen: sessionLen);
+  if (hits.isEmpty) return null;
+  return hits.map(clientUnavailabilityReason).join(" · ");
 }
 
 /// Lines for every block covering [date]. Null when that day is clear.
+/// Prefer [clientSlotUnavailabilityReason] on a slot card: a date-level
+/// line is what painted afternoon time-off onto morning sessions.
 String? clientUnavailabilityLine(Trainer trainer, String date) {
   final hits = trainer.unavailability.where((u) => dateInUnavailability(u, date)).toList()
     ..sort((a, b) => a.startDate.compareTo(b.startDate));
