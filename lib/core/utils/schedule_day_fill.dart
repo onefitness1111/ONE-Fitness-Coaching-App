@@ -43,15 +43,17 @@ ScheduleDayFill? scheduleDayFill({
       final where = o.locationName ?? gymLocationName;
       if (locationName != null && where != locationName) continue;
       if (keep != null && !keep(t, o)) continue;
-      if (fallsInUnavailability(t, date, slot: o.slot, sessionLen: o.durationMin)) continue;
       if (fallsInBlockedTime(blocked, t.id, date, o.slot, sessionLen: o.durationMin)) continue;
       if (skipStarted && sessionHasStarted(date, o.slot)) continue;
       hadOffering = true;
+      counted.add("${t.id}|${o.slot}");
+      // Overlapping unavailability leaves the session visible with 0 of 0
+      // open, so the day is offered and has no free seats.
+      if (fallsInUnavailability(t, date, slot: o.slot, sessionLen: o.durationMin)) continue;
       final cap = capFor(o.sessionType, semiPrivateCap: semiPrivateCap);
       final used = bookings.where((b) {
         return bookingHoldsSeat(b) && b.trainerId == t.id && b.date == date && b.slot == o.slot;
       }).length;
-      counted.add("${t.id}|${o.slot}");
       final free = cap - used;
       if (free > 0) openSeats += free;
       if (used > 0) takenSeats += used;
