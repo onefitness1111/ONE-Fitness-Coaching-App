@@ -337,11 +337,33 @@ a {
   font-weight:400
 }
 .hero-ctas {
-  flex-wrap:wrap;
+  flex-wrap:nowrap;
   justify-content:center;
+  align-items:center;
   gap:14px;
   margin-bottom:0;
   display:flex
+}
+.hero-ctas .btn,
+.hero-ctas .magnetic-btn {
+  white-space:nowrap
+}
+/* One row needs ~468px plus hero padding. Stack before that so labels never wrap. */
+@media (width<=560px) {
+.hero-ctas {
+    flex-direction:column;
+    align-items:stretch;
+    width:100%
+  }
+.hero-ctas .magnetic-zone {
+    width:100%;
+    margin:0;
+    padding:0
+  }
+.hero-ctas .btn,
+.hero-ctas .magnetic-btn {
+    width:100%
+  }
 }
 .contact-overlay {
   z-index:60;
