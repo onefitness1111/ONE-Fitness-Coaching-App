@@ -10,6 +10,7 @@ import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/habit_utils.dart";
+import "../../../core/utils/membership_utils.dart";
 import "../../../core/utils/intake_entitlements.dart";
 import "../../../core/utils/onboarding_utils.dart";
 import "../../../core/utils/pr_increases.dart";
@@ -83,16 +84,10 @@ class _ClientDashboardScreenState extends ConsumerState<ClientDashboardScreen> {
   ClientInfo get info => widget.info;
   List<Booking> get bookings => widget.bookings;
 
-  Booking? get _next {
-    final todayStr = isoToday();
-    final upcoming = bookings.where((b) => b.clientId == info.id && b.date.compareTo(todayStr) >= 0).toList()
-      ..sort((a, b) => (a.date + a.slot.toString().padLeft(4, '0'))
-          .compareTo(b.date + b.slot.toString().padLeft(4, '0')));
-    return upcoming.isEmpty ? null : upcoming.first;
-  }
+  Booking? get _next => nextScheduledBooking(bookings, info.id, isoToday());
 
   bool get _loggedToday => client.loggedOn(isoToday());
-  bool get _hasSessionToday => bookings.any((b) => b.clientId == info.id && b.date == isoToday());
+  bool get _hasSessionToday => clientHasSessionOn(bookings, info.id, isoToday());
 
   /// True while the client is in the gym ahead of a session they've booked
   /// for later today. A 9pm booking is no reason to send someone home at

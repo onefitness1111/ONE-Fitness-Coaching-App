@@ -50,6 +50,7 @@ class ClientPlanEnrollment {
     this.billingPeriodEnd,
     this.billingPeriodInvoiceId,
     this.sessionsRemainingAtExpiry,
+    this.maxSessionsOverrideBeforeExpiry,
   });
 
   final String planId;
@@ -167,6 +168,10 @@ class ClientPlanEnrollment {
   /// Null until that job has run. The sessions themselves are zeroed.
   final int? sessionsRemainingAtExpiry;
 
+  /// The session allowance that was on this purchase before the expiry job
+  /// set [maxSessionsOverride] to 0. Null until that job has run.
+  final int? maxSessionsOverrideBeforeExpiry;
+
   /// True when [today] ("YYYY-MM-DD") is in the freeze or the held-sessions
   /// resume window. Held sessions stay in force from [frozenFrom] (or
   /// [heldFrom] when the freeze start was not stored) until [heldUntil].
@@ -240,6 +245,7 @@ class ClientPlanEnrollment {
         billingPeriodEnd: clearBillingPeriod ? billingPeriodEnd : (billingPeriodEnd ?? this.billingPeriodEnd),
         billingPeriodInvoiceId: clearBillingPeriod ? billingPeriodInvoiceId : (billingPeriodInvoiceId ?? this.billingPeriodInvoiceId),
         sessionsRemainingAtExpiry: sessionsRemainingAtExpiry,
+        maxSessionsOverrideBeforeExpiry: maxSessionsOverrideBeforeExpiry,
       );
 
   Map<String, dynamic> toJson() => {
@@ -276,5 +282,6 @@ class ClientPlanEnrollment {
         if (billingPeriodEnd != null) "billingPeriodEnd": billingPeriodEnd,
         if (billingPeriodInvoiceId != null) "billingPeriodInvoiceId": billingPeriodInvoiceId,
         if (sessionsRemainingAtExpiry != null) "sessionsRemainingAtExpiry": sessionsRemainingAtExpiry,
+        if (maxSessionsOverrideBeforeExpiry != null) "maxSessionsOverrideBeforeExpiry": maxSessionsOverrideBeforeExpiry,
       };
 }

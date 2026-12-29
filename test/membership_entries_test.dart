@@ -168,6 +168,36 @@ void main() {
     expect(membershipBoard(person(only.plans), [package()], const []).primary, isNull);
   });
 
+  test("an unlinked no-show and a physical assessment do not use a session", () {
+    final info = person([entry(start: "2026-12-10", id: "dec10", primary: true, sessions: 8)]);
+    final board = membershipBoard(info, [package()], [
+      Booking(
+        id: "orphan",
+        clientId: "natalia",
+        trainerId: "coach",
+        date: "2026-11-04",
+        slot: 600,
+        sessionType: "semi-private",
+        discipline: "strength",
+        attendanceStatus: "no-show",
+      ),
+      Booking(
+        id: "assess",
+        clientId: "natalia",
+        trainerId: "coach",
+        date: "2026-12-09",
+        slot: 600,
+        sessionType: "semi-private",
+        discipline: "strength",
+        attendanceStatus: "checked-in",
+        isPhysicalAssessment: true,
+      ),
+      visit("kept", "2026-12-11", attendance: "checked-in"),
+    ]);
+    expect(board.primary?.used, 1);
+    expect(board.primary?.left, 7);
+  });
+
   test("a late cancel does not use a session", () {
     final info = person([entry(start: "2026-12-10", id: "dec10", primary: true, sessions: 8)]);
     final board = membershipBoard(info, [package()], [

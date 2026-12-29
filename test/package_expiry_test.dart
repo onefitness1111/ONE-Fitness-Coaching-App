@@ -1,4 +1,5 @@
 import "package:flutter_test/flutter_test.dart";
+import "package:onefitness/core/supabase/supabase_service.dart";
 import "package:onefitness/core/utils/membership_utils.dart";
 import "package:onefitness/core/utils/package_expiry.dart";
 import "package:onefitness/data/models/client_info.dart";
@@ -93,5 +94,21 @@ void main() {
     expect(heldAccessPlans(info, [_package]), isEmpty);
     final expired = latestExpiredPackage(info, [_package], today: "2026-12-28");
     expect(expiredPackagePrompt(expired!), contains("0 sessions"));
+  });
+
+  test("the saved allowance from before expiry round-trips on the plan entry", () {
+    const entry = ClientPlanEnrollment(
+      planId: "pkg-8",
+      status: "expired",
+      startDate: "2026-11-19",
+      endsAt: "2026-12-19",
+      maxSessionsOverride: 0,
+      sessionsRemainingAtExpiry: 7,
+      maxSessionsOverrideBeforeExpiry: 8,
+    );
+    final back = SupabaseService.enrollmentFromJson(entry.toJson());
+    expect(back.maxSessionsOverrideBeforeExpiry, 8);
+    expect(back.sessionsRemainingAtExpiry, 7);
+    expect(back.maxSessionsOverride, 0);
   });
 }

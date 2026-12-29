@@ -2669,6 +2669,7 @@ class SupabaseService {
       billingPeriodEnd: p["billingPeriodEnd"] as String?,
       billingPeriodInvoiceId: p["billingPeriodInvoiceId"] as String?,
       sessionsRemainingAtExpiry: _asInt(p["sessionsRemainingAtExpiry"]),
+      maxSessionsOverrideBeforeExpiry: _asInt(p["maxSessionsOverrideBeforeExpiry"]),
     );
 
   /// Every entry of a `clients.plans` value, skipping anything malformed.

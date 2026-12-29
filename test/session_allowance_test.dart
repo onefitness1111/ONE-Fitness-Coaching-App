@@ -56,6 +56,22 @@ void main() {
     expect(sessionsTowardBookingLimit(info, plan, bookings), 1);
   });
 
+  test("an unlinked booking does not count against the package", () {
+    final unlinked = Booking(
+      id: "orphan",
+      clientId: "c1",
+      trainerId: "t1",
+      date: "2026-11-04",
+      slot: 540,
+      sessionType: "semi-private",
+      discipline: "strength",
+      attendanceStatus: "no-show",
+    );
+    expect(sessionsUsedThisPeriod(info, plan, [unlinked]), 0);
+    expect(sessionsRemainingBalance(info, plan, [unlinked]), 8);
+    expect(sessionsLeftToBook(info, plan, [unlinked]), 8);
+  });
+
   test("another client's booking does not count", () {
     final other = Booking(
       id: "x",
