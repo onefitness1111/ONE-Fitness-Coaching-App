@@ -180,14 +180,84 @@ String? planToChargeFor(
   return covering.first.id;
 }
 
-/// Bookings that belong to [plan] for this client. A row that recorded its
-/// plan at booking time counts only for that plan. Older rows have no plan
-/// and fall back to any plan that covers their session type.
+/// True when this booking still belongs on the client's upcoming list.
+/// Early and late cancels, and a coach-cancelled row, are already given back.
+bool bookingIsStillScheduled(Booking b) =>
+    b.status != "cancelled" && !kGiveBackAttendanceStatuses.contains(b.attendanceStatus);
+
+/// The next session the client still has booked, skipping early and late
+/// cancels. Null when nothing remains on or after [today].
+Booking? nextScheduledBooking(List<Booking> bookings, String clientId, String today) {
+  final upcoming = bookings
+      .where((b) => b.clientId == clientId && b.date.compareTo(today) >= 0 && bookingIsStillScheduled(b))
+      .toList()
+    ..sort((a, b) => (a.date + a.slot.toString().padLeft(4, "0"))
+        .compareTo(b.date + b.slot.toString().padLeft(4, "0")));
+  return upcoming.isEmpty ? null : upcoming.first;
+}
+
+/// True when the client still has a session on [today] that was not
+/// early- or late-cancelled.
+bool clientHasSessionOn(List<Booking> bookings, String clientId, String today) =>
+    bookings.any((b) => b.clientId == clientId && b.date == today && bookingIsStillScheduled(b));
+
+/// The plan's own session count when staff set a different custom count.
+/// Freeze holds and rolled-over sessions are not a custom count.
+int? customCountAdjustedFrom(ClientInfo info, MembershipPlan plan) {
+  final catalog = plan.maxSessions;
+  if (catalog == null || catalog <= 0) return null;
+  if (plan.kind == PlanKind.membership) {
+    final enrollment = activeEnrollment(info, plan.id);
+    if (enrollment != null && enrollment.holdActiveOn(isoTodayPacific())) return null;
+  }
+  if (!sessionOverrideIsSet(info, plan, membershipOverrideStamp(info, plan))) return null;
+  if (effectiveMaxSessions(info, plan) == catalog) return null;
+  return catalog;
+}
+
+/// Caption under the remaining-session number. When staff set a custom
+/// count that differs from the plan, the plan's own number is named too.
+String sessionsRemainingCaption({
+  required int allowance,
+  required MembershipPlan plan,
+  String? freezeUntil,
+  int? adjustedFrom,
+}) {
+  final unit = freezeUntil != null
+      ? "until $freezeUntil"
+      : (plan.kind == PlanKind.membership ? "this month" : "in package");
+  final base = "of $allowance $unit";
+  if (adjustedFrom != null && adjustedFrom > 0 && allowance != adjustedFrom) {
+    return "$base (adjusted from $adjustedFrom)";
+  }
+  return base;
+}
+
+/// Compact extra-package row: remaining of the allowance, naming a custom count.
+String extraPlanRemainingLine({
+  required int left,
+  required int allowance,
+  required MembershipPlan plan,
+  int? adjustedFrom,
+}) {
+  final unit = plan.kind == PlanKind.membership ? "this month" : "left";
+  final adjusted = adjustedFrom != null && adjustedFrom > 0 && allowance != adjustedFrom
+      ? " (adjusted from $adjustedFrom)"
+      : "";
+  return "$left of $allowance $unit$adjusted";
+}
+
+/// Bookings that belong to [plan] for this client. Only a row booked on
+/// this plan counts. A booking, no-show, or check-in with no plan attached
+/// does not count against any package or membership. Physical assessments
+/// never count.
 Iterable<Booking> _planBookings(ClientInfo info, MembershipPlan plan, List<Booking> bookings) {
   final mine = bookings.where((b) =>
       b.clientId == info.id &&
-      (b.planId == null ? plan.allowedTypes.contains(b.sessionType) : b.planId == plan.id) &&
-      (b.planId == null || !b.planId!.startsWith("single:")));
+      !b.isPhysicalAssessment &&
+      b.status != "cancelled" &&
+      b.planId == plan.id &&
+      !b.planId!.startsWith("single:"));
   if (plan.kind == PlanKind.membership) {
     final today = isoTodayPacific();
     // After a freeze, sessions held from it are used from its end day until

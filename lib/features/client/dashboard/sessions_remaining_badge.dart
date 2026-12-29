@@ -159,7 +159,8 @@ class SessionsRemainingBadge extends ConsumerWidget {
     final remaining = (max - used).clamp(0, max);
     final bookedNotUsed = (booked - used).clamp(0, booked);
     final pct = max > 0 ? remaining / max : 0.0;
-    final color = pct > 0.5 ? AppColors.grn : (pct > 0.2 ? AppColors.gold : AppColors.danger);
+    // Low remaining is gold, never red. House rule for session warnings.
+    final color = pct > 0.5 ? AppColors.grn : AppColors.gold;
 
     final mainCard = AppCard(
       borderColor: color,
@@ -209,7 +210,12 @@ class SessionsRemainingBadge extends ConsumerWidget {
               const SizedBox(width: 6),
               Flexible(
                 child: Text(
-                  "of $max ${freezeHold != null ? "until ${freezeShortDay(freezeHold.until)}" : (plan.kind == PlanKind.membership ? "this month" : "in package")}",
+                  sessionsRemainingCaption(
+                    allowance: max,
+                    plan: plan,
+                    freezeUntil: freezeHold != null ? freezeShortDay(freezeHold.until) : null,
+                    adjustedFrom: customCountAdjustedFrom(info, plan),
+                  ),
                   maxLines: 2,
                   softWrap: true,
                   style: TextStyle(fontSize: 13, color: AppColors.mute),
@@ -307,8 +313,13 @@ class SessionsRemainingBadge extends ConsumerWidget {
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                       ),
                       trail: RollingNumber.formatted(
-                        "$left of $m ${p.kind == PlanKind.membership ? "this month" : "left"}",
-                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: left > 0 ? AppColors.gold : AppColors.danger),
+                        extraPlanRemainingLine(
+                          left: left,
+                          allowance: m,
+                          plan: p,
+                          adjustedFrom: customCountAdjustedFrom(info, p),
+                        ),
+                        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.gold),
                       ),
                     ),
                     if (refill != null)
