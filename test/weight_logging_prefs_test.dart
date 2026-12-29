@@ -217,7 +217,15 @@ void main() {
     );
     expect(
       loadKindFor(equipment: ["EZ Bar"], name: "EZ-bar curl", laterality: "bilateral"),
-      LoadKind.barbell,
+      LoadKind.ezBar,
+    );
+    expect(
+      loadKindFor(equipment: const [], name: "EZ-bar curl", laterality: "bilateral"),
+      LoadKind.ezBar,
+    );
+    expect(
+      loadKindFor(equipment: const [], name: "ez curl bar", laterality: "bilateral"),
+      LoadKind.ezBar,
     );
     expect(
       loadKindFor(equipment: ["Trap Bar"], name: "Trap bar deadlift", laterality: "bilateral"),
@@ -255,6 +263,53 @@ void main() {
     expect(enteredToCanonicalLbs(entered: 12, prefs: added, kind: deadBug), 12);
     expect(enteredToCanonicalLbs(entered: 35, prefs: added, kind: goblet), 35);
     expect(enteredToCanonicalLbs(entered: 40, prefs: added, kind: goblet), 40);
+  });
+
+  test("EZ bar added-to-bar uses the 20 lb EZ bar, not the 45 lb barbell", () {
+    const added = WeightLoggingPrefs(barbell: BarbellLogMode.addedToBar);
+    final curl = loadKindFor(
+      equipment: ["EZ Bar"],
+      name: "EZ-bar curl",
+      laterality: "bilateral",
+    );
+    expect(curl, LoadKind.ezBar);
+    expect(added.ezBarWeightLb, 20);
+    expect(enteredToCanonicalLbs(entered: 30, prefs: added, kind: curl), 50);
+    expect(canonicalLbsToEntered(totalLbs: 50, prefs: added, kind: curl), 30);
+    expect(
+      enteredToCanonicalLbs(entered: 90, prefs: added, kind: LoadKind.barbell),
+      135,
+    );
+
+    const custom = WeightLoggingPrefs(
+      barbell: BarbellLogMode.addedToBar,
+      ezBarWeightLb: 25,
+    );
+    expect(enteredToCanonicalLbs(entered: 30, prefs: custom, kind: LoadKind.ezBar), 55);
+
+    const kg = WeightLoggingPrefs(
+      unit: WeightUnit.kg,
+      barbell: BarbellLogMode.addedToBar,
+    );
+    final stored = enteredToCanonicalLbs(
+      entered: lbsToKg(30),
+      prefs: kg,
+      kind: LoadKind.ezBar,
+    );
+    expect(stored, closeTo(50, 0.001));
+    expect(displayLoggedWeight(totalLbs: stored, prefs: kg, kind: LoadKind.ezBar), "50");
+    expect(barWeightChipLabel(20, unit: WeightUnit.kg), "20 lb · 9.1 kg");
+  });
+
+  test("EZ bar weight persists locally and defaults to 20 lb", () async {
+    final store = WeightLoggingStore();
+    await store.load();
+    expect(store.prefs.ezBarWeightLb, 20);
+
+    await store.save(store.prefs.copyWith(ezBarWeightLb: 25));
+    final again = WeightLoggingStore();
+    await again.load();
+    expect(again.prefs.ezBarWeightLb, 25);
   });
 
   test("dumbbell tap breakdown shows each bell and the pair total", () {

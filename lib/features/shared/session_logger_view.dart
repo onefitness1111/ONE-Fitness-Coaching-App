@@ -2053,6 +2053,10 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
                           ),
                         ),
                       ),
+                      const SizedBox(width: 4),
+                      const WeightLoggingGearButton(
+                        controlKey: Key("weight-logging-settings-workout"),
+                      ),
                     ],
                   ),
                   // Always reachable, even before a set is logged, so a

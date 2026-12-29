@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/material.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 
@@ -11,15 +13,20 @@ import "../../../core/widgets/segmented_toggle.dart";
 /// Gear beside the program name on the day-picker. Opens the local
 /// weight-logging sheet.
 class WeightLoggingGearButton extends StatelessWidget {
-  const WeightLoggingGearButton({super.key, this.store});
+  const WeightLoggingGearButton({
+    super.key,
+    this.store,
+    this.controlKey = const Key("weight-logging-settings"),
+  });
 
   final WeightLoggingStore? store;
+  final Key controlKey;
 
   @override
   Widget build(BuildContext context) {
     return TactilePress.button(
       child: IconButton(
-        key: const Key("weight-logging-settings"),
+        key: controlKey,
         tooltip: "Weight logging settings",
         visualDensity: VisualDensity.compact,
         padding: EdgeInsets.zero,
@@ -57,24 +64,65 @@ class WeightLoggingSettingsSheet extends StatefulWidget {
 
 class _WeightLoggingSettingsSheetState
     extends State<WeightLoggingSettingsSheet> {
+  late final TextEditingController _ezBarCustom;
+  final _ezBarFocus = FocusNode();
+
   @override
   void initState() {
     super.initState();
     widget.store.addListener(_onStore);
     widget.store.load();
+    _ezBarCustom = TextEditingController(
+      text: _ezBarFieldText(widget.store.prefs),
+    );
   }
 
   @override
   void dispose() {
     widget.store.removeListener(_onStore);
+    _ezBarCustom.dispose();
+    _ezBarFocus.dispose();
     super.dispose();
   }
 
+  String _ezBarFieldText(WeightLoggingPrefs prefs) {
+    if (prefs.unit == WeightUnit.kg) {
+      return formatLoggedWeight(lbsToKg(prefs.ezBarWeightLb), unit: WeightUnit.kg);
+    }
+    return formatLoggedWeight(prefs.ezBarWeightLb);
+  }
+
+  void _syncEzBarField(WeightLoggingPrefs prefs) {
+    if (_ezBarFocus.hasFocus) return;
+    final shown = _ezBarFieldText(prefs);
+    if (_ezBarCustom.text != shown) {
+      _ezBarCustom.value = TextEditingValue(
+        text: shown,
+        selection: TextSelection.collapsed(offset: shown.length),
+      );
+    }
+  }
+
   void _onStore() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    _syncEzBarField(widget.store.prefs);
+    setState(() {});
   }
 
   Future<void> _save(WeightLoggingPrefs next) => widget.store.save(next);
+
+  Future<void> _saveEzBarWeight(double lb, {bool rewriteField = false}) async {
+    if (lb < 1 || lb > 80) return;
+    await _save(widget.store.prefs.copyWith(ezBarWeightLb: lb));
+    if (rewriteField) _syncEzBarField(widget.store.prefs);
+  }
+
+  void _onEzBarTyped(String raw, WeightLoggingPrefs prefs) {
+    final parsed = double.tryParse(raw.trim());
+    if (parsed == null) return;
+    final lb = prefs.unit == WeightUnit.kg ? kgToLbs(parsed) : parsed;
+    unawaited(_saveEzBarWeight(lb));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -169,7 +217,7 @@ class _WeightLoggingSettingsSheetState
                   for (final size in selectableBarWeightsLb)
                     ChoiceChip(
                       key: Key("bar-weight-${size.round()}"),
-                      label: Text("${formatLoggedWeight(size)} lb"),
+                      label: Text(barWeightChipLabel(size, unit: prefs.unit)),
                       selected: (prefs.barWeightLb - size).abs() < 0.01,
                       selectedColor: AppColors.gold.withValues(alpha: 0.16),
                       backgroundColor: AppColors.card,
@@ -178,9 +226,84 @@ class _WeightLoggingSettingsSheetState
                         color: AppColors.txt,
                         fontWeight: FontWeight.w700,
                         fontSize: 12,
+                        fontFamily: "Inter",
                       ),
                       onSelected: (_) => _save(prefs.copyWith(barWeightLb: size)),
                     ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            _ToggleBlock(
+              label: "EZ bar weight",
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    key: const Key("ez-bar-weight-toggle"),
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final size in selectableEzBarWeightsLb)
+                        ChoiceChip(
+                          key: Key("ez-bar-weight-${size.round()}"),
+                          label: Text(barWeightChipLabel(size, unit: prefs.unit)),
+                          selected: (prefs.ezBarWeightLb - size).abs() < 0.01,
+                          selectedColor: AppColors.gold.withValues(alpha: 0.16),
+                          backgroundColor: AppColors.card,
+                          side: BorderSide(color: AppColors.line),
+                          labelStyle: TextStyle(
+                            color: AppColors.txt,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12,
+                            fontFamily: "Inter",
+                          ),
+                          onSelected: (_) => _saveEzBarWeight(size, rewriteField: true),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    key: const Key("ez-bar-weight-custom"),
+                    controller: _ezBarCustom,
+                    focusNode: _ezBarFocus,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                    style: TextStyle(
+                      color: AppColors.txt,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      labelText: prefs.unit == WeightUnit.kg
+                          ? "Custom EZ bar (kg) · ${formatLoggedWeight(prefs.ezBarWeightLb)} lb"
+                          : "Custom EZ bar (lb)",
+                      helperText: prefs.unit == WeightUnit.kg
+                          ? "Saved as pounds. ${formatLoggedWeight(lbsToKg(prefs.ezBarWeightLb), unit: WeightUnit.kg)} kg is ${formatLoggedWeight(prefs.ezBarWeightLb)} lb."
+                          : "${formatLoggedWeight(prefs.ezBarWeightLb)} lb · ${formatLoggedWeight(lbsToKg(prefs.ezBarWeightLb), unit: WeightUnit.kg)} kg",
+                      helperStyle: TextStyle(color: AppColors.mute, fontSize: 11),
+                      labelStyle: TextStyle(color: AppColors.mute, fontSize: 12),
+                      filled: true,
+                      fillColor: AppColors.card,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: AppColors.line),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: AppColors.line),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(8),
+                        borderSide: BorderSide(color: AppColors.gold),
+                      ),
+                    ),
+                    onChanged: (raw) => _onEzBarTyped(raw, prefs),
+                    onEditingComplete: () {
+                      _ezBarFocus.unfocus();
+                      _syncEzBarField(widget.store.prefs);
+                    },
+                  ),
                 ],
               ),
             ),

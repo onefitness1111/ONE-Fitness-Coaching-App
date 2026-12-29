@@ -14,12 +14,15 @@ enum BarbellLogMode { addedToBar, totalIncludingBar }
 enum DumbbellLogMode { perDumbbell, totalWeight }
 
 /// How a logged lift is entered. Canonical records stay total pounds.
-enum LoadKind { barbell, bilateralDumbbell, singleDumbbell, other }
+enum LoadKind { barbell, ezBar, bilateralDumbbell, singleDumbbell, other }
 
 /// True for a pair of dumbbells or one dumbbell.
 extension LoadKindDumbbell on LoadKind {
   bool get isDumbbell =>
       this == LoadKind.bilateralDumbbell || this == LoadKind.singleDumbbell;
+
+  /// Olympic barbell, EZ curl bar, trap/hex bar, or landmine.
+  bool get isBarLoad => this == LoadKind.barbell || this == LoadKind.ezBar;
 }
 
 /// Local weight-logging choices. Defaults match the previous logger:
@@ -27,12 +30,17 @@ extension LoadKindDumbbell on LoadKind {
 /// Bars a gym may load. Canonical storage stays total pounds.
 const selectableBarWeightsLb = [15.0, 25.0, 35.0, 45.0, 55.0, 65.0];
 
+/// Common EZ curl-bar weights. Default empty EZ bar is 20 lb.
+const defaultEzBarWeightLb = 20.0;
+const selectableEzBarWeightsLb = [10.0, 15.0, 20.0, 25.0, 30.0, 35.0];
+
 class WeightLoggingPrefs {
   const WeightLoggingPrefs({
     this.unit = WeightUnit.lbs,
     this.barbell = BarbellLogMode.totalIncludingBar,
     this.dumbbell = DumbbellLogMode.totalWeight,
     this.barWeightLb = 45.0,
+    this.ezBarWeightLb = defaultEzBarWeightLb,
   });
 
   final WeightUnit unit;
@@ -43,6 +51,10 @@ class WeightLoggingPrefs {
   /// entry. Saved logs keep the total that was stored.
   final double barWeightLb;
 
+  /// Empty EZ curl-bar weight used only when converting a newly typed
+  /// added-to-bar entry on an EZ-bar lift. Saved logs keep the stored total.
+  final double ezBarWeightLb;
+
   String get unitLabel => unit == WeightUnit.kg ? "kg" : "lbs";
 
   WeightLoggingPrefs copyWith({
@@ -50,12 +62,14 @@ class WeightLoggingPrefs {
     BarbellLogMode? barbell,
     DumbbellLogMode? dumbbell,
     double? barWeightLb,
+    double? ezBarWeightLb,
   }) {
     return WeightLoggingPrefs(
       unit: unit ?? this.unit,
       barbell: barbell ?? this.barbell,
       dumbbell: dumbbell ?? this.dumbbell,
       barWeightLb: barWeightLb ?? this.barWeightLb,
+      ezBarWeightLb: ezBarWeightLb ?? this.ezBarWeightLb,
     );
   }
 
@@ -65,11 +79,12 @@ class WeightLoggingPrefs {
         other.unit == unit &&
         other.barbell == barbell &&
         other.dumbbell == dumbbell &&
-        other.barWeightLb == barWeightLb;
+        other.barWeightLb == barWeightLb &&
+        other.ezBarWeightLb == ezBarWeightLb;
   }
 
   @override
-  int get hashCode => Object.hash(unit, barbell, dumbbell, barWeightLb);
+  int get hashCode => Object.hash(unit, barbell, dumbbell, barWeightLb, ezBarWeightLb);
 }
 
 /// Phone-local prefs. Trainer and client each keep their own logging
@@ -84,6 +99,7 @@ class WeightLoggingStore extends ChangeNotifier {
   static const barbellKey = "weight_logging_barbell_v1";
   static const dumbbellKey = "weight_logging_dumbbell_v1";
   static const barWeightKey = "weight_logging_bar_lb_v1";
+  static const ezBarWeightKey = "weight_logging_ez_bar_lb_v1";
 
   final Future<SharedPreferences> Function() _preferences;
 
@@ -108,6 +124,7 @@ class WeightLoggingStore extends ChangeNotifier {
             ? DumbbellLogMode.perDumbbell
             : DumbbellLogMode.totalWeight,
         barWeightLb: _readBarWeight(prefs.getDouble(barWeightKey)),
+        ezBarWeightLb: _readEzBarWeight(prefs.getDouble(ezBarWeightKey)),
       );
       notifyListeners();
     } catch (_) {
@@ -130,6 +147,7 @@ class WeightLoggingStore extends ChangeNotifier {
         next.dumbbell == DumbbellLogMode.perDumbbell ? "per" : "total",
       );
       await prefs.setDouble(barWeightKey, next.barWeightLb);
+      await prefs.setDouble(ezBarWeightKey, next.ezBarWeightLb);
     } catch (_) {}
   }
 
@@ -171,13 +189,28 @@ bool isDumbbellLoad({required Iterable<String> equipment, required String name})
 
 String _normalizeLoadText(String text) => text.toLowerCase().replaceAll("-", " ");
 
+/// True when the equipment or name names an EZ curl bar.
+bool _textIndicatesEzBar(String text) {
+  final n = _normalizeLoadText(text);
+  if (n == "ez" || n == "ez curl") return true;
+  return n.contains("ez bar") ||
+      n.contains("ezbar") ||
+      n.contains("ez curl bar") ||
+      n.contains("ez curl");
+}
+
+bool isEzBarLoad({required Iterable<String> equipment, required String name}) {
+  if (isDumbbellLoad(equipment: equipment, name: name)) return false;
+  if (equipment.any(_textIndicatesEzBar)) return true;
+  return _textIndicatesEzBar(name);
+}
+
 /// True only when the equipment or name actually names a barbell, EZ bar,
 /// trap/hex bar, or landmine. Mats, kettlebells, and unknown kit are not bars.
 bool _textIndicatesBarbell(String text) {
   final n = _normalizeLoadText(text);
   return n.contains("barbell") ||
-      n.contains("ez bar") ||
-      n.contains("ezbar") ||
+      _textIndicatesEzBar(text) ||
       n.contains("trap bar") ||
       n.contains("trapbar") ||
       n.contains("hex bar") ||
@@ -224,8 +257,16 @@ LoadKind loadKindFor({
     }
     return LoadKind.bilateralDumbbell;
   }
+  if (isEzBarLoad(equipment: equipment, name: name)) return LoadKind.ezBar;
   if (isBarbellLoad(equipment: equipment, name: name)) return LoadKind.barbell;
   return LoadKind.other;
+}
+
+/// Empty-bar pounds added when a new entry is plates-only.
+double emptyBarWeightLb(WeightLoggingPrefs prefs, LoadKind kind) {
+  if (kind == LoadKind.ezBar) return prefs.ezBarWeightLb;
+  if (kind == LoadKind.barbell) return prefs.barWeightLb;
+  return 0;
 }
 
 /// Turns the number in the box into canonical total pounds.
@@ -235,8 +276,8 @@ double enteredToCanonicalLbs({
   required LoadKind kind,
 }) {
   var lbs = prefs.unit == WeightUnit.kg ? kgToLbs(entered) : entered;
-  if (kind == LoadKind.barbell && prefs.barbell == BarbellLogMode.addedToBar) {
-    lbs += prefs.barWeightLb;
+  if (kind.isBarLoad && prefs.barbell == BarbellLogMode.addedToBar) {
+    lbs += emptyBarWeightLb(prefs, kind);
   }
   if (kind == LoadKind.bilateralDumbbell && prefs.dumbbell == DumbbellLogMode.perDumbbell) {
     lbs *= 2;
@@ -252,8 +293,8 @@ double canonicalLbsToEntered({
   required LoadKind kind,
 }) {
   var lbs = totalLbs;
-  if (kind == LoadKind.barbell && prefs.barbell == BarbellLogMode.addedToBar) {
-    lbs = lbs - prefs.barWeightLb;
+  if (kind.isBarLoad && prefs.barbell == BarbellLogMode.addedToBar) {
+    lbs = lbs - emptyBarWeightLb(prefs, kind);
     if (lbs < 0) lbs = 0;
   }
   if (kind == LoadKind.bilateralDumbbell && prefs.dumbbell == DumbbellLogMode.perDumbbell) {
@@ -284,7 +325,7 @@ String weightInputLabel({
   required LoadKind kind,
 }) {
   final unit = prefs.unitLabel;
-  if (kind == LoadKind.barbell && prefs.barbell == BarbellLogMode.addedToBar) {
+  if (kind.isBarLoad && prefs.barbell == BarbellLogMode.addedToBar) {
     return "Add ($unit)";
   }
   if (kind == LoadKind.bilateralDumbbell && prefs.dumbbell == DumbbellLogMode.perDumbbell) {
@@ -299,4 +340,17 @@ double _readBarWeight(double? stored) {
     if ((size - stored).abs() < 0.01) return size;
   }
   return barWeightLb;
+}
+
+double _readEzBarWeight(double? stored) {
+  if (stored == null) return defaultEzBarWeightLb;
+  if (stored < 1 || stored > 80) return defaultEzBarWeightLb;
+  return stored;
+}
+
+/// Chip label for a bar weight. Kilogram users also see the kg equivalent.
+String barWeightChipLabel(double lb, {required WeightUnit unit}) {
+  final pounds = "${formatLoggedWeight(lb)} lb";
+  if (unit != WeightUnit.kg) return pounds;
+  return "$pounds · ${formatLoggedWeight(lbsToKg(lb), unit: WeightUnit.kg)} kg";
 }

@@ -15,12 +15,17 @@ class PlatePlan {
 
   String get label => labelFor(kg: false);
 
-  String labelFor({required bool kg}) {
+  String labelFor({required bool kg, double barLb = barWeightLb}) {
+    final barText = kg
+        ? "${_kg((barLb / 2.2046226218 * 10).round() / 10)} kg bar"
+        : "${_lb(barLb)} lb bar";
     if (tooLight) {
-      return kg ? "That's lighter than the 20.4 kg bar." : "That's lighter than the 45 lb bar.";
+      return kg ? "That's lighter than the $barText." : "That's lighter than the $barText.";
     }
     if (perSide.isEmpty && remainder == 0) {
-      return kg ? "Just the 20.4 kg bar (45 lb)." : "Just the 45 lb bar.";
+      return kg && (barLb - barWeightLb).abs() < 0.01
+          ? "Just the 20.4 kg bar (45 lb)."
+          : "Just the $barText.";
     }
     final plates = perSide.map((plate) => plateLabel(plate, kg: kg)).join(" + ");
     final extra = remainder > 0
@@ -61,11 +66,11 @@ String plateKgLabel(double lb) {
 }
 
 /// How to load [totalLb] on a barbell, the same plates on each side.
-PlatePlan platesPerSide(double totalLb) {
-  if (totalLb + 0.01 < barWeightLb) {
+PlatePlan platesPerSide(double totalLb, {double barLb = barWeightLb}) {
+  if (totalLb + 0.01 < barLb) {
     return const PlatePlan(perSide: [], tooLight: true);
   }
-  var side = (totalLb - barWeightLb) / 2;
+  var side = (totalLb - barLb) / 2;
   final used = <double>[];
   for (final plate in plateSizesLb) {
     while (side + 0.001 >= plate) {
