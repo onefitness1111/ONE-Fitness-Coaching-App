@@ -42,6 +42,10 @@ void main() {
     expect(find.text("Per dumbbell"), findsOneWidget);
     expect(find.text("Total weight"), findsOneWidget);
     expect(find.text("Total weight (incl. bar)"), findsNothing);
+    expect(find.text("EZ bar weight"), findsOneWidget);
+    expect(find.byKey(const Key("ez-bar-weight-20")), findsOneWidget);
+    expect(find.byKey(const Key("ez-bar-weight-custom")), findsOneWidget);
+    expect(WeightLoggingStore.instance.prefs.ezBarWeightLb, 20);
 
     await tester.tap(find.text("kg"));
     await tester.pumpAndSettle();
@@ -399,5 +403,187 @@ void main() {
     expect(saved, 35);
     await pumpAndLog("Barbell bench press", "90");
     expect(saved, 135);
+  });
+
+  testWidgets("EZ-bar curl adds the 20 lb EZ bar, and Last Wt stays the saved total", (tester) async {
+    WeightLoggingStore.instance.debugReset(
+      const WeightLoggingPrefs(barbell: BarbellLogMode.addedToBar),
+    );
+    double? saved;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ExerciseSetGrid(
+              exercise: const ExercisePrescription(
+                id: "ez",
+                name: "EZ-bar curl",
+                sets: 2,
+                reps: 10,
+              ),
+              client: ClientRecord(
+                id: "eric",
+                workoutLogs: [
+                  WorkoutLogEntry(
+                    id: "log-1",
+                    date: "2026-12-01",
+                    programId: "p",
+                    programName: "Program",
+                    dayId: "day",
+                    dayTitle: "Day",
+                    exercises: [
+                      LoggedExercise(
+                        name: "EZ-bar curl",
+                        sets: [
+                          LoggedSet(
+                            setNum: 1,
+                            completed: true,
+                            completedWeight: 50,
+                            completedReps: 10,
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              sessionData: const {},
+              onSetChange: (_, _, field, value) {
+                if (field == "weight") saved = value as double?;
+              },
+              dayId: "day",
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text("Add (lbs)"), findsOneWidget);
+    expect(find.text("Last Wt (lbs)"), findsOneWidget);
+    expect(find.text("50×10"), findsOneWidget);
+    expect(find.text("30×10"), findsNothing);
+
+    await tester.enterText(find.byType(TextField).first, "30");
+    await tester.pump();
+    // Weight fields come after reps fields in the grid.
+    await tester.enterText(find.byType(TextField).at(2), "30");
+    await tester.pump();
+    expect(saved, 50);
+
+    WeightLoggingStore.instance.debugReset(
+      const WeightLoggingPrefs(
+        barbell: BarbellLogMode.addedToBar,
+        ezBarWeightLb: 25,
+      ),
+    );
+    await tester.pump();
+    expect(find.text("50×10"), findsOneWidget);
+
+    saved = null;
+    await tester.enterText(find.byType(TextField).at(3), "30");
+    await tester.pump();
+    expect(saved, 55);
+  });
+
+  testWidgets("kg EZ-bar entry converts plates then adds the EZ bar in pounds", (tester) async {
+    WeightLoggingStore.instance.debugReset(
+      const WeightLoggingPrefs(
+        unit: WeightUnit.kg,
+        barbell: BarbellLogMode.addedToBar,
+      ),
+    );
+    double? saved;
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: ExerciseSetGrid(
+              exercise: const ExercisePrescription(
+                id: "ez",
+                name: "EZ-bar curl",
+                sets: 1,
+                reps: 10,
+              ),
+              client: const ClientRecord(id: "eric"),
+              sessionData: const {},
+              onSetChange: (_, _, field, value) {
+                if (field == "weight") saved = value as double?;
+              },
+              dayId: "day",
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text("Add (kg)"), findsOneWidget);
+    expect(find.text("Last Wt (lbs)"), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, formatLoggedWeight(lbsToKg(30), unit: WeightUnit.kg));
+    await tester.pump();
+    expect(saved, closeTo(50, 0.05));
+  });
+
+  testWidgets("active workout page opens weight logging from its own gear", (tester) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SessionLoggerView(
+              client: ClientRecord(
+                id: "eric",
+                savedPrograms: [
+                  SavedProgram(
+                    id: "prog",
+                    name: "Eric - (5) per week",
+                    status: "active",
+                    programDays: [
+                      ProgramDay(
+                        id: "d1",
+                        title: "Arms",
+                        exercises: const [
+                          ExercisePrescription(id: "ez", name: "EZ-bar curl", sets: 3, reps: 10),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              loggedBy: "coach",
+              liveSync: false,
+              logStore: LiveLogStore(),
+              onSave: (_) async {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.byKey(const Key("weight-logging-settings")), findsOneWidget);
+    await tester.tap(find.text("Start workout"));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key("weight-logging-settings-workout")), findsOneWidget);
+    expect(find.byKey(const Key("weight-logging-settings")), findsNothing);
+
+    await tester.tap(find.byKey(const Key("weight-logging-settings-workout")));
+    await tester.pumpAndSettle();
+    expect(find.text("Weight logging"), findsOneWidget);
+    expect(find.text("EZ bar weight"), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key("ez-bar-weight-25")));
+    await tester.tap(find.byKey(const Key("ez-bar-weight-25")));
+    await tester.pumpAndSettle();
+    expect(WeightLoggingStore.instance.prefs.ezBarWeightLb, 25);
+  });
+
+  testWidgets("kg settings show the EZ bar kilogram equivalent", (tester) async {
+    WeightLoggingStore.instance.debugReset(const WeightLoggingPrefs(unit: WeightUnit.kg));
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: WeightLoggingGearButton()),
+      ),
+    );
+    await tester.tap(find.byKey(const Key("weight-logging-settings")));
+    await tester.pumpAndSettle();
+    expect(find.text("20 lb · 9.1 kg"), findsOneWidget);
+    expect(find.textContaining("9.1 kg"), findsWidgets);
   });
 }
