@@ -4,7 +4,13 @@ on:
   push:
     branches:
       - main
+  pull_request:
   workflow_dispatch:
+    inputs:
+      confirm_production:
+        description: "Type deploy-production to publish the portal. Leave blank to build only."
+        required: false
+        default: ""
 
 concurrency:
   group: deploy-web-portal
@@ -15,11 +21,9 @@ permissions:
   deployments: write
 
 jobs:
-  deploy:
-    name: Build and deploy portal
+  build:
+    name: Build and test portal
     runs-on: ubuntu-latest
-    # Production Pages deploys stay on main, including manual runs.
-    if: github.ref == 'refs/heads/main'
     timeout-minutes: 45
     steps:
       - name: Checkout
@@ -43,6 +47,9 @@ jobs:
           test/app_update_test.dart
           test/app_update_notice_test.dart
           test/web_portal_test.dart
+          test/portal_intent_test.dart
+          test/age_policy_test.dart
+          test/password_change_test.dart
 
       - name: Build Flutter web
         run: flutter build web --release
@@ -56,6 +63,43 @@ jobs:
           test -f build/web/index.html
           test -f build/web/main.dart.js
           grep -q '/index.html' build/web/_redirects
+
+  deploy:
+    name: Production deploy (approval gate)
+    needs: build
+    runs-on: ubuntu-latest
+    # A push to main no longer publishes. Production stays off until a
+    # person starts this workflow and types the confirmation phrase.
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.confirm_production == 'deploy-production'
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Enable Flutter web
+        run: flutter config --enable-web
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Flutter web
+        run: flutter build web --release
+
+      - name: Ensure SPA redirects are in the build
+        run: |
+          if [ ! -f build/web/_redirects ]; then
+            cp web/_redirects build/web/_redirects
+          fi
+          test -f build/web/_redirects
+          test -f build/web/index.html
+          test -f build/web/main.dart.js
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3

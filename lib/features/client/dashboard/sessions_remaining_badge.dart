@@ -6,6 +6,8 @@ import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/freeze_utils.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_expiry.dart";
+import "../../../core/widgets/expired_package_notice.dart";
 import "../../../core/utils/session_low.dart";
 import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/widgets.dart";
@@ -18,7 +20,7 @@ import "../../../data/providers/client_providers.dart";
 /// (SizedBox.shrink) if the client has no membership plan, matching the
 /// React component's `return null`.
 class SessionsRemainingBadge extends ConsumerWidget {
-  const SessionsRemainingBadge({super.key, required this.info, required this.bookings, this.showEndNotice = true});
+  const SessionsRemainingBadge({super.key, required this.info, required this.bookings, this.showEndNotice = true, this.onBuyPackage});
 
   final ClientInfo info;
   final List<Booking> bookings;
@@ -26,6 +28,7 @@ class SessionsRemainingBadge extends ConsumerWidget {
   /// Adds "Membership cancelled — ends …" under the card once it's been
   /// cancelled. Off in the Membership Hub, which has its own fuller notice.
   final bool showEndNotice;
+  final VoidCallback? onBuyPackage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -59,8 +62,20 @@ class SessionsRemainingBadge extends ConsumerWidget {
     // If the membership was cancelled but packages remain, the first
     // package takes the lead spot rather than the card vanishing.
     final held = heldAccessPlans(info, ref.watch(membershipPlansProvider));
-    final plan = ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId) ?? (held.isEmpty ? null : held.first);
-    if (plan == null) return const SizedBox.shrink();
+    final slot = ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
+    // The slot can still name a package whose end date has passed. Showing
+    // that balance here, while Booking says there is no plan, told clients
+    // to buy access they already used up. Only a plan booking can still
+    // draw on is shown as remaining.
+    final plan = held.where((p) => p.id == info.membershipPlanId).firstOrNull ?? (held.isEmpty ? null : held.first);
+    if (plan == null) {
+      final expired = latestExpiredPackage(info, ref.watch(membershipPlansProvider));
+      if (expired != null) {
+        return ExpiredPackageNotice(expired: expired, onBuy: onBuyPackage);
+      }
+      if (slot == null) return const SizedBox.shrink();
+      return const SizedBox.shrink();
+    }
     final others = held.where((p) => p.id != plan.id).toList();
 
     if (info.membershipPaused) {

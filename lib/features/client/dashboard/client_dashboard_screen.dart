@@ -238,7 +238,7 @@ class _ClientDashboardScreenState extends ConsumerState<ClientDashboardScreen> {
             )),
 
           stag(BalanceDueBanner(clientId: info.id)),
-          stag(SessionsRemainingBadge(info: info, bookings: bookings)),
+          stag(SessionsRemainingBadge(info: info, bookings: bookings, onBuyPackage: widget.onGoMemberships)),
           stag(const PackageRenewalCard()),
           stag(const SessionLowCard()),
 

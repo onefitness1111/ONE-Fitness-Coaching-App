@@ -13,6 +13,7 @@ import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/flag_utils.dart";
 import "../../../core/utils/membership_rollover.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_expiry.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/program_utils.dart";
 import "../../../core/utils/intake_resubmit.dart";
@@ -304,7 +305,8 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     final meta = kStatusMeta[status]!;
     final slotPlan = ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
     final board = membershipBoard(info, ref.watch(membershipPlansProvider), bookings);
-    final plan = board.primary?.plan ?? slotPlan;
+    final held = heldAccessPlans(info, ref.watch(membershipPlansProvider));
+    final plan = board.primary?.plan ?? (held.isEmpty ? null : held.first);
     _ensureStripePrice(info, plan);
     final agreed = plan == null
         ? null
@@ -648,6 +650,11 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                               perMonth: plan.kind == PlanKind.membership,
                               showCustomLabel: ref.watch(trainerAuthProvider) == "owner",
                               style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            )
+                          else if (latestExpiredPackage(info, ref.watch(membershipPlansProvider)) != null)
+                            Text(
+                              expiredPackageHeadline(latestExpiredPackage(info, ref.watch(membershipPlansProvider))!),
+                              style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.warning),
                             )
                           else
                             const Text(

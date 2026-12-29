@@ -17,6 +17,8 @@ import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/freeze_utils.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_expiry.dart";
+import "../../../core/widgets/expired_package_notice.dart";
 import "../../../core/widgets/billing_address_form.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/client_info.dart";
@@ -30,6 +32,9 @@ import "../../../data/providers/trainer_providers.dart";
 import "add_phone_screen.dart";
 import "waiver_signing_screen.dart";
 import "../../shared/membership_access_view.dart";
+import "../shell/client_shell_state.dart";
+import "../../../core/utils/marketing_plan_slugs.dart";
+import "../../../core/web/portal_intent.dart";
 import "../../../core/utils/membership_entries.dart";
 
 /// Mirrors MembershipsHub.jsx — current plan status (reusing the same badge
@@ -212,6 +217,20 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
       // it, so it doesn't read as cut off.
       alignment: 0.02,
     );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final pending = ref.read(pendingPortalPlanProvider);
+      if (pending == null || pending.isEmpty) return;
+      final resolved = resolveMarketingPlanId(pending, ref.read(membershipPlansProvider)) ?? pending;
+      ref.read(pendingPortalPlanProvider.notifier).set(resolved);
+      clearPortalPlanIntent();
+      setState(() => _catalog = true);
+    });
   }
 
   @override
@@ -722,7 +741,12 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
     final plans = ref.watch(membershipPlansProvider);
     final plansNotifier = ref.watch(membershipPlansProvider.notifier);
     final board = membershipBoard(info, plans, bookings);
-    final plan = board.primary?.plan ?? plansNotifier.byId(info.membershipPlanId);
+    final slotPlan = plansNotifier.byId(info.membershipPlanId);
+    final heldNow = heldAccessPlans(info, plans);
+    // Do not fall back to the slot id when that package is no longer open.
+    // That fallback showed sessions remaining for a plan Booking then
+    // refused, and sent the client to buy access again.
+    final plan = board.primary?.plan ?? (heldNow.isEmpty ? null : heldNow.first);
     _ensureSubscriptionPrice(info, plan);
     final pendingPlan = info.pendingPlanId != null ? plansNotifier.byId(info.pendingPlanId) : null;
     // Everything held that grants sessions — the membership slot plus every
@@ -882,6 +906,12 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
               const SectionLabel("All Access Options"),
               const SizedBox(height: 8),
               const HintBox(text: "Everything ONE Fitness offers. You can hold more than one plan at a time — anything you add sits alongside what you already have."),
+              const SizedBox(height: 8),
+              const HintBox(text: "Personalized workout program: \$70/month. Personalized nutrition program: \$30/month. Each includes one coaching call per month plus help through the ONE Fitness app chat. Both together are \$100/month with two coaching calls per month. At least 10 weeks is recommended for best results. That is a recommendation, not a required commitment."),
+              if (ref.watch(pendingPortalPlanProvider) != null) ...[
+                const SizedBox(height: 8),
+                HintBox(text: "The plan you chose is marked below. Confirm the price, then continue to purchase."),
+              ],
               const SizedBox(height: 12),
               if (visible.isEmpty)
                 const HintBox(text: "No plans are published yet — ask your coach what's available.")
@@ -900,6 +930,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                   for (final p in g.value) ...[
                     _CatalogCard(
                       plan: p,
+                      highlighted: ref.watch(pendingPortalPlanProvider) == p.id,
                       displayCents: _agreed(info, p).cents,
                       billingDay: monthlyRenewalDay(p, platformDay: platformBillingDay),
                       isCurrent: current != null && p.id == current.id,
@@ -1307,9 +1338,16 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
               ),
               const HintBox(text: "No recurring membership right now — your packages above still work. Add a membership below whenever you like."),
             ] else if (plan == null)
-              HintBox(text: programs.isEmpty
-                  ? "You don't have a membership yet. Choose a plan below to get started."
-                  : "You don't have a training membership yet. Your programs are listed below.")
+              latestExpiredPackage(info, plans) != null
+                  ? ExpiredPackageNotice(
+                      expired: latestExpiredPackage(info, plans)!,
+                      onBuy: () => setState(() => _browsing = true),
+                    )
+                  : HintBox(text: slotPlan != null
+                  ? "${slotPlan.name} expired. Buy a new package to keep booking."
+                  : programs.isEmpty
+                      ? "You don't have a membership yet. Choose a plan below to get started."
+                      : "You don't have a training membership yet. Your programs are listed below.")
             else
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1892,6 +1930,7 @@ class _CatalogCard extends StatelessWidget {
     required this.held,
     required this.busy,
     required this.onSelect,
+    this.highlighted = false,
     this.displayCents,
     this.billingDay,
     this.addsToExisting = false,
@@ -1899,6 +1938,9 @@ class _CatalogCard extends StatelessWidget {
   });
 
   final MembershipPlan plan;
+
+  /// True when this is the plan chosen on the marketing site.
+  final bool highlighted;
 
   /// What this client pays, when they already hold the plan.
   final int? displayCents;
@@ -1927,7 +1969,7 @@ class _CatalogCard extends StatelessWidget {
     final isProgram = isProgramKind(plan.kind);
     final kindLabel = planKindLabel(plan.kind);
     return AppCard(
-      borderColor: isCurrent ? AppColors.gold : null,
+      borderColor: highlighted || isCurrent ? AppColors.gold : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1948,6 +1990,8 @@ class _CatalogCard extends StatelessWidget {
               if ((plan.maxSessions ?? 0) > 0)
                 "${plan.maxSessions} sessions ${plan.kind == PlanKind.membership ? "per month" : "total"}",
               if (plan.allowedTypes.isNotEmpty) "Covers ${coversLabel(plan)}",
+          if (plan.allowedTypes.contains("semi-private") && !plan.allowedTypes.contains("one-on-one"))
+            "Semi-Private Coaching sessions cannot be used for One-on-One Personal Training",
               if ((plan.startDate ?? "").isNotEmpty) "Starts ${plan.startDate}",
               if (isMonthlyPlan(plan)) "Renews ${_ordinalDay(billingDay ?? monthlyRenewalDay(plan))} monthly",
             ].join(" · "),
@@ -1958,6 +2002,14 @@ class _CatalogCard extends StatelessWidget {
               padding: const EdgeInsets.only(top: 6),
               child: Text(
                 plan.description!,
+                style: TextStyle(fontSize: 11.5, color: AppColors.mute, height: 1.4),
+              ),
+            ),
+          if (isProgram)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                programOfferCopy(plan),
                 style: TextStyle(fontSize: 11.5, color: AppColors.mute, height: 1.4),
               ),
             ),

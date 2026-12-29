@@ -55,7 +55,7 @@ Set<String> getCurrentCycleCompletedDays(
 
   final sessions =
       client.workoutLogs
-          .where((log) => dayIdSet.contains(log.dayId))
+          .where((log) => dayIdSet.contains(log.dayId) && workoutLogHasCompletedWork(log))
           .map((log) => (dayId: log.dayId, sortKey: log.loggedAt ?? log.date))
           .toList()
         ..sort((a, b) => a.sortKey.compareTo(b.sortKey));
@@ -412,6 +412,21 @@ List<WorkoutLogEntry> mergeDuplicateWorkoutLogs(List<WorkoutLogEntry> logs) {
   return kept;
 }
 
+/// True when a saved log contains at least one finished set or boxing round.
+/// A boxing day with zero rounds, or a lift day with no completed volume,
+/// is not a completed workout.
+bool workoutLogHasCompletedWork(WorkoutLogEntry log) {
+  for (final exercise in log.exercises) {
+    if ((exercise.roundsCompleted ?? 0) > 0) return true;
+    for (final set in exercise.sets) {
+      if (!set.completed) continue;
+      if ((set.completedReps ?? 0) > 0 || (set.completedWeight ?? 0) > 0) return true;
+      if ((set.completedTime ?? "").trim().isNotEmpty || (set.completedDistance ?? "").trim().isNotEmpty) return true;
+    }
+  }
+  return false;
+}
+
 double _volumeOf(WorkoutLogEntry log) {
   var total = 0.0;
   for (final ex in log.exercises) {
@@ -478,7 +493,12 @@ List<WorkoutHistoryCard> workoutHistory(ClientRecord client) {
             }
           }
         }
-        if (best > 0 && (s.completedWeight ?? 0) > best) pr = true;
+        // A zero-volume set is not a personal record, even if it was saved
+        // as completed. Historical rows stay as they are; this only changes
+        // how a saved log is labeled.
+        final reps = s.completedReps ?? 0;
+        final weight = s.completedWeight ?? 0;
+        if (best > 0 && weight > best && reps > 0 && _volumeOf(log) > 0) pr = true;
         sets.add(line);
       }
       if (ex.roundsPlanned != null) {

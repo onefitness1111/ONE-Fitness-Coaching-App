@@ -18,9 +18,9 @@
 /// accept again on next sign-in.
 library;
 
-const String kTermsVersion = "2026-12-27";
+const String kTermsVersion = "2026-12-28";
 
-const String kTermsEffectiveDate = "27 December 2026";
+const String kTermsEffectiveDate = "28 December 2026";
 
 const String kTermsOfUse = """
 These Terms govern your use of the services, app, website and text messaging
@@ -104,8 +104,9 @@ stolen property.
   affect sessions already paid for.
 • Packages do not auto-renew. Unused package sessions expire as stated on
   the package you purchased.
-• Memberships renew automatically each month on your billing date until you
-  cancel. By purchasing a membership you authorize recurring charges to your
+• Memberships renew automatically each month on the 21st until you
+  cancel, unless your plan or account shows a different billing date.
+  By purchasing a membership you authorize recurring charges to your
   payment method. Cancel at any time from Access Hub, or by contacting
   info@onefitnessworkout.com, giving at least the notice period stated on
   your plan before your next billing date; cancellation takes effect at the
@@ -201,7 +202,10 @@ Manage blocked users from Settings → Blocked users.
 ONE Fitness staff may view squad chats and coach chats for safety and
 support.
 
-30. Your account. You must be 18 or older to use ONE Fitness. You are
+30. Your account. You must be 13 or older to create a client account.
+Clients ages 13 to 17 need a parent or guardian's consent at signup, and
+that parent or guardian is responsible for the account. Anyone under 13
+cannot register. Coaches and staff must be 18 or older. You are
 responsible for what happens under your account and for keeping your
 password secure. You may delete your account at any time from Profile
 Settings → Delete Account. Deletion is permanent: your profile, photos,

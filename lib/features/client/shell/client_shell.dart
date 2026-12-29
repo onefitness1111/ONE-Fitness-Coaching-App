@@ -62,6 +62,8 @@ import "../rewards/rewards_screen.dart";
 import "../shop/shop_screen.dart";
 import "../squad/squad_dashboard_screen.dart";
 import "client_shell_state.dart";
+import "../../../core/web/portal_intent.dart";
+import "../../../core/utils/marketing_plan_slugs.dart";
 
 class _NavItem {
   const _NavItem(this.key, this.label, this.icon);
@@ -196,6 +198,7 @@ class _ClientShellState extends ConsumerState<ClientShell> {
     Future.microtask(() {
       if (!mounted) return;
       ref.read(clientScreenProvider.notifier).reset();
+      _applyPortalIntent();
       if (SmsOptInPromptBus.takePending()) _openSmsPromptFromPush();
       unawaited(_restoreLocalTourSeen());
       // After the dashboard reset, and after this frame, so a cold-start
@@ -216,6 +219,23 @@ class _ClientShellState extends ConsumerState<ClientShell> {
         }
       });
     });
+  }
+
+  /// Opens the plan or free assessment chosen on the marketing site.
+  void _applyPortalIntent() {
+    final intent = loadPortalIntent(null);
+    if (intent.freeAssessment) {
+      ref.read(freeAssessmentIntentProvider.notifier).set(true);
+      ref.read(clientScreenProvider.notifier).openFresh("booking");
+      clearPortalAssessmentIntent();
+    }
+    final planKey = intent.planKey;
+    if (planKey != null && planKey.isNotEmpty) {
+      final plans = ref.read(membershipPlansProvider);
+      final resolved = resolveMarketingPlanId(planKey, plans) ?? planKey;
+      ref.read(pendingPortalPlanProvider.notifier).set(resolved);
+      ref.read(clientScreenProvider.notifier).openFresh("memberships");
+    }
   }
 
   void _prewarmAdjacentTabs(String screen) {

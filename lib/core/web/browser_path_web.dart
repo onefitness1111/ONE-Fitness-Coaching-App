@@ -7,3 +7,13 @@ void replaceBrowserPath(String path) {
 }
 
 String currentBrowserPath() => web.window.location.pathname;
+
+String? readSessionValue(String key) => web.window.sessionStorage.getItem(key);
+
+void writeSessionValue(String key, String value) {
+  if (value.isEmpty) {
+    web.window.sessionStorage.removeItem(key);
+  } else {
+    web.window.sessionStorage.setItem(key, value);
+  }
+}

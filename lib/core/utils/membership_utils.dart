@@ -59,7 +59,10 @@ List<MembershipPlan> heldAccessPlans(ClientInfo info, List<MembershipPlan> allPl
     held.add(p);
   }
 
-  final today = isoToday();
+  // Same gym day as membershipBoard. A device clock in UTC must not drop a
+  // package that Access Hub still counts as open, or keep one the hub has
+  // already closed.
+  final today = isoTodayPacific();
 
   // The plan in the subscription slot, unless its own enrolment says it has
   // expired.
@@ -73,13 +76,19 @@ List<MembershipPlan> heldAccessPlans(ClientInfo info, List<MembershipPlan> allPl
   // booking access. A cancelled row is still history and does not revoke a
   // plan the client holds with no active enrolment.
   final slotRows = info.plans.where((e) => e.planId == info.membershipPlanId).toList();
+  // "ended" is the used-up close. "expired" is the calendar-end close.
+  // Either one stops the slot from granting booking while the row stays
+  // on the profile as history.
   final slotEnded = slotRows.isNotEmpty &&
-      slotRows.any((e) => e.status == "ended") &&
-      slotRows.every((e) => e.status != "active");
-  final slotEnrolment = slotRows.where((e) => e.status == "active");
-  final slotExpiry = slotEnrolment.isEmpty ? null : slotEnrolment.first.endsAt;
-  final slotCashOpen = slotEnrolment.isEmpty || cashEnrollmentCovers(slotEnrolment.first, today);
-  if (!slotEnded && slotCashOpen && (slotExpiry == null || today.compareTo(slotExpiry) <= 0)) {
+      slotRows.every((e) => e.status == "ended" || e.status == "expired");
+  final slotEnrolment = slotRows.where((e) => e.status == "active").toList();
+  // Any still-open purchase of the slot plan keeps it bookable. Using only
+  // the first active row dropped a package when an older purchase of the
+  // same plan had already ended.
+  final slotOpen = slotEnrolment.any(
+    (e) => cashEnrollmentCovers(e, today) && (e.endsAt == null || today.compareTo(e.endsAt!) <= 0),
+  );
+  if (!slotEnded && (slotEnrolment.isEmpty || slotOpen)) {
     add(info.membershipPlanId);
   }
 

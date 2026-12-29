@@ -25,6 +25,8 @@ import "../../../core/utils/schedule_day_fill.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_expiry.dart";
+import "../../../core/widgets/expired_package_notice.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/merge_token_utils.dart";
 import "../../../core/utils/onboarding_utils.dart";
@@ -187,6 +189,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       heldAccessPlans(info, ref.read(membershipPlansProvider)),
       minBookingLeadHours: settings.minBookingLeadHours,
       maxBookingHorizonDays: settings.maxBookingHorizonDays,
+      record: ref.read(clientRecordProvider),
     );
     final cents = _singlePayCents(check, sessionType);
     if (cents == null) return null;
@@ -364,6 +367,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       heldAccessPlans(info, ref.read(membershipPlansProvider)),
       minBookingLeadHours: settings.minBookingLeadHours,
       maxBookingHorizonDays: settings.maxBookingHorizonDays,
+      record: ref.read(clientRecordProvider),
     );
     setState(() {
       _date = p.date;
@@ -721,6 +725,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         held,
         minBookingLeadHours: settings.minBookingLeadHours,
         maxBookingHorizonDays: settings.maxBookingHorizonDays,
+        record: ref.read(clientRecordProvider),
       );
       if (!check.ok) {
         // Nothing the client holds covers this session. A paid-for single
@@ -788,6 +793,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       _date,
       slot,
       held,
+      record: ref.read(clientRecordProvider),
       minBookingLeadHours: settings.minBookingLeadHours,
       maxBookingHorizonDays: settings.maxBookingHorizonDays,
     );
@@ -1309,7 +1315,29 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
               !_freeAssessment &&
               !ref.watch(platformSettingsProvider).anySingleSessionOffered &&
               !_credits.any((c) => c.usable))
-            _NoPlanGate(onGoMemberships: widget.onGoMemberships)
+            _NoPlanGate(
+              onGoMemberships: widget.onGoMemberships,
+              expired: latestExpiredPackage(info, ref.watch(membershipPlansProvider)),
+              ownedPlanName: ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId)?.name,
+              assessmentNeeded: assessmentGateCheck(
+                    info: info,
+                    bookings: bookings,
+                    record: ref.watch(clientRecordProvider),
+                  ) !=
+                  null,
+              onBookAssessment: _startFreeAssessment,
+            )
+          else if (!info.isStaff &&
+              !_freeAssessment &&
+              assessmentGateCheck(
+                    info: info,
+                    bookings: bookings,
+                    record: ref.watch(clientRecordProvider),
+                  ) !=
+                  null)
+            _AssessmentGate(
+              onBookAssessment: _startFreeAssessment,
+            )
           else
           Builder(builder: (context) {
           // Only one type the client can book (e.g. a single Semi-Private
@@ -1777,12 +1805,56 @@ class _FreeSessionActiveBanner extends StatelessWidget {
 /// Nothing on the schedule is bookable for them, so rather than list slots
 /// they'd be refused on, this says why and sends them to the one place that
 /// changes it.
-class _NoPlanGate extends StatelessWidget {
-  const _NoPlanGate({required this.onGoMemberships});
-  final VoidCallback onGoMemberships;
+class _AssessmentGate extends StatelessWidget {
+  const _AssessmentGate({required this.onBookAssessment});
+  final VoidCallback onBookAssessment;
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        border: Border.all(color: AppColors.gold),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text("Book your free physical assessment first", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.txt)),
+          const SizedBox(height: 8),
+          Text(
+            "Your package is already on this account. Regular training opens after the free in-person assessment. You do not need to buy the package again.",
+            style: TextStyle(fontSize: 12.5, color: AppColors.mute, height: 1.5),
+          ),
+          const SizedBox(height: 14),
+          BtnGold(full: true, onPressed: onBookAssessment, child: const Text("Book free assessment")),
+        ],
+      ),
+    );
+  }
+}
+
+class _NoPlanGate extends StatelessWidget {
+  const _NoPlanGate({
+    required this.onGoMemberships,
+    this.ownedPlanName,
+    this.expired,
+    this.assessmentNeeded = false,
+    this.onBookAssessment,
+  });
+  final VoidCallback onGoMemberships;
+  final String? ownedPlanName;
+  final ExpiredPackage? expired;
+  final bool assessmentNeeded;
+  final VoidCallback? onBookAssessment;
+
+  @override
+  Widget build(BuildContext context) {
+    if (expired != null) {
+      return ExpiredPackageNotice(expired: expired!, onBuy: onGoMemberships);
+    }
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -1798,15 +1870,31 @@ class _NoPlanGate extends StatelessWidget {
             children: [
               Icon(LucideIcons.lock, size: 16, color: AppColors.gold),
               SizedBox(width: 8),
-              Text("Booking needs a plan", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              Text(
+                ownedPlanName == null ? "Booking needs a plan" : "This package is not open for booking",
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+              ),
             ],
           ),
           const SizedBox(height: 8),
           Text(
-            "Sessions are booked against a membership or package. Pick one in the Access Hub and the full schedule opens up here.",
+            ownedPlanName == null
+                ? "Sessions are booked against a membership or package. Pick one in the Access Hub and the full schedule opens up here."
+                : "$ownedPlanName is no longer open for booking. Buy a new package to keep booking.",
             style: TextStyle(fontSize: 12.5, color: AppColors.mute, height: 1.5),
           ),
+          if (assessmentNeeded && onBookAssessment != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              "Your free physical assessment is also still open. Book that first if you have not trained yet.",
+              style: TextStyle(fontSize: 12.5, color: AppColors.warning, height: 1.5),
+            ),
+          ],
           const SizedBox(height: 14),
+          if (assessmentNeeded && onBookAssessment != null) ...[
+            BtnGold(full: true, onPressed: onBookAssessment, child: const Text("Book free assessment")),
+            const SizedBox(height: 8),
+          ],
           BtnGold(
             full: true,
             onPressed: onGoMemberships,
@@ -1816,7 +1904,7 @@ class _NoPlanGate extends StatelessWidget {
               children: [
                 Icon(LucideIcons.creditCard, size: 15, color: AppColors.onGold),
                 SizedBox(width: 6),
-                Text("See plans and what each covers"),
+                Text(ownedPlanName == null ? "See plans and what each covers" : "See Access Hub"),
               ],
             ),
           ),

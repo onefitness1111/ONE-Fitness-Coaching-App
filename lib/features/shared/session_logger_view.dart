@@ -215,6 +215,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
   String? _dayId;
   bool _sessionStarted = false;
   final Map<String, SetDraft> _sessionData = {};
+  final Map<String, int> _roundsCompleted = {};
   bool _saved = false;
   bool _saving = false;
   bool _saveFailed = false;
@@ -415,6 +416,12 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       ),
     );
     if (result == null || !mounted) return;
+    if (result.finishedRounds <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Finish at least one round before saving this boxing workout.", style: TextStyle(color: AppColors.warning))),
+      );
+      return;
+    }
     final saved = <_SavedClientLog>[];
     setState(() => _saving = true);
     try {
@@ -462,6 +469,14 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       ),
     );
     if (result == null || !mounted) return;
+    final finishedRounds = result.roundsCompleted.values.fold<int>(0, (n, v) => n + v);
+    if (finishedRounds <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text("Finish at least one round before saving this boxing workout.", style: TextStyle(color: AppColors.warning))),
+      );
+      return;
+    }
+    _roundsCompleted.addAll(result.roundsCompleted);
     final entry = boxingSessionLog(
       id: boxingLogId(date: isoToday(), dayId: day.id),
       date: isoToday(),
@@ -1501,6 +1516,8 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     }());
   }
 
+  int _roundsDone(ExercisePrescription ex) => _roundsCompleted[ex.id] ?? 0;
+
   Future<void> _saveSession(SavedProgram prog, ProgramDay day) async {
     final exercises = day.exercises.map((raw) {
       final ex = _shown(raw);
@@ -1523,17 +1540,43 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
             weight: weight,
             time: d?.time,
             distance: d?.distance,
-            roundsCompleted: ex.rounds,
+            // Planned rounds are not completed rounds. A boxing drill with
+            // nothing finished must not save as a completed set.
+            roundsCompleted: _roundsDone(ex),
           ),
         );
       });
       final catalogId = ex.exerciseId?.trim() ?? "";
+      final boxing = exerciseLogKind(ex) == ExerciseLogKind.boxing;
       return LoggedExercise(
         name: ex.name,
         exerciseId: catalogId.isEmpty ? null : catalogId,
         sets: sets,
+        roundsPlanned: boxing ? (ex.rounds ?? 0) : null,
+        roundsCompleted: boxing ? _roundsDone(ex) : null,
       );
     }).toList();
+
+    final draft = WorkoutLogEntry(
+      id: "check",
+      date: isoToday(),
+      programId: prog.id,
+      programName: prog.name,
+      dayId: day.id,
+      dayTitle: day.title,
+      exercises: exercises,
+    );
+    if (!workoutLogHasCompletedWork(draft)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            "Log at least one finished set or boxing round before saving.",
+            style: TextStyle(color: AppColors.warning),
+          ),
+        ),
+      );
+      return;
+    }
 
     final entry = WorkoutLogEntry(
       // One live session = one saved entry. Coach and client may both press

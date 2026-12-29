@@ -113,7 +113,7 @@ class PrivacyPolicyScreen extends StatelessWidget {
   }
 }
 
-/// The "I agree to the Terms of Use" / "I am 18 or older" rows used by the
+/// The "I agree to the Terms of Use" and age-confirmation rows used by the
 /// signup screens and the re-acceptance gate. A single widget so both
 /// consent gates look and behave identically wherever they appear.
 class ConsentCheckbox extends StatelessWidget {
