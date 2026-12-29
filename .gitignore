@@ -46,3 +46,8 @@ app.*.map.json
 
 # Reference-only web source, pasted locally to understand app logic — never tracked in this repo
 /onefitness-demo-package/
+
+# Marketing site build artifacts
+/website/node_modules/
+/website/dist/
+/website/.vite/
