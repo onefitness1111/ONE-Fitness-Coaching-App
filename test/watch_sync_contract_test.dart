@@ -4,7 +4,7 @@ import "package:onefitness/core/watch/watch_sync_capability.dart";
 
 void main() {
   test("phone watch writes use the watch RPC and legacy writes stay legacy", () {
-    final watch = WatchSyncRequests.watchSetParams({
+    final own = WatchSyncRequests.watchSetParams({
       "client": "c",
       "date": "2026-12-30",
       "day": "push",
@@ -15,9 +15,25 @@ void main() {
       "value": null,
       "attempt": "attempt-a",
       "at": "2026-12-30T12:00:00Z",
-    });
-    expect(watch["p_cleared"], true);
-    expect(watch["p_attempt"], "attempt-a");
+    }, coachWrite: false);
+    expect(WatchSyncRequests.watchSetRpc(coachWrite: false), "watch_upsert_own_set");
+    expect(own.containsKey("p_client"), false);
+    expect(own["p_cleared"], true);
+    expect(own["p_attempt"], "attempt-a");
+    final coach = WatchSyncRequests.watchSetParams({
+      "client": "c",
+      "date": "2026-12-30",
+      "day": "push",
+      "program": "prog",
+      "exercise": "Bench",
+      "set": 1,
+      "field": "reps",
+      "value": 8,
+      "attempt": "attempt-a",
+      "at": "2026-12-30T12:00:00Z",
+    }, coachWrite: true);
+    expect(WatchSyncRequests.watchSetRpc(coachWrite: true), "watch_upsert_coach_set");
+    expect(coach["p_client"], "c");
     final legacy = WatchSyncRequests.legacySetParams({
       "client": "c",
       "date": "2026-12-30",

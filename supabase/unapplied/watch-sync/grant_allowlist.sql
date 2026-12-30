@@ -15,12 +15,10 @@ declare
     'watch_open_attempt:service_role',
     'append_watch_workout_log:authenticated',
     'append_watch_workout_log:service_role',
-    'watch_session_active:authenticated',
-    'watch_session_active:service_role',
+    'watch_upsert_coach_set:authenticated',
+    'watch_upsert_coach_set:service_role',
     'watch_coach_authorized:authenticated',
-    'watch_coach_authorized:service_role',
-    'watch_attempt_known:authenticated',
-    'watch_attempt_known:service_role'
+    'watch_coach_authorized:service_role'
   ];
   key text;
 begin
@@ -40,6 +38,15 @@ begin
   end loop;
   if has_function_privilege('anon', 'public.watch_parse_date(text)', 'EXECUTE') then
     raise exception 'anon can execute watch_parse_date';
+  end if;
+  if has_function_privilege('authenticated', 'public.watch_session_active(uuid, date, text)', 'EXECUTE') then
+    raise exception 'authenticated can execute watch_session_active';
+  end if;
+  if has_function_privilege('authenticated', 'public.watch_attempt_known(text)', 'EXECUTE') then
+    raise exception 'authenticated can execute watch_attempt_known';
+  end if;
+  if has_function_privilege('authenticated', 'public.upsert_watch_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean)', 'EXECUTE') then
+    raise exception 'authenticated can execute upsert_watch_live_set';
   end if;
 end $$;
 

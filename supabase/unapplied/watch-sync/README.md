@@ -2,6 +2,8 @@
 
 Do not apply this to live Supabase `rivhgutksyddeckieknc` until the owner approves it.
 
+Accepted owner decision: no booking is required. A coach who starts the workout with a client may see that client's live watch sets. `watch_coach_start_unlocks_sets()` stays true.
+
 Merging the pull request does not apply these files. They are outside `supabase/migrations`.
 
 ## Files

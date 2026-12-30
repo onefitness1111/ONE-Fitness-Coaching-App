@@ -24,6 +24,8 @@ insert into public.profiles(id, role) values
 on conflict do nothing;
 insert into public.clients(profile_id) values ('11111111-1111-1111-1111-111111111111')
 on conflict do nothing;
+delete from public.bookings where client_id = '11111111-1111-1111-1111-111111111111';
+delete from public.live_day_runs where client_id = '11111111-1111-1111-1111-111111111111' and ended_at is null;
 SQL
 
 CONF="$(mktemp)"
@@ -180,3 +182,6 @@ rows = json.loads(body)
 assert rows and rows[0]["time_text"] == "1:30", rows
 print("postgrest coach rls checks passed")
 PY
+
+TODAY=$(psql -d "$DB" -tAc "select (now() at time zone public.watch_business_timezone())::date::text;")
+python3 "$ROOT/test_client_contract.py" "$SECRET" "$PORT" "$TODAY"

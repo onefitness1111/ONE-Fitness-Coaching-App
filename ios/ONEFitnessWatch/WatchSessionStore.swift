@@ -208,14 +208,23 @@ final class WatchSessionStore: ObservableObject {
     func logSet() {
         commitCrownPreview()
         if engine.currentExercise.map(WorkoutRules.logKind) == .timed {
-            if exerciseTimerRunning || exerciseTimerSeconds == nil {
-                logSetHint = "Start the timer, then tap Log Set."
+            if exerciseTimerRunning {
+                stopExerciseTimer(writeElapsed: parseSeconds(engine.currentDraft().time) == nil)
+            }
+            let prescribed = WorkoutRules.parseRestSeconds(engine.currentExercise?.time) ?? 40
+            let draftSeconds = parseSeconds(engine.currentDraft().time)
+            guard let elapsed = TimedSetClock.loggedSeconds(
+                prescribed: prescribed,
+                remaining: exerciseTimerSeconds,
+                draftSeconds: draftSeconds,
+                timerRunning: false,
+                timerStarted: exerciseTimerSeconds != nil
+            ) else {
+                logSetHint = "Start the timer, stop it, or edit the time, then tap Log Set."
                 haptic(.retry)
                 objectWillChange.send()
                 return
             }
-            let prescribed = WorkoutRules.parseRestSeconds(engine.currentExercise?.time) ?? 40
-            let elapsed = max(1, prescribed - (exerciseTimerSeconds ?? 0))
             engine.editTime(WorkoutRules.formatRestClock(elapsed))
         }
         if engine.logSet() {
@@ -359,6 +368,7 @@ final class WatchSessionStore: ObservableObject {
             )
             engine.editWeightLbs(canonical)
         case "time":
+            if exerciseTimerRunning { stopExerciseTimer(writeElapsed: false) }
             engine.editTime(WorkoutRules.formatRestClock(Int(crownValue.rounded())))
         case "distance":
             engine.editDistance(String(format: "%.0f m", crownValue))
@@ -443,6 +453,7 @@ final class WatchSessionStore: ObservableObject {
         session.completeCurrentRound()
         if session.finishedRounds > before {
             recordBoxingProgress(session)
+            session = boxingSession ?? session
         }
         boxingSession = session
         syncBoxingPublished()
@@ -466,6 +477,7 @@ final class WatchSessionStore: ObservableObject {
         session.tick()
         if session.finishedRounds > before {
             recordBoxingProgress(session)
+            session = boxingSession ?? session
         }
         boxingSession = session
         syncBoxingPublished()
@@ -496,6 +508,21 @@ final class WatchSessionStore: ObservableObject {
         exerciseTimerSeconds = prescribed
         exerciseTimerRunning = true
         exerciseTimerEndsAt = Date().addingTimeInterval(TimeInterval(prescribed))
+        haptic(.click)
+        objectWillChange.send()
+    }
+
+    func stopExerciseTimer(writeElapsed: Bool = true) {
+        if exerciseTimerRunning, let ends = exerciseTimerEndsAt {
+            exerciseTimerSeconds = max(0, Int(ceil(ends.timeIntervalSinceNow)))
+        }
+        exerciseTimerRunning = false
+        exerciseTimerEndsAt = nil
+        let prescribed = WorkoutRules.parseRestSeconds(engine.currentExercise?.time) ?? 40
+        if writeElapsed, let remaining = exerciseTimerSeconds {
+            let elapsed = TimedSetClock.elapsedSeconds(prescribed: prescribed, remaining: remaining)
+            engine.editTime(WorkoutRules.formatRestClock(elapsed))
+        }
         haptic(.click)
         objectWillChange.send()
     }

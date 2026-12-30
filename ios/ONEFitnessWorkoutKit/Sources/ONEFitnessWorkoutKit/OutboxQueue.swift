@@ -156,27 +156,38 @@ public actor OutboxFlusher {
         includeAttempt: Bool
     ) async -> (OutboxQueue, FlushReport) {
         let client = queue.clientId
-        if inFlightClient != nil {
+        while inFlightClient != nil {
             await withCheckedContinuation { continuation in
                 waiters[client, default: []].append(continuation)
             }
-            if lastClient == client, let lastQueue, let lastReport {
-                return (lastQueue, lastReport)
+        }
+        var pending = queue
+        if lastClient == client, let lastReport {
+            pending.markOpsSent(lastReport.sentOps)
+            for ack in lastReport.sentFinishAcks {
+                pending.markFinishSent(ack.id, revision: ack.revision)
+            }
+            if pending.ops.isEmpty && pending.finishes.isEmpty {
+                return (pending, lastReport)
             }
         }
         inFlightClient = client
         defer {
             inFlightClient = nil
-            let pending = waiters.removeValue(forKey: client) ?? []
-            pending.forEach { $0.resume() }
-            if let nextClient = waiters.keys.first, let nextWaiters = waiters.removeValue(forKey: nextClient) {
-                nextWaiters.forEach { $0.resume() }
+            if var pending = waiters[client], !pending.isEmpty {
+                let next = pending.removeFirst()
+                waiters[client] = pending.isEmpty ? nil : pending
+                next.resume()
+            } else if let nextClient = waiters.keys.first, var nextWaiters = waiters[nextClient], !nextWaiters.isEmpty {
+                let next = nextWaiters.removeFirst()
+                waiters[nextClient] = nextWaiters.isEmpty ? nil : nextWaiters
+                next.resume()
             }
         }
 
-        var next = queue
+        var next = pending
         var report = FlushReport()
-        let snapshot = queue.ops
+        let snapshot = pending.ops
         for op in snapshot {
             do {
                 try await send(op: op, token: accessToken, backend: backend, includeAttempt: includeAttempt)

@@ -203,4 +203,87 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertEqual(HTTPOutcome.classify(status: 429, body: "slow down"), .server)
         XCTAssertTrue(HTTPOutcome.classify(status: 429, body: "").shouldRetry)
     }
+
+    func testOverlappingFlushSendsANewerOpInsteadOfAStaleReport() async {
+        let backend = ScriptedBackend()
+        backend.delay = 40_000_000
+        let flusher = OutboxFlusher()
+        var firstQueue = OutboxQueue(clientId: "client-a")
+        firstQueue.enqueue(op(set: 1))
+        var secondQueue = firstQueue
+        secondQueue.enqueue(op(set: 2))
+        async let first = flusher.flush(queue: firstQueue, accessToken: "t", backend: backend, includeAttempt: true)
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        async let second = flusher.flush(queue: secondQueue, accessToken: "t", backend: backend, includeAttempt: true)
+        _ = await (first, second)
+        XCTAssertEqual(backend.ops, [1, 2])
+    }
+
+    func testThreeOverlappingFlushesSendEachFinishOnce() async {
+        let backend = ScriptedBackend()
+        backend.delay = 50_000_000
+        let sync = WatchSyncCoordinator()
+        sync.bind(clientId: "client-a", generation: 1, attemptId: "attempt-a")
+        sync.enqueueFinish(log("finish-a"))
+        async let first = sync.flush(accessToken: "t", backend: backend, includeAttempt: true)
+        async let second = sync.flush(accessToken: "t", backend: backend, includeAttempt: true)
+        async let third = sync.flush(accessToken: "t", backend: backend, includeAttempt: true)
+        _ = await (first, second, third)
+        XCTAssertEqual(backend.finishes, ["finish-a"])
+        XCTAssertTrue(sync.queue.finishes.isEmpty)
+    }
+
+    func testFlushAckSurvivesLeavingSummary() async {
+        let backend = ScriptedBackend()
+        backend.delay = 40_000_000
+        let sync = WatchSyncCoordinator()
+        sync.bind(clientId: "client-a", generation: 1, attemptId: "attempt-a")
+        sync.enqueueFinish(log("finish-a"))
+        backend.onUpload = {
+            sync.bind(clientId: "client-a", generation: 1, attemptId: "")
+        }
+        _ = await sync.flush(accessToken: "t", backend: backend, includeAttempt: true)
+        XCTAssertTrue(sync.queue.finishes.isEmpty)
+        XCTAssertTrue(WatchSyncCoordinator.acceptFlushResult(
+            started: WatchAccount(clientId: "client-a", generation: 1, attemptId: "attempt-a"),
+            current: WatchAccount(clientId: "client-a", generation: 1, attemptId: "")
+        ))
+    }
+
+    func testWaitingFlushDoesNotSendTheNextAccountWithTheOldToken() async {
+        let backend = TokenBackend()
+        backend.delay = 50_000_000
+        let sync = WatchSyncCoordinator()
+        sync.bind(clientId: "client-a", generation: 1, attemptId: "attempt-a")
+        sync.enqueueFinish(log("finish-a"))
+        let tokenA = token(sub: "client-a")
+        let tokenB = token(sub: "client-b")
+        async let first = sync.flush(accessToken: tokenA, backend: backend, includeAttempt: true)
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        async let waiting = sync.flush(accessToken: tokenA, backend: backend, includeAttempt: true)
+        try? await Task.sleep(nanoseconds: 10_000_000)
+        sync.bind(clientId: "client-b", generation: 2, attemptId: "")
+        sync.enqueueFinish(log("finish-b"))
+        _ = await (first, waiting)
+        _ = await sync.flush(accessToken: tokenB, backend: backend, includeAttempt: true)
+        XCTAssertEqual(backend.tokensForFinish["finish-b"], tokenB)
+        XCTAssertNotEqual(backend.tokensForFinish["finish-b"], tokenA)
+    }
+}
+
+private final class TokenBackend: WatchBackend, @unchecked Sendable {
+    var delay: UInt64 = 0
+    private let lock = NSLock()
+    private(set) var tokensForFinish: [String: String] = [:]
+
+    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws {
+        if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+    }
+
+    func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws {
+        if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+        lock.lock()
+        tokensForFinish[entry.id] = accessToken
+        lock.unlock()
+    }
 }

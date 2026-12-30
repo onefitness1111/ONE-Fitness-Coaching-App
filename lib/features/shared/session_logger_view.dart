@@ -1894,8 +1894,8 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     }
     // The workout is done — it stops showing as "working out now".
     unawaited(LiveActivity.end(widget.client.id, isoToday(), dayId: day.id));
-    if (widget.loggedBy == "client" && _attemptId.isNotEmpty) {
-      unawaited(WatchBridge.finishWorkout(attemptId: _attemptId, clientId: widget.client.id));
+    if (widget.loggedBy == "client" && entry.id.isNotEmpty) {
+      unawaited(WatchBridge.finishWorkout(attemptId: entry.id, clientId: widget.client.id));
     }
     if (!mounted) return;
     _detachLive();

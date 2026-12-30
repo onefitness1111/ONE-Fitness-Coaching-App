@@ -26,6 +26,21 @@ void main() {
       if (expectMap.containsKey("otherSideReps")) {
         expect(merged.otherSideReps, expectMap["otherSideReps"], reason: item["name"] as String);
       }
+      if (expectMap.containsKey("firstSideWeight")) {
+        expect(merged.firstSideWeight, expectMap["firstSideWeight"], reason: item["name"] as String);
+      }
+      if (expectMap.containsKey("otherSideWeight")) {
+        expect(merged.otherSideWeight, expectMap["otherSideWeight"], reason: item["name"] as String);
+      }
+      if (expectMap.containsKey("firstSideTime")) {
+        expect(merged.firstSideTime, expectMap["firstSideTime"], reason: item["name"] as String);
+      }
+      if (expectMap.containsKey("otherSideTime")) {
+        expect(merged.otherSideTime, expectMap["otherSideTime"], reason: item["name"] as String);
+      }
+      if (expectMap.containsKey("repsAt")) {
+        expect(merged.repsAt, expectMap["repsAt"], reason: item["name"] as String);
+      }
       if (expectMap.containsKey("clearedFields")) {
         expect(
           merged.clearedFields.toSet(),

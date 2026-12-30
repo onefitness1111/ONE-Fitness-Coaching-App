@@ -122,6 +122,10 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 - Pounds, kilograms, added-to-bar, and per-dumbbell entry. Confirming an unchanged edit must keep the stored pounds. A 450 lb row must still display and edit.
 - Phone and watch handoff, VoiceOver, Reduce Motion, wrist-down timers, GPS-only, and cellular.
 
+## Accepted owner decision
+
+No booking is required. A coach who starts the workout with a client may see that client's live watch sets. `watch_coach_start_unlocks_sets()` stays true. The coach who ran that session can still finish the shared log after the client finishes first, including during the two-hour delayed-finish window.
+
 ## Open decisions
 
 1. Watch App ID team: `TYLF59NMJR`, matching the iPhone App ID.

@@ -192,8 +192,12 @@ class LiveLogOutbox {
     if (op["t"] == "set") {
       final attempt = (op["attempt"] ?? "").toString();
       if (attempt.isNotEmpty) {
+        final coachWrite = op["client"] != op["by"];
         final row = await c
-            .rpc(WatchSyncRequests.watchSetRpc, params: WatchSyncRequests.watchSetParams(op))
+            .rpc(
+              WatchSyncRequests.watchSetRpc(coachWrite: coachWrite),
+              params: WatchSyncRequests.watchSetParams(op, coachWrite: coachWrite),
+            )
             .timeout(const Duration(seconds: 15));
         LiveLogOutbox.lastAuthoritative = row;
       } else {

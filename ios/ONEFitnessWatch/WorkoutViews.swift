@@ -350,6 +350,7 @@ struct ExerciseView: View {
                     .font(.system(size: 22, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(WatchTheme.txt)
+                WatchGhostButton(title: "Stop") { store.stopExerciseTimer() }
             } else {
                 WatchGhostButton(title: "Start timer") { store.startExerciseTimer() }
             }

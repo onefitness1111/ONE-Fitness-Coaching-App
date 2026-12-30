@@ -95,6 +95,11 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
             && started.attemptId == current.attemptId
     }
 
+    /// Flush acks belong to the account generation, even after the attempt is cleared.
+    public static func acceptFlushResult(started: WatchAccount, current: WatchAccount) -> Bool {
+        started.clientId == current.clientId && started.generation == current.generation
+    }
+
     /// Bind first, then restore that account's durable queue. A new
     /// coordinator never clears a restored queue.
     public func restore(vault: AccountVault, generation: Int, attemptId: String = "") {
@@ -208,25 +213,37 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
     /// An older finish revision cannot acknowledge a newer finish of the same id.
     @discardableResult
     public func flush(accessToken: String, backend: WatchBackend, includeAttempt: Bool) async -> FlushReport {
-        if flushing {
+        let expected = account
+        let token = accessToken
+        while flushing {
             await withCheckedContinuation { flushWaiters.append($0) }
+            if account.clientId != expected.clientId || account.generation != expected.generation {
+                resumeNextFlushWaiter()
+                return FlushReport()
+            }
+        }
+        if account.clientId != expected.clientId || account.generation != expected.generation {
+            resumeNextFlushWaiter()
+            return FlushReport()
+        }
+        if let subject = Self.tokenSubject(token), subject != expected.clientId {
+            resumeNextFlushWaiter()
+            return FlushReport()
         }
         flushing = true
         defer {
             flushing = false
-            let pending = flushWaiters
-            flushWaiters.removeAll()
-            pending.forEach { $0.resume() }
+            resumeNextFlushWaiter()
         }
         let started = account
         let snapshot = queue
         let (flushed, report) = await flusher.flush(
             queue: snapshot,
-            accessToken: accessToken,
+            accessToken: token,
             backend: backend,
             includeAttempt: includeAttempt
         )
-        guard Self.acceptAsyncResult(started: started, current: account) else {
+        guard Self.acceptFlushResult(started: started, current: account) else {
             return report
         }
         queue.markOpsSent(report.sentOps)
@@ -237,6 +254,12 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
         persistQueue()
         refreshStatus(pendingEngineOps: false, capabilityOn: includeAttempt, unauthorized: report.unauthorized)
         return report
+    }
+
+    private func resumeNextFlushWaiter() {
+        if !flushWaiters.isEmpty {
+            flushWaiters.removeFirst().resume()
+        }
     }
 
     public func applyQuarantine(from flushed: OutboxQueue) {

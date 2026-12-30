@@ -8,16 +8,24 @@ class WatchSyncRequests {
       "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at,attempt_id,time_text,time_at,distance_text,distance_at,revision,reps_cleared,weight_cleared,time_cleared,distance_cleared";
 
   static const capabilityRpc = "watch_sync_capability";
-  static const watchSetRpc = "upsert_watch_live_set";
+  static const ownSetRpc = "watch_upsert_own_set";
+  static const coachSetRpc = "watch_upsert_coach_set";
   static const legacySetRpc = "upsert_live_set";
   static const watchLogRpc = "append_watch_workout_log";
   static const legacyLogRpc = "append_workout_log";
   static const openAttemptRpc = "watch_open_attempt";
 
-  static Map<String, dynamic> watchSetParams(Map<String, dynamic> op) {
+  /// Client writes omit p_client. Coach writes include it.
+  static String watchSetRpc({required bool coachWrite}) =>
+      coachWrite ? coachSetRpc : ownSetRpc;
+
+  static Map<String, dynamic> watchSetParams(
+    Map<String, dynamic> op, {
+    required bool coachWrite,
+  }) {
     final textField = op["field"] == "time" || op["field"] == "distance";
     return {
-      "p_client": op["client"],
+      if (coachWrite) "p_client": op["client"],
       "p_date": op["date"],
       "p_day": op["day"],
       "p_program": op["program"],

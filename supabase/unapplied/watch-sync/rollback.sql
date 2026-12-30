@@ -5,8 +5,23 @@
 revoke all on function public.watch_open_attempt(uuid, date, text) from public, anon, authenticated;
 revoke all on function public.watch_append_own_log(jsonb) from public, anon, authenticated;
 revoke all on function public.watch_upsert_own_set(date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon, authenticated;
+do $$ begin
+  revoke all on function public.watch_upsert_coach_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon, authenticated;
+exception when undefined_function then null;
+end $$;
 revoke all on function public.upsert_watch_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.append_watch_workout_log(uuid, jsonb) from public, anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
+     and exists (
+       select 1 from pg_publication_tables
+        where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'watch_live_sets'
+     ) then
+    alter publication supabase_realtime drop table public.watch_live_sets;
+  end if;
+end $$;
 
 create or replace function public.watch_sync_capability()
 returns boolean
@@ -158,22 +173,52 @@ create policy live_set_logs_rw on public.live_set_logs
     or (select public.is_owner())
     or (
       coach_works_with_client(client_id)
-      and (attempt_id is null or not public.watch_attempt_known(attempt_id))
+      and (
+        attempt_id is null
+        or not watch_internal.attempt_is_watch(attempt_id)
+      )
     )
   )
   with check ((client_id = (select auth.uid())) or (select is_owner()) or coach_works_with_client(client_id));
+
+-- After rollback, watch tables are readable only by the client or owner.
+drop policy if exists watch_attempts_read on public.watch_attempts;
+create policy watch_attempts_read on public.watch_attempts
+  for select using (
+    client_id = (select auth.uid())
+    or (select public.is_owner())
+  );
+
+drop policy if exists watch_attempt_runs_read on public.watch_attempt_runs;
+create policy watch_attempt_runs_read on public.watch_attempt_runs
+  for select using (
+    client_id = (select auth.uid())
+    or (select public.is_owner())
+  );
+
+drop policy if exists watch_live_sets_rw on public.watch_live_sets;
+create policy watch_live_sets_rw on public.watch_live_sets
+  for select using (
+    client_id = (select auth.uid())
+    or (select public.is_owner())
+  );
 
 revoke all on function public.watch_publish_attempt(text) from public, anon, authenticated;
 revoke all on function public.watch_mirror_legacy_set(uuid, date, text, text, text, integer, text, numeric, timestamptz) from public, anon, authenticated;
 revoke all on function public.watch_open_attempt_id(uuid, date, text) from public, anon, authenticated;
 revoke all on function public.watch_match_attempt(uuid, date, text, boolean, text) from public, anon, authenticated;
 revoke all on function public.watch_lock(uuid) from public, anon, authenticated;
-revoke all on function public.watch_session_active(uuid, date, text) from public, anon;
-grant execute on function public.watch_session_active(uuid, date, text) to authenticated, service_role;
-revoke all on function public.watch_coach_authorized(uuid, date, text) from public, anon;
-grant execute on function public.watch_coach_authorized(uuid, date, text) to authenticated, service_role;
-revoke all on function public.watch_attempt_known(text) from public, anon;
-grant execute on function public.watch_attempt_known(text) to authenticated, service_role;
+revoke all on function public.watch_session_active(uuid, date, text) from public, anon, authenticated;
+revoke all on function public.watch_coach_authorized(uuid, date, text) from public, anon, authenticated;
+revoke all on function public.watch_attempt_known(text) from public, anon, authenticated;
+do $$ begin
+  revoke all on function public.watch_delayed_session_coach(uuid, date, text, text) from public, anon, authenticated;
+exception when undefined_function then null;
+end $$;
+do $$ begin
+  revoke all on function public.watch_run_tied_to_attempt(uuid, date, text) from public, anon, authenticated;
+exception when undefined_function then null;
+end $$;
 revoke all on function public.watch_sync_capability() from public, anon;
 grant execute on function public.watch_sync_capability() to authenticated, service_role;
 

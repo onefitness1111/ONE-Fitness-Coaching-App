@@ -96,9 +96,12 @@ public struct BoxingSession: Codable, Equatable, Sendable {
         endsAt = now.addingTimeInterval(TimeInterval(clock.roundSeconds))
     }
 
-    public mutating func pauseClock() {
+    public mutating func pauseClock(now: Date = Date()) {
+        if let endsAt {
+            secondsLeft = max(0, Int(ceil(endsAt.timeIntervalSince(now))))
+        }
         running = false
-        endsAt = nil
+        self.endsAt = nil
     }
 
     public mutating func resumeClock(now: Date = Date()) {

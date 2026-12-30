@@ -129,6 +129,81 @@
         "firstSideReps": 8,
         "otherSideReps": 9
       }
+    },
+    {
+      "name": "equal timestamp clear beats a value",
+      "older": {
+        "setNum": 1,
+        "completed": false,
+        "setLoggedAt": "2026-12-30T12:05:00Z",
+        "repsAt": "2026-12-30T12:05:00Z",
+        "clearedFields": ["completedReps"]
+      },
+      "newer": {
+        "setNum": 1,
+        "completedReps": 8,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:05:00Z",
+        "repsAt": "2026-12-30T12:05:00Z"
+      },
+      "expect": {
+        "completedReps": null,
+        "clearedFields": ["completedReps"]
+      }
+    },
+    {
+      "name": "winning older field keeps its timestamp",
+      "older": {
+        "setNum": 1,
+        "completedReps": 10,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:06:00Z",
+        "repsAt": "2026-12-30T12:06:00Z"
+      },
+      "newer": {
+        "setNum": 1,
+        "completedReps": 8,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:00:00Z",
+        "repsAt": "2026-12-30T12:00:00Z"
+      },
+      "expect": {
+        "completedReps": 10,
+        "repsAt": "2026-12-30T12:06:00Z"
+      }
+    },
+    {
+      "name": "unilateral weight and time clear independently",
+      "older": {
+        "setNum": 1,
+        "firstSideWeight": 40,
+        "otherSideWeight": 40,
+        "firstSideTime": "0:40",
+        "otherSideTime": "0:35",
+        "setLoggedAt": "2026-12-30T12:00:00Z",
+        "firstSideWeightAt": "2026-12-30T12:00:00Z",
+        "otherSideWeightAt": "2026-12-30T12:00:00Z",
+        "firstSideTimeAt": "2026-12-30T12:00:00Z",
+        "otherSideTimeAt": "2026-12-30T12:00:00Z"
+      },
+      "newer": {
+        "setNum": 1,
+        "firstSideWeight": 40,
+        "otherSideTime": "0:35",
+        "setLoggedAt": "2026-12-30T12:04:00Z",
+        "firstSideWeightAt": "2026-12-30T12:00:00Z",
+        "otherSideWeightAt": "2026-12-30T12:04:00Z",
+        "firstSideTimeAt": "2026-12-30T12:04:00Z",
+        "otherSideTimeAt": "2026-12-30T12:00:00Z",
+        "clearedFields": ["otherSideWeight", "firstSideTime"]
+      },
+      "expect": {
+        "firstSideWeight": 40,
+        "otherSideWeight": null,
+        "firstSideTime": null,
+        "otherSideTime": "0:35",
+        "clearedFields": ["otherSideWeight", "firstSideTime"]
+      }
     }
   ]
 }
