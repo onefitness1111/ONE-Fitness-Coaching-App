@@ -2200,4 +2200,113 @@ $$;
 revoke all on function public.dismiss_package_renewal(text, date, text, text) from public, anon;
 grant execute on function public.dismiss_package_renewal(text, date, text, text) to authenticated, service_role;
 
+
+create or replace function public.expire_due_packages()
+returns integer
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  today date := (timezone('America/Los_Angeles', now()))::date;
+  client_row record;
+  elem jsonb;
+  next_plans jsonb;
+  plan jsonb;
+  kind text;
+  ends date;
+  start_on date;
+  left_n integer;
+  before_n integer;
+  plan_name text;
+  client_name text;
+  changed integer := 0;
+  i integer;
+  n integer;
+begin
+  for client_row in
+    select c.profile_id, c.plans, coalesce(p.name, 'Client') as client_name
+    from public.clients c
+    join public.profiles p on p.id = c.profile_id
+  loop
+    perform 1 from public.clients locked where locked.profile_id = client_row.profile_id for update;
+    select locked.plans into client_row.plans from public.clients locked where locked.profile_id = client_row.profile_id;
+    if jsonb_typeof(coalesce(client_row.plans, '[]'::jsonb)) <> 'array' then
+      continue;
+    end if;
+    next_plans := '[]'::jsonb;
+    n := jsonb_array_length(client_row.plans);
+    for i in 0 .. n - 1 loop
+      elem := client_row.plans -> i;
+      if coalesce(elem->>'status', '') <> 'active' then
+        next_plans := next_plans || jsonb_build_array(elem);
+        continue;
+      end if;
+      if coalesce(elem->>'endsAt', '') !~ '^\d{4}-\d{2}-\d{2}' then
+        next_plans := next_plans || jsonb_build_array(elem);
+        continue;
+      end if;
+      ends := left(elem->>'endsAt', 10)::date;
+      if ends >= today then
+        next_plans := next_plans || jsonb_build_array(elem);
+        continue;
+      end if;
+      select data into plan from public.membership_plans where id = elem->>'planId';
+      kind := coalesce(plan->>'kind', '');
+      -- Only packages. A membership, a paused membership, and a program stay.
+      if kind is distinct from 'package' then
+        next_plans := next_plans || jsonb_build_array(elem);
+        continue;
+      end if;
+      if coalesce(elem->>'startDate', '') !~ '^\d{4}-\d{2}-\d{2}' then
+        next_plans := next_plans || jsonb_build_array(elem);
+        continue;
+      end if;
+      start_on := left(elem->>'startDate', 10)::date;
+      left_n := public.package_expiry_sessions_left(client_row.profile_id, elem->>'planId', elem);
+      before_n := coalesce(
+        nullif(elem->>'maxSessionsOverride', '')::integer,
+        nullif(plan->>'maxSessions', '')::integer,
+        0
+      ) + coalesce(nullif(elem->>'rolloverSessions', '')::integer, 0);
+      plan_name := coalesce(nullif(plan->>'name', ''), 'package');
+      client_name := client_row.client_name;
+      elem := elem || jsonb_build_object(
+        'status', 'expired',
+        'expiredAt', to_char(today, 'YYYY-MM-DD'),
+        'sessionsRemainingAtExpiry', left_n,
+        'maxSessionsOverrideBeforeExpiry', before_n,
+        'maxSessionsOverride', 0
+      );
+      next_plans := next_plans || jsonb_build_array(elem);
+      insert into public.package_expiry_outbox (
+        client_id, plan_id, enrollment_start, plan_name, client_name, expired_on, sessions_remaining
+      ) values (
+        client_row.profile_id, elem->>'planId', start_on, plan_name, client_name, ends, left_n
+      )
+      on conflict (client_id, plan_id, enrollment_start) do nothing;
+      if to_regclass('public.package_end_schedules') is not null then
+        update public.package_end_schedules
+           set cancelled_at = coalesce(cancelled_at, now())
+         where client_id = client_row.profile_id
+           and plan_id = elem->>'planId'
+           and enrollment_start = start_on
+           and ended_at is null;
+      end if;
+      changed := changed + 1;
+    end loop;
+    if next_plans is distinct from client_row.plans then
+      update public.clients set plans = next_plans
+       where profile_id = client_row.profile_id
+         and plans is not distinct from client_row.plans;
+    end if;
+  end loop;
+  return changed;
+end;
+$$;
+
+
+revoke all on function public.expire_due_packages() from public, anon, authenticated;
+grant execute on function public.expire_due_packages() to service_role;
+
 notify pgrst, 'reload schema';

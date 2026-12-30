@@ -41,7 +41,10 @@ create table public.clients (
   outstanding_invoice_url text,
   outstanding_since timestamptz,
   marketing_opt_out boolean,
-  membership_cancels_at date
+  membership_cancels_at date,
+  pending_plan_id text,
+  pending_plan_effective_at date,
+  stripe_schedule_id text
 );
 create table public.bookings (
   id uuid primary key default gen_random_uuid(),

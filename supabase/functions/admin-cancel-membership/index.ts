@@ -204,7 +204,7 @@ export async function handleAdminCancel(req: Request): Promise<Response> {
     console.log(`admin-cancel-membership: ${user.id} immediately cancelled ${clientId}'s ${planName}`);
     return json({ ok: true, mode: "immediate", cancelsAt: null, planName });
   } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
+    const message = e instanceof Error ? e.message : (e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e));
     console.error("admin-cancel-membership failed:", message);
     return json({ error: message }, 400);
   }

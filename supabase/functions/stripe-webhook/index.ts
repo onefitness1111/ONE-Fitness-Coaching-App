@@ -1007,14 +1007,14 @@ serve(async (req) => {
         if (scheduled?.pending_plan_id) {
           const { data: incomingRow } = await admin.from("membership_plans")
             .select("data").eq("id", scheduled.pending_plan_id).maybeSingle();
-          const { error } = await admin.from("clients").update({
-            membership_plan_id: scheduled.pending_plan_id,
-            // Same swap as an immediate change — the outgoing membership
-            // stops being "held", the incoming one starts, packages stay.
-            plans: swapMembershipEnrollment(scheduled.plans, scheduled.membership_plan_id, scheduled.pending_plan_id, incomingRow?.data?.termMonths ?? null),
-            pending_plan_id: null, pending_plan_effective_at: null, pending_plan_price_id: null, stripe_schedule_id: null,
-          }).eq("profile_id", scheduled.profile_id);
-          if (error) throw error;
+          const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+          await replacePlansLocked(
+            admin,
+            scheduled.profile_id,
+            scheduled.plans,
+            swapMembershipEnrollment(scheduled.plans, scheduled.membership_plan_id, scheduled.pending_plan_id, incomingRow?.data?.termMonths ?? null),
+            { membership_plan_id: scheduled.pending_plan_id, pending_plan_id: null, stripe_schedule_id: null },
+          );
           console.log(`stripe-webhook: scheduled plan change applied for ${scheduled.profile_id} -> ${scheduled.pending_plan_id}`);
         }
       }

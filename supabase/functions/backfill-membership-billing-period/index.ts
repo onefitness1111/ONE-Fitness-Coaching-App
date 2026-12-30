@@ -95,8 +95,8 @@ serve(async (req) => {
         next.push(planned.enrollment);
       }
       if (!dryRun && changed) {
-        const { error: writeError } = await admin.from("clients").update({ plans: next }).eq("profile_id", client.profile_id);
-        if (writeError) throw writeError;
+        const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+        await replacePlansLocked(admin, client.profile_id, client.plans ?? [], next, null);
         written += 1;
       }
     }

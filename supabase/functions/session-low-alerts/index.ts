@@ -154,23 +154,17 @@ async function claimChannel(admin: any, job: Job, recipientId: string, channel: 
     recipient_id: recipientId,
     status: "claimed",
   };
-  const inserted = await admin.from("session_alert_deliveries").insert(row);
-  if (!inserted.error) return true;
-  if ((inserted.error as { code?: string }).code === "23505") {
-    const existing = await admin.from("session_alert_deliveries")
-      .select("status")
-      .eq("client_id", job.client_id)
-      .eq("entry_key", job.entry_key)
-      .eq("cycle_key", job.cycle_key)
-      .eq("threshold", job.threshold)
-      .eq("channel", channel)
-      .eq("recipient_id", recipientId)
-      .maybeSingle();
-    if (existing.error) throw new Error("Couldn't read the session alert claim.");
-    return existing.data?.status === "retry";
-  }
-  // The deliveries table is absent before the identity migration. Fall back
-  // to the previous claim, and do not send when that claim itself fails.
+  const claimed = await admin.rpc("claim_session_alert_delivery", {
+    p_client: job.client_id,
+    p_entry: job.entry_key,
+    p_cycle: job.cycle_key,
+    p_threshold: job.threshold,
+    p_channel: channel,
+    p_recipient: recipientId,
+  });
+  if (!claimed.error) return claimed.data === true;
+  const missing = /claim_session_alert_delivery|PGRST202|Could not find the function/i.test(claimed.error.message || "");
+  if (!missing) throw new Error("Couldn't claim the session alert.");
   const legacy = await admin.from("client_event_alerts").insert({
     kind: job.threshold === "0" ? "sessions-0" : "sessions-2",
     ref: `${job.entry_key || job.plan_id}|${job.cycle_key}|${channel}`,
