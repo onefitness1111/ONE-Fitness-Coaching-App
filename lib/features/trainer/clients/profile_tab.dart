@@ -350,7 +350,14 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                     if (planId != null && planId != info.membershipPlanId) {
                       await SupabaseService.updateClientRow(info.id, membershipPlanId: planId);
                     }
-                    update((c) => c.copyWith(plans: next, membershipPlanId: planId));
+                    // The database may move primary again if the chosen
+                    // entry has no sessions left. Read the row back.
+                    final fresh = await SupabaseService.loadClientById(info.id);
+                    if (fresh != null) {
+                      update((_) => fresh);
+                    } else {
+                      update((c) => c.copyWith(plans: next, membershipPlanId: planId));
+                    }
                     if (mounted) setState(() => _openMembershipKey = null);
                   }
                 : null,
@@ -949,6 +956,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                             clearSessions: clear,
                             maxSessionsOverride: total,
                             maxSessionsOverrideMonth: month,
+                            entryId: board.primary?.entry.entryId,
                           );
                           await SupabaseService.updateClientPlans(info.id, next);
                           if (info.sessionCountOverride != null) {
@@ -957,10 +965,15 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                               clearSessionCountOverride: true,
                             );
                           }
-                          update((c) => c.copyWith(
-                                plans: next,
-                                clearSessionCountOverride: true,
-                              ));
+                          final fresh = await SupabaseService.loadClientById(info.id);
+                          if (fresh != null) {
+                            update((_) => fresh);
+                          } else {
+                            update((c) => c.copyWith(
+                                  plans: next,
+                                  clearSessionCountOverride: true,
+                                ));
+                          }
                         },
                       ),
                     ),
