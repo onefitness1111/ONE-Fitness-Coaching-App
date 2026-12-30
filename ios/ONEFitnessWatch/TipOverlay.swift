@@ -100,6 +100,32 @@ struct TipOverlay: View {
     }
 }
 
+struct HintBanner: View {
+    @EnvironmentObject var store: WatchSessionStore
+    let tip: WatchTip
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 6) {
+            Text(tip.sentence)
+                .font(WatchTheme.body(10))
+                .foregroundStyle(WatchTheme.txt)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 4)
+            Button("OK") { store.dismissHint() }
+                .font(WatchTheme.body(10))
+                .foregroundStyle(WatchTheme.mute)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 4)
+        .background(WatchTheme.card)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(WatchTheme.line, lineWidth: 1)
+        )
+        .accessibilityLabel(tip.sentence)
+    }
+}
+
 struct HelpView: View {
     @EnvironmentObject var store: WatchSessionStore
 
@@ -113,7 +139,7 @@ struct HelpView: View {
                 Button("Reset all tips") { store.resetTips() }
                     .font(WatchTheme.body(12))
                     .foregroundStyle(WatchTheme.warning)
-                ForEach(WatchTip.allCases, id: \.self) { tip in
+                ForEach(TipDirector.helpTips, id: \.self) { tip in
                     Button {
                         store.replayTip(tip)
                     } label: {

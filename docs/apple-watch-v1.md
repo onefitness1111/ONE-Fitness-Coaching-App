@@ -45,34 +45,49 @@ The watch reads the same `client_records.data.workoutLogs` list the iPhone reads
 
 ## Contextual tips
 
-First-use tips appear only when the matching action is first relevant. They never log a set, change an input, or pause rest, boxing, or a timed clock. Dismissed tips stay dismissed. Help can replay one tip or reset all of them. A synced tip appears only after the backend confirms the save.
+Tutorials must not slow a workout down.
+
+Full-screen animated tiles are reserved for gestures that are easy to miss:
+- swipe sideways to change exercises
+- swipe vertically for live metrics
+- one combined Digital Crown demo for reps and weight
+- hold a box to recall a previous value, only when that value exists
+- turn the Crown to view a paired superset exercise
+
+Every other first-use note is a small hint above the workout. It does not cover Log Set, rest, or the current numbers. Start, resume, day picker, log set, rest, skip rest, final set, unilateral, timed, cardio, boxing, undo, edit, pause, finish, summary, offline, and synced all use that hint.
+
+A full-screen tile never appears while rest, a timed exercise, or a boxing round is running. Two full-screen tiles never appear back to back. A tile can be dismissed immediately. The client does not have to complete the gesture. Help can replay any tutorial or hint, or reset all of them. A synced hint appears only after the backend confirms the save.
 
 ## Physical-device checklist
 
-1. Fresh install. Open the watch app with no prior tips. Confirm the home tip says "Start your next workout."
-2. Open Choose Workout Day. Confirm "Choose any workout day."
-3. Start a workout on the watch. Confirm swipe, crown, hold, and Log Set tips appear one at a time.
-4. Start a workout on iPhone. Confirm the paired watch opens the same attempt and Resume appears if you leave and return.
-5. Log set 1 with history. Hold the field and confirm last-workout recall. Confirm the hold tip appears only when a value exists.
-6. Log a later set. Hold and confirm previous-set recall.
-7. Finish a non-final set. Confirm rest starts, the rest tip appears, and Skip Rest works. Confirm the tip does not reset the countdown.
-8. Finish the last set. Confirm no rest, and the next unfinished exercise opens.
-9. Swipe away from an unfinished exercise. Confirm it is not marked complete.
-10. Run a superset. Confirm SUPER / SET, crown preview only when not editing, A to B with no rest, then rest after B except the last round.
-11. Run a unilateral exercise. Confirm First Side then Other Side, and rest only after the other side unless it is the last set.
-12. Run a timed exercise. Start the timer. Confirm a tip never pauses or resets it.
-13. Enter cardio distance with the crown.
-14. Log boxing rounds.
-15. Undo a set, then reopen a completed set and edit it.
-16. Swipe vertically to metrics. Pause and resume. Finish early and confirm the incomplete status.
-17. Finish a full workout. Confirm the summary. If sync is pending, confirm the watch says saved locally, not synced. After reconnect, confirm the synced tip.
-18. Turn on airplane mode mid-workout. Log a set. Confirm it stays saved locally and later syncs once.
-19. Repeat the workout. Confirm dismissed tips do not return. Replay one tip from Help, then Reset all tips.
-20. Test 41mm, 45mm, and Ultra sizes, VoiceOver, Reduce Motion, haptics, and battery over a full session.
-21. Switch from watch to iPhone mid-workout and back. Confirm no duplicate sets or workouts.
-22. Have a coach edit a live set while the client logs on the watch. Confirm the newer timestamp wins and nothing is silently overwritten.
-23. Change units and bar settings, including the 20 lb EZ bar. Confirm newly entered values convert, and every displayed saved weight stays canonical pounds with a matching lbs label.
-24. GPS-only watch away from the phone, then cellular. Confirm the downloaded program still logs offline.
+1. Fresh install. Open the watch app with no prior tips. Confirm a small hint says "Start your next workout." Confirm it does not cover the Start button.
+2. Open Choose Workout Day. Confirm a small hint says "Choose any workout day."
+3. Start a workout on the watch. Confirm the first full-screen tile is the exercise swipe. Dismiss it. Confirm the next full-screen tile does not appear immediately.
+4. Tap reps or weight. Confirm one combined Crown demo covers both, not two separate tiles.
+5. Start a workout on iPhone. Confirm the paired watch opens the same attempt and a Resume hint appears if you leave and return.
+6. Log set 1 with history. Confirm the hold tile appears only when a previous value exists. Hold the field and confirm last-workout recall.
+7. Log a later set. Hold and confirm previous-set recall.
+8. Finish a non-final set. Confirm rest starts, a small rest hint appears, and Skip Rest works. Confirm no full-screen tile covers the countdown, and the hint does not reset it.
+9. Finish the last set. Confirm no rest, and the next unfinished exercise opens.
+10. Swipe away from an unfinished exercise. Confirm it is not marked complete.
+11. Run a superset. Confirm SUPER / SET, crown preview only when not editing, A to B with no rest, then rest after B except the last round. Confirm the superset Crown tile.
+12. Run a unilateral exercise. Confirm First Side then Other Side, and rest only after the other side unless it is the last set. Confirm a small hint, not a full-screen tile.
+13. Run a timed exercise. Start the timer. Confirm no full-screen tile appears, and the timer is never paused or reset.
+14. Enter cardio distance with the crown. Confirm a small hint, not a full-screen tile.
+15. Log boxing rounds. Confirm a small hint, and no tile while a round clock is running.
+16. Undo a set, then reopen a completed set and edit it. Confirm those notes are small hints.
+17. Swipe vertically to metrics. Confirm the vertical-swipe tile. Pause and resume. Finish early and confirm the incomplete status. Confirm pause and finish use small hints.
+18. Finish a full workout. Confirm the summary hint. If sync is pending, confirm the watch says saved locally, not synced. After reconnect, confirm the synced hint.
+19. Turn on airplane mode mid-workout. Log a set. Confirm it stays saved locally and later syncs once.
+20. Repeat the workout. Confirm dismissed tips do not return. Replay one tutorial and one hint from Help, then Reset all tips.
+21. Test 41mm, 45mm, and Ultra sizes, VoiceOver, Reduce Motion, haptics, and battery over a full session.
+22. Switch from watch to iPhone mid-workout and back. Confirm no duplicate sets or workouts.
+23. Have a coach edit a live set while the client logs on the watch. Confirm the newer timestamp wins and nothing is silently overwritten.
+24. Change units and bar settings, including the 20 lb EZ bar. Confirm newly entered values convert, and every displayed saved weight stays canonical pounds with a matching lbs label.
+25. GPS-only watch away from the phone, then cellular. Confirm the downloaded program still logs offline.
+26. On the phone, confirm a weighted lift with no prescribed weight still shows a weight box. Confirm the watch does the same.
+27. Start the Boxing day. Confirm 15 rounds, 150-second rounds, and 90-second breaks.
+28. Log a weighted set on the watch, finish, and confirm the phone history shows the same canonical pounds. Log a set on the phone and confirm the watch recalls it with the phone matching rules: same day and exact name for a row that stayed on the day.
 
 ## Open decisions
 

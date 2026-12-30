@@ -19,24 +19,31 @@ struct RootView: View {
     var body: some View {
         ZStack {
             WatchTheme.bg.ignoresSafeArea()
-            if !store.signedIn && !store.sampleData && !store.testAccountData {
-                SignInView()
-            } else if store.engine.phase == .summary {
-                SummaryView()
-            } else if store.engine.phase == .finishing {
-                FinishConfirmView()
-            } else if store.engine.phase == .paused {
-                PauseView()
-            } else if store.showingWorkout {
-                WorkoutPager()
-            } else if store.chooseDay {
-                ChooseDayView()
-            } else if store.showHelp {
-                HelpView()
-            } else {
-                HomeView()
+            VStack(spacing: 2) {
+                if store.tips.current?.isFullScreen != true, let hint = store.tips.hint {
+                    HintBanner(tip: hint)
+                }
+                Group {
+                    if !store.signedIn && !store.sampleData && !store.testAccountData {
+                        SignInView()
+                    } else if store.engine.phase == .summary {
+                        SummaryView()
+                    } else if store.engine.phase == .finishing {
+                        FinishConfirmView()
+                    } else if store.engine.phase == .paused {
+                        PauseView()
+                    } else if store.showingWorkout {
+                        WorkoutPager()
+                    } else if store.chooseDay {
+                        ChooseDayView()
+                    } else if store.showHelp {
+                        HelpView()
+                    } else {
+                        HomeView()
+                    }
+                }
             }
-            if let tip = store.tips.current {
+            if let tip = store.tips.current, tip.isFullScreen {
                 TipOverlay(tip: tip)
             }
         }

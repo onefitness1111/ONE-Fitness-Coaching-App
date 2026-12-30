@@ -367,7 +367,13 @@ final class WatchSessionStore: ObservableObject {
         tips.dismissCurrent()
         persistTips()
         haptic(.click)
-        tips.presentDeferred(currentMoment())
+        refreshTips()
+    }
+
+    func dismissHint() {
+        tips.dismissHint()
+        persistTips()
+        haptic(.click)
         refreshTips()
     }
 
@@ -672,7 +678,7 @@ final class WatchSessionStore: ObservableObject {
         case "tip-crown":
             start(program: program, day: day)
             beginEdit("reps")
-            tips.replay(.crownReps)
+            tips.replay(.crownAdjust)
         case "recall-bench":
             start(program: program, day: day)
             if let index = day.exercises.firstIndex(where: { $0.name == "Barbell flat bench press" }) {
@@ -701,7 +707,7 @@ final class WatchSessionStore: ObservableObject {
             }) {
                 engine.swipeToExercise(index)
             }
-            tips.replay(.holdHistory)
+            tips.replay(.holdRecall)
         case "tip-log":
             start(program: program, day: day)
             fillDraftFromPlaceholders()

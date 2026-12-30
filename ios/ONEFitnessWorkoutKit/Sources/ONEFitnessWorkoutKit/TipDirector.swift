@@ -6,8 +6,10 @@ public enum WatchTip: String, Codable, CaseIterable, Hashable, Sendable {
     case chooseDay
     case resume
     case swipeExercises
+    case crownAdjust
     case crownReps
     case crownWeight
+    case holdRecall
     case holdHistory
     case holdPrevious
     case logSet
@@ -35,8 +37,10 @@ public enum WatchTip: String, Codable, CaseIterable, Hashable, Sendable {
         case .chooseDay: return "Days"
         case .resume: return "Resume"
         case .swipeExercises: return "Exercises"
+        case .crownAdjust: return "Crown"
         case .crownReps: return "Reps"
         case .crownWeight: return "Weight"
+        case .holdRecall: return "Hold"
         case .holdHistory: return "Last workout"
         case .holdPrevious: return "Previous set"
         case .logSet: return "Log Set"
@@ -66,8 +70,10 @@ public enum WatchTip: String, Codable, CaseIterable, Hashable, Sendable {
         case .chooseDay: return "Choose any workout day."
         case .resume: return "Continue where you left off."
         case .swipeExercises: return "Swipe to change exercises."
+        case .crownAdjust: return "Turn the Crown to adjust reps or weight."
         case .crownReps: return "Turn to adjust reps."
         case .crownWeight: return "Turn to adjust weight."
+        case .holdRecall: return "Hold a box to recall a previous value."
         case .holdHistory: return "Hold to recall your last workout."
         case .holdPrevious: return "Hold to repeat the previous set."
         case .logSet: return "Tap to log your set."
@@ -91,12 +97,22 @@ public enum WatchTip: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// Full-screen only for gestures that are easy to miss.
+    public var isFullScreen: Bool {
+        switch self {
+        case .swipeExercises, .metricsSwipe, .crownAdjust, .holdRecall, .supersetCrown:
+            return true
+        default:
+            return false
+        }
+    }
+
     public var gesture: TipGesture {
         switch self {
         case .swipeExercises: return .swipeHorizontal
         case .metricsSwipe: return .swipeVertical
-        case .crownReps, .crownWeight, .supersetCrown, .cardioDistance: return .crown
-        case .holdHistory, .holdPrevious: return .hold
+        case .crownAdjust, .crownReps, .crownWeight, .supersetCrown, .cardioDistance: return .crown
+        case .holdRecall, .holdHistory, .holdPrevious: return .hold
         case .restAlert: return .haptic
         case .supersetTransition, .unilateral, .finalSet, .summary: return .transition
         case .offline: return .offline
@@ -189,18 +205,36 @@ public final class TipDirector: @unchecked Sendable {
     public private(set) var dismissed: Set<WatchTip>
     public private(set) var skipAll: Bool
     public private(set) var current: WatchTip?
+    public private(set) var hint: WatchTip?
     public private(set) var deferred: [WatchTip]
     public private(set) var replayTip: WatchTip?
+    public private(set) var fullScreenGapOpen: Bool
+    private var lastMomentKey: String?
+    private var gapMomentKey: String?
 
     public init(dismissed: Set<WatchTip> = [], skipAll: Bool = false) {
         self.dismissed = dismissed
         self.skipAll = skipAll
         self.current = nil
+        self.hint = nil
         self.deferred = []
         self.replayTip = nil
+        self.fullScreenGapOpen = true
+        self.lastMomentKey = nil
+        self.gapMomentKey = nil
     }
 
     public var seen: Set<WatchTip> { dismissed }
+
+    /// Tips shown in Help. Legacy split crown/hold cases stay decodable but are not listed.
+    public static var helpTips: [WatchTip] {
+        WatchTip.allCases.filter { tip in
+            switch tip {
+            case .crownReps, .crownWeight, .holdHistory, .holdPrevious: return false
+            default: return true
+            }
+        }
+    }
 
     /// Tips never pause rest, boxing, or a timed exercise clock.
     public var mayTouchTimers: Bool { false }
@@ -209,41 +243,79 @@ public final class TipDirector: @unchecked Sendable {
 
     public func consider(_ moment: TipMoment) {
         if let replayTip {
-            current = replayTip
-            return
-        }
-        if skipAll { current = nil; return }
-        // A timed or boxing clock is running: do not cover the timer.
-        if moment.timedExerciseRunning || moment.boxingTimerRunning {
-            return
-        }
-        let candidates = Self.triggers(for: moment).filter { !dismissed.contains($0) }
-        guard !candidates.isEmpty else {
-            if current == nil { presentDeferred(moment) }
-            return
-        }
-        if current != nil {
-            for tip in candidates where tip != current && !deferred.contains(tip) {
-                deferred.append(tip)
+            if replayTip.isFullScreen {
+                current = replayTip
+                hint = nil
+            } else {
+                hint = replayTip
+                current = nil
             }
             return
         }
-        current = candidates[0]
-        for tip in candidates.dropFirst() where !deferred.contains(tip) {
-            deferred.append(tip)
+        if skipAll {
+            current = nil
+            hint = nil
+            return
+        }
+        let timerActive = moment.timedExerciseRunning || moment.boxingTimerRunning || moment.restRunning
+        let candidates = Self.triggers(for: moment).filter { !dismissed.contains($0) }
+        let fullScreens = candidates.filter(\.isFullScreen)
+        let hints = candidates.filter { !$0.isFullScreen }
+        let key = Self.momentKey(moment)
+        lastMomentKey = key
+        if !fullScreenGapOpen, gapMomentKey != key {
+            fullScreenGapOpen = true
+            gapMomentKey = nil
+        }
+
+        if timerActive {
+            // Hide a covering tile without dismissing it, so it can return after the clock.
+            current = nil
+        } else if current != nil {
+            for tip in fullScreens where tip != current && !deferred.contains(tip) {
+                deferred.append(tip)
+            }
+        } else if !fullScreenGapOpen {
+            for tip in fullScreens where !deferred.contains(tip) {
+                deferred.append(tip)
+            }
+        } else if let next = fullScreens.first {
+            current = next
+            fullScreenGapOpen = false
+            for tip in fullScreens.dropFirst() where !deferred.contains(tip) {
+                deferred.append(tip)
+            }
+        } else {
+            presentDeferred(moment)
+        }
+
+        if let shown = hint, dismissed.contains(shown) || !hints.contains(shown) {
+            hint = hints.first
+        } else if hint == nil {
+            hint = hints.first
         }
     }
 
     public func dismissCurrent() {
-        if let replayTip {
+        if replayTip != nil {
             self.replayTip = nil
             current = nil
+            hint = nil
             return
         }
         if let current {
             dismissed.insert(current)
+            fullScreenGapOpen = false
+            gapMomentKey = lastMomentKey
         }
         current = nil
+    }
+
+    public func dismissHint() {
+        if let hint {
+            dismissed.insert(hint)
+        }
+        hint = nil
     }
 
     public func skipAllTips() {
@@ -251,12 +323,19 @@ public final class TipDirector: @unchecked Sendable {
         dismissed.formUnion(WatchTip.allCases)
         deferred.removeAll()
         current = nil
+        hint = nil
         replayTip = nil
     }
 
     public func replay(_ tip: WatchTip) {
         replayTip = tip
-        current = tip
+        if tip.isFullScreen {
+            current = tip
+            hint = nil
+        } else {
+            hint = tip
+            current = nil
+        }
     }
 
     public func resetAll() {
@@ -264,18 +343,22 @@ public final class TipDirector: @unchecked Sendable {
         skipAll = false
         deferred.removeAll()
         current = nil
+        hint = nil
         replayTip = nil
+        fullScreenGapOpen = true
+        lastMomentKey = nil
+        gapMomentKey = nil
     }
 
     public func presentDeferred(_ moment: TipMoment) {
-        guard current == nil, !skipAll else { return }
-        deferred.removeAll { dismissed.contains($0) }
-        let stillRelevant = deferred.filter { Self.triggers(for: moment).contains($0) || $0 == deferred.first }
-        if let next = stillRelevant.first ?? deferred.first {
+        guard current == nil, !skipAll, fullScreenGapOpen else { return }
+        if moment.timedExerciseRunning || moment.boxingTimerRunning || moment.restRunning { return }
+        deferred.removeAll { dismissed.contains($0) || !$0.isFullScreen }
+        let relevant = deferred.filter { Self.triggers(for: moment).contains($0) }
+        if let next = relevant.first {
             deferred.removeAll { $0 == next }
-            if !dismissed.contains(next) {
-                current = next
-            }
+            current = next
+            fullScreenGapOpen = false
         }
     }
 
@@ -288,8 +371,9 @@ public final class TipDirector: @unchecked Sendable {
         case "choose":
             tips.append(.chooseDay)
         case "exercise":
-            if moment.editingField == "reps" { tips.append(.crownReps) }
-            if moment.editingField == "weight" { tips.append(.crownWeight) }
+            if moment.editingField == "reps" || moment.editingField == "weight" {
+                tips.append(.crownAdjust)
+            }
             if moment.editingField == "distance" { tips.append(.cardioDistance) }
             if moment.restRunning {
                 tips.append(.restAlert)
@@ -300,11 +384,11 @@ public final class TipDirector: @unchecked Sendable {
             if moment.isUnilateral { tips.append(.unilateral) }
             if moment.logKind == .timed { tips.append(.timed) }
             if moment.logKind == .boxing { tips.append(.boxing) }
-            if moment.setNum <= 1 && moment.hasHistoryRecall && moment.editingField == nil {
-                tips.append(.holdHistory)
-            }
-            if moment.setNum > 1 && moment.hasPreviousSetRecall && moment.editingField == nil {
-                tips.append(.holdPrevious)
+            if moment.editingField == nil && (
+                (moment.setNum <= 1 && moment.hasHistoryRecall) ||
+                (moment.setNum > 1 && moment.hasPreviousSetRecall)
+            ) {
+                tips.append(.holdRecall)
             }
             if moment.draftLooksValid && moment.editingField == nil { tips.append(.logSet) }
             if moment.canUndo { tips.append(.undo) }
@@ -313,13 +397,8 @@ public final class TipDirector: @unchecked Sendable {
                 tips.append(.finalSet)
             }
             tips.append(.swipeExercises)
-            tips.append(.metricsSwipe)
-            tips.append(.pause)
-            tips.append(.finishEarly)
         case "metrics":
             tips.append(.metricsSwipe)
-            tips.append(.pause)
-            tips.append(.finishEarly)
         case "pause":
             tips.append(.pause)
         case "finish":
@@ -350,6 +429,16 @@ public final class TipDirector: @unchecked Sendable {
             tips.removeAll { $0 == .synced }
         }
         return tips
+    }
+
+    private static func momentKey(_ moment: TipMoment) -> String {
+        [
+            moment.screen,
+            moment.editingField ?? "",
+            String(moment.setNum),
+            moment.restRunning ? "rest" : "go",
+            moment.isSuperset ? "ss" : "solo",
+        ].joined(separator: "|")
     }
 }
 
