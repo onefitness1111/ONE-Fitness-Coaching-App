@@ -6,44 +6,52 @@ struct TipOverlay: View {
     let tip: WatchTip
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            tipCard
-                .padding(.top, 28)
+        GeometryReader { geo in
+            let top = max(18, geo.size.height * 0.10)
+            let bottom = max(4, geo.size.height * 0.02)
+            ZStack(alignment: .top) {
+                Color.black.ignoresSafeArea()
+                tipCard(compact: geo.size.height < 220)
+                    .frame(maxHeight: geo.size.height - top - bottom, alignment: .top)
+                    .padding(.top, top)
+                    .padding(.bottom, bottom)
+            }
         }
     }
 
-    private var tipCard: some View {
-        VStack(spacing: 8) {
+    private func tipCard(compact: Bool) -> some View {
+        VStack(spacing: compact ? 4 : 6) {
             HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: compact ? 3 : 4) {
                     Text(tip.title)
-                        .font(.system(size: 21, weight: .bold))
+                        .font(.system(size: compact ? 16 : WatchScale.pf(18), weight: .bold))
                         .foregroundStyle(WatchTheme.txt)
                     if !tip.usesCrownDemo {
                         gestureArt
-                            .frame(height: 22)
+                            .frame(height: 20)
                             .accessibilityHidden(true)
                     }
                     Text(tip.sentence)
-                        .font(.system(size: 13))
+                        .font(.system(size: compact ? 12 : 13))
                         .foregroundStyle(WatchTheme.bodyText)
-                        .lineSpacing(2)
+                        .lineSpacing(compact ? 1 : 2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if tip.usesCrownDemo {
-                    CrownDemoArt(reduceMotion: reduceMotion)
+                    CrownDemoArt(reduceMotion: reduceMotion, compact: compact)
                         .accessibilityHidden(true)
                 }
             }
-            WatchPrimaryButton(title: "Got it", height: 38) { store.dismissTip() }
+            WatchPrimaryButton(title: "Got it", height: compact ? 34 : 38) { store.dismissTip() }
             Button("Skip all tips") { store.skipAllTips() }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
                 .buttonStyle(.plain)
-                .frame(minHeight: 44)
+                .frame(minHeight: compact ? 24 : 28)
         }
-        .padding(12)
+        .padding(.horizontal, 12)
+        .padding(.top, compact ? 8 : 10)
+        .padding(.bottom, compact ? 6 : 8)
         .background(WatchTheme.card)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .padding(.horizontal, 6)

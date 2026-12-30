@@ -1,4 +1,31 @@
 import SwiftUI
+import WatchKit
+
+/// Sizes follow the watch's real screen. 45mm is 198×242 points; every other
+/// watchOS 10 size, 40mm through 49mm, scales from those bounds.
+enum WatchScale {
+    static var bounds: CGSize { WKInterfaceDevice.current().screenBounds.size }
+    static var width: CGFloat { bounds.width }
+    static var height: CGFloat { bounds.height }
+    static var x: CGFloat { width / 198 }
+    static var y: CGFloat { height / 242 }
+    static var fit: CGFloat { min(x, y) }
+
+    static func px(_ value: CGFloat) -> CGFloat { (value * x).rounded() }
+    static func py(_ value: CGFloat) -> CGFloat { (value * y).rounded() }
+    static func pf(_ value: CGFloat) -> CGFloat { max(1, (value * fit).rounded()) }
+
+    static var numeral: CGFloat { px(40) }
+    static var chip: CGFloat { max(9, pf(10)) }
+    static var title: CGFloat { pf(16) }
+    static var meta: CGFloat { max(10, pf(11)) }
+    static var primaryHeight: CGFloat { max(36, py(42)) }
+    static var ghostHeight: CGFloat { max(30, py(36)) }
+    static var sidePad: CGFloat { max(8, px(10)) }
+    static var bottomPad: CGFloat { max(6, py(8)) }
+    static var gap: CGFloat { max(5, py(6)) }
+    static var metricNumeral: CGFloat { pf(26) }
+}
 
 enum WatchTheme {
     static let bg = Color.black
@@ -30,7 +57,7 @@ enum WatchTheme {
 
 struct WatchPrimaryButton: View {
     let title: String
-    var height: CGFloat = 42
+    var height: CGFloat = WatchScale.primaryHeight
     let action: () -> Void
 
     var body: some View {
@@ -58,7 +85,7 @@ struct WatchGhostButton: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(WatchTheme.txt)
                 .frame(maxWidth: .infinity)
-                .frame(height: 36)
+                .frame(height: WatchScale.ghostHeight)
                 .background(WatchTheme.card)
                 .clipShape(Capsule())
         }

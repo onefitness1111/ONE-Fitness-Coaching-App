@@ -32,7 +32,8 @@ struct EquipmentIconView: View {
     }
 
     private var tile: some View {
-        RoundedRectangle(cornerRadius: 28, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 28, style: .continuous)
+        return shape
             .fill(Color.white.opacity(0.05))
             .overlay(
                 RadialGradient(
@@ -43,18 +44,19 @@ struct EquipmentIconView: View {
                 )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                shape
                     .stroke(Color.white.opacity(0.18), lineWidth: 1)
                     .padding(1)
             )
             .overlay(alignment: .top) {
-                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                shape
                     .stroke(Color.white.opacity(0.24), lineWidth: 1)
                     .padding(1)
                     .mask(alignment: .top) {
                         Rectangle().frame(height: 18)
                     }
             }
+            .clipShape(shape)
             .shadow(color: Color.black.opacity(0.5), radius: 24, y: 10)
     }
 }
