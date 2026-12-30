@@ -2,7 +2,9 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:flutter_test/flutter_test.dart";
 import "package:onefitness/core/theme/app_colors.dart";
+import "package:onefitness/core/utils/hub_purchase_target.dart";
 import "package:onefitness/core/utils/membership_entries.dart";
+import "package:onefitness/core/supabase/supabase_service.dart";
 import "package:onefitness/core/utils/membership_utils.dart";
 import "package:onefitness/core/utils/package_entry_load.dart";
 import "package:onefitness/core/utils/plan_snapshot.dart";
@@ -124,6 +126,39 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  test("a package shown on top is cancelled as that package, and the slot request stays unchanged", () {
+    final info = _client();
+    final board = membershipBoard(info, [_member, _package], const []);
+    final packageTarget = hubPurchaseTarget(info, board.primary!);
+    expect(packageTarget.slotPlan, isFalse);
+    expect(packageTarget.requestPlanId, "pack");
+    expect(packageTarget.entryId, "pack-1");
+    expect(packageTarget.planName, "8 pack");
+    final slot = board.others.firstWhere((row) => row.plan.id == "mem");
+    final slotTarget = hubPurchaseTarget(info, slot);
+    expect(slotTarget.slotPlan, isTrue);
+    expect(slotTarget.requestPlanId, isNull);
+    expect(slotTarget.entryId, isNull);
+    expect(hubShowsSlotControls(info, _package), isFalse);
+    expect(hubShowsSlotControls(info.copyWith(membershipPlanId: "pack"), _package), isTrue);
+  });
+
+  test("saving plans keeps endedAt and expiredAt", () {
+    final loaded = SupabaseService.enrollmentFromJson({
+      "planId": "pack",
+      "status": "ended",
+      "startDate": "2026-12-01",
+      "endedAt": "2026-12-20",
+      "expiredAt": "2026-12-21",
+    });
+    final saved = loaded.copyWith(endsAt: "2026-12-22").toJson();
+    expect(saved["endedAt"], "2026-12-20");
+    expect(saved["expiredAt"], "2026-12-21");
+    expect(saved["endsAt"], "2026-12-22");
+    expect(samePlansJson([loaded.toJson()], [loaded.sourceJson]), isTrue);
+    expect(plansConflictMessage, "This client's plans were just updated. Check the latest details and try again.");
   });
 
   test("purchase keys stay stable", () {

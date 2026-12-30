@@ -19,6 +19,12 @@ test("admin cancel bills the requested purchase and does not swallow Stripe fail
   assert.match(admin, /replacePlansLocked/);
 });
 
+test("a package cancel names the package, and a slot cancel can omit the plan", () => {
+  const cancel = readFileSync(new URL("../functions/cancel-membership/index.ts", import.meta.url), "utf8");
+  assert.match(cancel, /if \(planId && planId !== clientRow\?\.membership_plan_id\)/);
+  assert.match(cancel, /slotLocated\.entry\?\.planId !== clientRow\?\.membership_plan_id/);
+});
+
 test("client cancel refuses a key that belongs to another plan", () => {
   assert.match(client, /entry\.planId !== planId/);
   assert.match(client, /purchaseSubscriptionId/);

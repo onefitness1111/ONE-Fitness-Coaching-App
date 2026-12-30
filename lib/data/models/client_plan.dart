@@ -53,6 +53,7 @@ class ClientPlanEnrollment {
     this.maxSessionsOverrideBeforeExpiry,
     this.startedAt,
     this.legacyPlanCount = false,
+    this.sourceJson,
   });
 
   final String planId;
@@ -183,6 +184,10 @@ class ClientPlanEnrollment {
   /// number does not jump.
   final bool legacyPlanCount;
 
+  /// The plans row as loaded. Saving writes these keys back so a field the
+  /// app does not model, such as endedAt or expiredAt, is not dropped.
+  final Map<String, dynamic>? sourceJson;
+
   /// True when [today] ("YYYY-MM-DD") is in the freeze or the held-sessions
   /// resume window. Held sessions stay in force from [frozenFrom] (or
   /// [heldFrom] when the freeze start was not stored) until [heldUntil].
@@ -259,9 +264,28 @@ class ClientPlanEnrollment {
         maxSessionsOverrideBeforeExpiry: maxSessionsOverrideBeforeExpiry,
         startedAt: startedAt,
         legacyPlanCount: legacyPlanCount,
+        sourceJson: sourceJson,
       );
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() {
+    final modeled = _modeledJson();
+    if (sourceJson == null) return modeled;
+    return {...sourceJson!, ...modeled}
+      ..removeWhere((key, value) => _modeledKeys.contains(key) && !modeled.containsKey(key));
+  }
+
+  static const _modeledKeys = {
+    "planId", "status", "startDate", "entryId", "primary", "bookedIds", "termMonths",
+    "subscriptionId", "cancelsAt", "rolloverSessions", "rolloverMonth", "endsAt",
+    "priceCents", "isCustomPrice", "maxSessionsOverride", "maxSessionsOverrideMonth",
+    "rolloverMaxOverride", "heldSessions", "frozenFrom", "heldFrom", "heldUntil",
+    "paymentIntentId", "bankPaymentStatus", "bankOwnerProcessing", "purchaseCredits",
+    "paymentMethod", "renewalDueOn", "cashReceiptKey", "billingPeriodStart",
+    "billingPeriodEnd", "billingPeriodInvoiceId", "sessionsRemainingAtExpiry",
+    "maxSessionsOverrideBeforeExpiry", "startedAt", "legacyPlanCount",
+  };
+
+  Map<String, dynamic> _modeledJson() => {
         "planId": planId,
         "status": status,
         "startDate": startDate,

@@ -5,6 +5,7 @@ import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/membership_rollover.dart";
+import "../../../core/utils/plan_snapshot.dart";
 import "../../../core/utils/membership_utils.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/booking.dart";
@@ -170,7 +171,8 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
       if (!savedByRpc || widget.plan.kind != PlanKind.package) {
         await SupabaseService.updateClientPlans(widget.info.id, nextPlans, expected: widget.info.plans, expectedJson: widget.info.plansJson);
       } else if (custom) {
-        final freshPlans = (await SupabaseService.loadClientById(widget.info.id))?.plans ?? widget.info.plans;
+        final freshClient = await SupabaseService.loadClientById(widget.info.id);
+        final freshPlans = freshClient?.plans ?? widget.info.plans;
         final rolled = withPlanAllowance(
           freshPlans,
           planId: widget.plan.id,
@@ -181,7 +183,12 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
           rolloverMaxOverride: roll,
           entryId: _enrollment?.entryId,
         );
-        await SupabaseService.updateClientPlans(widget.info.id, rolled, expected: freshPlans);
+        await SupabaseService.updateClientPlans(
+          widget.info.id,
+          rolled,
+          expected: freshPlans,
+          expectedJson: freshClient?.plansJson,
+        );
       }
       if (widget.info.sessionCountOverride != null) {
         await SupabaseService.updateClientRow(widget.info.id, clearSessionCountOverride: true);
@@ -189,14 +196,14 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
       final fresh = await SupabaseService.loadClientById(widget.info.id);
       widget.onChanged(fresh ?? widget.info.copyWith(plans: nextPlans, clearSessionCountOverride: true));
     } catch (error) {
-      final conflict = error.toString().contains("Plans changed");
+      final conflict = error.toString().contains("plans were just updated") || error.toString().contains("Plans changed");
       if (conflict) {
         final fresh = await SupabaseService.loadClientById(widget.info.id);
         if (fresh != null) widget.onChanged(fresh);
       }
       if (mounted) {
         setState(() => _error = conflict
-            ? "Plans changed. Read them again."
+            ? plansConflictMessage
             : "Couldn't save — check your connection and try again.");
       }
     } finally {

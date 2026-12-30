@@ -2685,6 +2685,7 @@ class SupabaseService {
       maxSessionsOverrideBeforeExpiry: _asInt(p["maxSessionsOverrideBeforeExpiry"]),
       startedAt: p["startedAt"] as String?,
       legacyPlanCount: p["legacyPlanCount"] == true,
+      sourceJson: Map<String, dynamic>.from(p),
     );
 
   /// Every entry of a `clients.plans` value, skipping anything malformed.
@@ -7911,7 +7912,7 @@ class SupabaseService {
 
   /// Staff only (the database reverts it for anyone else): replaces the list
   /// of plans a client holds — used to change when access to one expires.
-  static Future<void> updateClientPlans(
+  static Future<List<dynamic>> updateClientPlans(
     String clientId,
     List<ClientPlanEnrollment> plans, {
     List<ClientPlanEnrollment>? expected,
@@ -7920,34 +7921,39 @@ class SupabaseService {
     final next = plans.map((e) => e.toJson()).toList();
     final current = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
     final raw = current?["plans"] ?? [];
-    if (expected != null && !samePlanSnapshot(enrollmentsFromJson(raw), expected)) {
-      throw Exception("Plans changed. Read them again.");
-    }
     final snapshot = expected == null
         ? raw
         : originalPlansSnapshot(expected: expected, expectedJson: expectedJson);
+    if (expected != null && !samePlansJson(raw, snapshot)) {
+      throw Exception(plansConflictMessage);
+    }
     try {
       await client.rpc("replace_client_plans_locked", params: {
         "p_client": clientId,
-        "p_expected": snapshot,
+        "p_expected": raw,
         "p_next": next,
         "p_slot": null,
       });
     } catch (error) {
       final text = error.toString();
-      if (text.contains("Plans changed")) {
-        throw Exception("Plans changed. Read them again.");
+      if (text.contains("Plans changed") || text.contains("plans were just updated")) {
+        throw Exception(plansConflictMessage);
       }
       if (text.contains("PGRST202") || text.contains("Could not find the function")) {
         final again = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
-        if (expected != null && !samePlanSnapshot(enrollmentsFromJson(again?["plans"] ?? []), expected)) {
-          throw Exception("Plans changed. Read them again.");
+        if (expected != null && !samePlansJson(again?["plans"] ?? [], snapshot)) {
+          throw Exception(plansConflictMessage);
         }
         await client.from("clients").update({"plans": next}).eq("profile_id", clientId);
-        return;
+      } else {
+        rethrow;
       }
-      rethrow;
     }
+    // The primary-switch trigger can rewrite plans after the save. The next
+    // edit has to start from what the server actually stored.
+    final stored = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
+    final storedPlans = stored?["plans"];
+    return storedPlans is List ? List<dynamic>.from(storedPlans) : next;
   }
 
   /// Owner only. Sets every client currently on this membership back to the

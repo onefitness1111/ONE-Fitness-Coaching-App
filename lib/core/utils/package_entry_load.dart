@@ -32,6 +32,7 @@ bool packageCountsReady(ClientInfo info) =>
 /// Keep the last complete assignment read when a later read fails or stops
 /// early. With no earlier complete read, the caller shows the load error.
 ClientInfo keepLastGoodPackageEntries(ClientInfo previous, ClientInfo next) {
+  if (previous.id != next.id) return next;
   final nextBad = next.packageEntryLoad == PackageEntryLoad.failed ||
       next.packageEntryLoad == PackageEntryLoad.partial;
   if (!nextBad) return next;

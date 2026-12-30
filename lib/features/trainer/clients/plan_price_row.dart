@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "../../../core/payments/membership_price.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/utils/plan_snapshot.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/client_info.dart";
 import "../../../data/models/client_plan.dart";
@@ -69,14 +70,14 @@ class _PlanPriceRowState extends State<PlanPriceRow> {
         );
       }
     } catch (error) {
-      final conflict = error.toString().contains("Plans changed");
+      final conflict = error.toString().contains("plans were just updated") || error.toString().contains("Plans changed");
       if (conflict) {
         final fresh = await SupabaseService.loadClientById(widget.info.id);
         if (fresh != null) widget.onChanged(fresh.plans);
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(conflict ? "Plans changed. Read them again." : "Couldn't save the price — try again."),
+          content: Text(conflict ? plansConflictMessage : "Couldn't save the price — try again."),
         ));
       }
     } finally {

@@ -37,6 +37,7 @@ import "../../shared/membership_access_view.dart";
 import "../shell/client_shell_state.dart";
 import "../../../core/utils/marketing_plan_slugs.dart";
 import "../../../core/web/portal_intent.dart";
+import "../../../core/utils/hub_purchase_target.dart";
 import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/shown_entry_state.dart";
 
@@ -407,6 +408,12 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
   /// Cancel one of several plans the client holds, leaving the rest alone.
   /// A paid one runs to its paid-through date; a free one ends now.
   Future<void> _cancelHeld(MembershipPlan p, {String? entryKey}) async {
+    final infoAtStart = ref.read(clientInfoProvider);
+    final targetPlanId = p.id == infoAtStart.membershipPlanId ? null : p.id;
+    final targetEntryId = p.id == infoAtStart.membershipPlanId
+        ? null
+        : membershipCancelWireKey(infoAtStart.plans, entryKey);
+    final targetName = p.name;
     setState(() {
       _heldBusyPlanId = p.id;
       _error = null;
@@ -415,8 +422,8 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
     try {
       preview = await SupabaseService.cancelMembership(
         preview: true,
-        planId: p.id,
-        entryId: membershipCancelWireKey(ref.read(clientInfoProvider).plans, entryKey),
+        planId: targetPlanId,
+        entryId: targetEntryId,
       );
     } catch (e) {
       if (mounted) {
@@ -435,7 +442,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.card,
-        title: Text("Cancel ${p.name}?", style: TextStyle(color: AppColors.txt, fontSize: 16, fontWeight: FontWeight.w800)),
+        title: Text("Cancel $targetName?", style: TextStyle(color: AppColors.txt, fontSize: 16, fontWeight: FontWeight.w800)),
         content: Text(
           [
             endsAt != null
@@ -460,8 +467,8 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
     setState(() => _heldBusyPlanId = p.id);
     try {
       final result = await SupabaseService.cancelMembership(
-        planId: p.id,
-        entryId: membershipCancelWireKey(ref.read(clientInfoProvider).plans, entryKey),
+        planId: targetPlanId,
+        entryId: targetEntryId,
       );
       final cancelsAt = result["cancelsAt"] as String?;
       ref.read(clientInfoProvider.notifier).update((i) {
@@ -494,10 +501,12 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
       _error = null;
     });
     try {
+      final infoAtStart = ref.read(clientInfoProvider);
+      final slot = p.id == infoAtStart.membershipPlanId;
       await SupabaseService.cancelMembership(
         resume: true,
-        planId: p.id,
-        entryId: membershipCancelWireKey(ref.read(clientInfoProvider).plans, entryKey),
+        planId: slot ? null : p.id,
+        entryId: slot ? null : membershipCancelWireKey(infoAtStart.plans, entryKey),
       );
       ref.read(clientInfoProvider.notifier).update((i) => i.copyWith(plans: [
             for (var n = 0; n < i.plans.length; n++)
@@ -515,13 +524,32 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
   /// "Keep my membership" — undoes a cancellation scheduled for the end of
   /// the paid period, so it renews as normal again.
   Future<void> _keepMembership() async {
+    final infoAtStart = ref.read(clientInfoProvider);
+    final shown = membershipBoard(
+      infoAtStart,
+      ref.read(membershipPlansProvider),
+      ref.read(clientBookingsProvider),
+    ).primary;
+    final target = shown == null ? null : hubPurchaseTarget(infoAtStart, shown);
     setState(() {
       _cancelBusy = true;
       _error = null;
     });
     try {
-      await SupabaseService.cancelMembership(resume: true);
-      ref.read(clientInfoProvider.notifier).update((i) => i.copyWith(clearMembershipCancelsAt: true));
+      await SupabaseService.cancelMembership(
+        resume: true,
+        planId: target?.requestPlanId,
+        entryId: target?.entryId,
+      );
+      ref.read(clientInfoProvider.notifier).update((i) {
+        if (target == null || target.slotPlan) return i.copyWith(clearMembershipCancelsAt: true);
+        return i.copyWith(plans: [
+          for (var n = 0; n < i.plans.length; n++)
+            membershipEntryKey(i.plans[n], n) == target.entryKey && i.plans[n].status == "active"
+                ? i.plans[n].copyWith(clearCancelsAt: true)
+                : i.plans[n],
+        ]);
+      });
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text("Your membership will keep renewing as normal.")),
@@ -638,9 +666,20 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
       _cancelBusy = true;
       _error = null;
     });
+    final infoAtStart = ref.read(clientInfoProvider);
+    final shown = membershipBoard(
+      infoAtStart,
+      ref.read(membershipPlansProvider),
+      ref.read(clientBookingsProvider),
+    ).primary;
+    final target = shown == null ? null : hubPurchaseTarget(infoAtStart, shown);
     Map<String, dynamic> preview;
     try {
-      preview = await SupabaseService.cancelMembership(preview: true);
+      preview = await SupabaseService.cancelMembership(
+        preview: true,
+        planId: target?.requestPlanId,
+        entryId: target?.entryId,
+      );
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -659,14 +698,16 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
     // one of those would be a straight-up lie, so both the wording and the
     // confirm button change to match what will actually happen.
     final immediate = preview["immediate"] == true || periodEndsAt == null;
-    final currentPlan = ref.read(membershipPlansProvider.notifier).byId(ref.read(clientInfoProvider).membershipPlanId);
+    final currentPlanName = target?.planName ?? "plan";
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.card,
         title: Text(
-          immediate ? "Cancel your ${currentPlan?.name ?? "plan"}?" : "Cancel your membership?",
+          immediate || target?.slotPlan != true
+              ? "Cancel your $currentPlanName?"
+              : "Cancel your membership?",
           style: TextStyle(color: AppColors.txt, fontSize: 16, fontWeight: FontWeight.w800),
         ),
         content: Text(
@@ -707,11 +748,11 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
       _error = null;
     });
     try {
-      final infoNow = ref.read(clientInfoProvider);
       final catalog = ref.read(membershipPlansProvider);
-      final primaryKey = membershipBoard(infoNow, catalog, ref.read(clientBookingsProvider)).primary?.key;
+      final primaryKey = target?.entryKey;
       final result = await SupabaseService.cancelMembership(
-        entryId: membershipCancelWireKey(infoNow.plans, primaryKey),
+        planId: target?.requestPlanId,
+        entryId: target?.entryId,
       );
       final cancelsAt = result["cancelsAt"] as String?;
       final feeCents = ((result["feeCents"] as num?) ?? 0).toInt();
@@ -1059,8 +1100,14 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
               _openEntryKey = null;
               _membershipOrigin = null;
             }),
-            onKeep: membership.entry.cancelsAt != null ? () => _keepHeld(membership.plan, entryKey: membership.key) : null,
-            onCancel: membership.entry.cancelsAt == null ? () => _cancelHeld(membership.plan, entryKey: membership.key) : null,
+            onKeep: membership.entry.cancelsAt != null ||
+                    (membership.plan.id == info.membershipPlanId && info.membershipCancelsAt != null)
+                ? () => _keepHeld(membership.plan, entryKey: membership.key)
+                : null,
+            onCancel: membership.entry.cancelsAt == null &&
+                    !(membership.plan.id == info.membershipPlanId && info.membershipCancelsAt != null)
+                ? () => _cancelHeld(membership.plan, entryKey: membership.key)
+                : null,
             busy: _heldBusyPlanId != null || _cancelBusy,
           ),
         );
@@ -1296,6 +1343,39 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                 _openEntryKey = membership.key;
               }),
             ),
+            if (!hubShowsSlotControls(info, plan))
+              for (final membership in board.others)
+                if (membership.plan.id == info.membershipPlanId) ...[
+                  const SizedBox(height: 10),
+                  AppCard(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(membership.plan.name, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+                        if (info.membershipCancelsAt != null || membership.entry.cancelsAt != null)
+                          TextButton(
+                            onPressed: _cancelBusy ? null : () => _keepHeld(membership.plan, entryKey: membership.key),
+                            child: const Text("Changed your mind? Keep my membership"),
+                          )
+                        else ...[
+                          TextButton(
+                            onPressed: _cancelBusy ? null : () => setState(() => _browsing = true),
+                            child: const Text("Change Access"),
+                          ),
+                          TextButton(
+                            onPressed: _cancelBusy ? null : () => _cancelHeld(membership.plan, entryKey: membership.key),
+                            child: const Text("Cancel membership"),
+                          ),
+                        ],
+                        if (info.membershipPaused)
+                          Text(
+                            "To end your freeze early, message ONE Fitness.",
+                            style: TextStyle(fontSize: 11, color: AppColors.mute),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
             _HeldProgramsSection(
               programs: programs,
               busyPlanId: _heldBusyPlanId,
@@ -1304,6 +1384,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
               onKeep: (held) => _keepHeld(held.plan, entryKey: held.key),
             ),
             if (!cancelPending) ...[
+              if (hubShowsSlotControls(info, plan)) ...[
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton(
@@ -1313,6 +1394,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                 ),
               ),
               const SizedBox(height: 8),
+              ],
               // Sits between Change Access and Cancel on purpose: browsing
               // everything on offer is a lighter, more common thing to want
               // than either committing to a switch or giving the plan up.
@@ -1631,7 +1713,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                                     busy: _busyPlanId == p.id,
                                     onConfirmed: _busyPlanId != null
                                         ? null
-                                        : () => _choosePlan(info, plan, p),
+                                        : () => _choosePlan(info, slotPlan, p),
                                   );
                                 }
                                 return FluidActionButton(
@@ -1639,7 +1721,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                                   busy: _busyPlanId == p.id,
                                   onPressed: _busyPlanId != null
                                       ? null
-                                      : () => _choosePlan(info, plan, p),
+                                      : () => _choosePlan(info, slotPlan, p),
                                   child: Text(label),
                                 );
                               },
