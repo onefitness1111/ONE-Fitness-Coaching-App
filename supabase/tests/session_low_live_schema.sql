@@ -126,6 +126,8 @@ language sql stable as $$ select public.current_user_role() = 'owner' $$;
 
 create or replace function public.is_coach() returns boolean
 language sql stable as $$ select public.current_user_role() = 'coach' $$;
+create or replace function public.has_coach_permission(p_uid uuid, p_perm text) returns boolean
+language sql stable as $$ select public.current_user_role() = 'owner' or public.current_user_role() = 'coach' $$;
 
 create or replace function public.membership_stamp_applies(p_stamp text, p_period_key text, p_today date, p_period_start date)
 returns boolean language sql immutable as $$

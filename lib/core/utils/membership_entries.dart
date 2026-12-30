@@ -209,8 +209,9 @@ Map<String, _Count> _assignBookings({
         ? info.packageEntryByBooking[booking.id]
         : null;
     if (group.first.plan.kind == PlanKind.package && info.packageEntryByBooking.isNotEmpty) {
-      if (stored == null || !counts.containsKey(stored)) continue;
-      final count = counts[stored]!;
+      final matched = stored == null ? null : _packageCountKey(group, stored);
+      if (matched == null) continue;
+      final count = counts[matched]!;
       count.ids.add(booking.id);
       count.occupying += 1;
       if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
@@ -225,6 +226,27 @@ Map<String, _Count> _assignBookings({
     if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
   }
   return counts;
+}
+
+/// SQL stores `legacy:plan:start:index`. The app key also includes the payment.
+/// Match either form, and if an earlier row was removed, match the one open
+/// purchase with the same plan and start date.
+String? _packageCountKey(
+  List<({ClientPlanEnrollment entry, MembershipPlan plan, String key, int index})> group,
+  String stored,
+) {
+  for (final row in group) {
+    if (row.key == stored) return row.key;
+    final sqlKey = "legacy:${row.entry.planId}:${row.entry.startDate}:${row.index}";
+    if (sqlKey == stored) return row.key;
+  }
+  final parts = stored.split(":");
+  if (parts.length >= 3 && parts.first == "legacy") {
+    final start = parts[2];
+    final same = group.where((row) => row.entry.startDate == start).toList();
+    if (same.length == 1) return same.first.key;
+  }
+  return null;
 }
 
 String _pickKey(

@@ -25,7 +25,6 @@ drop function if exists public.trg_session_feature_flags();
 drop function if exists public.scan_session_alerts();
 drop function if exists public.apply_due_package_ends();
 drop function if exists public.refresh_client_session_state(uuid);
-drop function if exists public.session_entry_counts(uuid);
 drop function if exists public.package_end_label(uuid, text);
 drop function if exists public.latest_plan_session_adjustment(uuid, text);
 drop function if exists public.dismiss_session_notice(text, date, text);

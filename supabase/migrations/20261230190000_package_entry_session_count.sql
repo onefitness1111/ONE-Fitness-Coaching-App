@@ -496,11 +496,15 @@ as $$
         or (
           a.entry_id is null
           and a.entry_start is not null
+          and nullif(e->>'entryId', '') is null
           and a.entry_start = case when coalesce(e->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then left(e->>'startDate', 10)::date end
           and (
             select count(*)
             from jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) x
-            where x->>'planId' = p_plan and coalesce(x->>'status', '') = 'active'
+            where x->>'planId' = p_plan
+              and coalesce(x->>'status', '') = 'active'
+              and nullif(x->>'entryId', '') is null
+              and left(coalesce(x->>'startDate', ''), 10) = a.entry_start::text
           ) = 1
         )
       )
@@ -823,8 +827,29 @@ declare
   used_n integer := 0;
   found_entry boolean := false;
 begin
-  if auth.uid() is null or not (public.is_owner() or public.is_coach()) then
+  if auth.uid() is null
+     or not (
+       public.is_owner()
+       or public.has_coach_permission(auth.uid(), 'edit_plans')
+     ) then
     raise exception 'Not allowed.';
+  end if;
+  if not exists (
+    select 1
+    from public.clients c
+    cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
+    join public.membership_plans mp on mp.id = e->>'planId'
+    where c.profile_id = p_client
+      and (
+        public.package_entry_match_key(e, (ord - 1)::int) = p_entry_key
+        or (
+          nullif(e->>'entryId', '') is null
+          and p_entry_key = 'legacy:' || coalesce(e->>'planId', '') || ':' || coalesce(e->>'startDate', '') || ':' || coalesce(e->>'paymentIntentId', e->>'cashReceiptKey', '') || ':' || (ord - 1)::text
+        )
+      )
+      and coalesce(mp.data->>'kind', '') = 'package'
+  ) then
+    raise exception 'Remaining sessions on a membership are saved with the plan.';
   end if;
   if p_remaining is not null and p_remaining < 0 then
     raise exception 'Remaining sessions cannot be negative.';
@@ -850,7 +875,11 @@ begin
   for elem in select value from jsonb_array_elements(plans)
   loop
     key := public.package_entry_match_key(elem, i);
-    if key = p_entry_key then
+    if key = p_entry_key
+       or (
+         nullif(elem->>'entryId', '') is null
+         and p_entry_key = 'legacy:' || coalesce(elem->>'planId', '') || ':' || coalesce(elem->>'startDate', '') || ':' || coalesce(elem->>'paymentIntentId', elem->>'cashReceiptKey', '') || ':' || i::text
+       ) then
       found_entry := true;
       if p_remaining is null then
         elem := elem - 'maxSessionsOverride' - 'maxSessionsOverrideMonth';
@@ -876,11 +905,12 @@ $$;
 revoke all on function public.set_entry_sessions_remaining(uuid, text, integer) from public, anon, authenticated;
 grant execute on function public.set_entry_sessions_remaining(uuid, text, integer) to authenticated, service_role;
 
--- Old app builds save remaining as desired + the sessions they counted.
--- After a rebuy that local count includes the earlier purchase, so the
--- written allowance would jump. Direct plan writes may change other fields.
--- A remaining-sessions change sticks only when this RPC wrote it, or when
--- the writer is the service role or the database owner.
+-- Installed apps still save remaining sessions by writing plans.
+-- Memberships and a package with no earlier purchase keep that path.
+-- A rebought package is the only case where that math counts the old
+-- purchase. Reject that write with an error. Do not silently restore
+-- the old number. The SQL owner (auth.role() is null) and the service
+-- role pass through.
 create or replace function public.guard_plan_session_override()
 returns trigger
 language plpgsql
@@ -892,9 +922,10 @@ declare
   old_elem jsonb;
   new_elem jsonb;
   n integer;
+  plan_kind text;
+  rebuy boolean;
 begin
-  -- Security definer makes current_user the owner, so the caller is auth.role().
-  if auth.role() = 'service_role' then
+  if auth.role() is null or auth.role() = 'service_role' then
     return new;
   end if;
   if exists (
@@ -903,7 +934,8 @@ begin
   ) then
     return new;
   end if;
-  if new.plans is null or old.plans is null then
+  if new.plans is null or old.plans is null
+     or jsonb_typeof(new.plans) <> 'array' or jsonb_typeof(old.plans) <> 'array' then
     return new;
   end if;
   n := least(jsonb_array_length(old.plans), jsonb_array_length(new.plans));
@@ -914,16 +946,21 @@ begin
        or coalesce(old_elem->>'entryId', '') is distinct from coalesce(new_elem->>'entryId', '') then
       continue;
     end if;
-    if old_elem->>'maxSessionsOverride' is distinct from new_elem->>'maxSessionsOverride'
-       or old_elem->>'maxSessionsOverrideMonth' is distinct from new_elem->>'maxSessionsOverrideMonth' then
-      new_elem := new_elem - 'maxSessionsOverride' - 'maxSessionsOverrideMonth';
-      if old_elem ? 'maxSessionsOverride' then
-        new_elem := new_elem || jsonb_build_object('maxSessionsOverride', old_elem->'maxSessionsOverride');
-      end if;
-      if old_elem ? 'maxSessionsOverrideMonth' then
-        new_elem := new_elem || jsonb_build_object('maxSessionsOverrideMonth', old_elem->'maxSessionsOverrideMonth');
-      end if;
-      new.plans := jsonb_set(new.plans, array[i::text], new_elem);
+    if old_elem->>'maxSessionsOverride' is not distinct from new_elem->>'maxSessionsOverride'
+       and old_elem->>'maxSessionsOverrideMonth' is not distinct from new_elem->>'maxSessionsOverrideMonth' then
+      continue;
+    end if;
+    select data->>'kind' into plan_kind
+    from public.membership_plans
+    where id = new_elem->>'planId';
+    if plan_kind is distinct from 'package' then
+      continue;
+    end if;
+    select count(*) > 1 into rebuy
+    from jsonb_array_elements(new.plans) e
+    where e->>'planId' = new_elem->>'planId';
+    if rebuy then
+      raise exception 'Update the app to edit remaining sessions on a rebought package.';
     end if;
   end loop;
   return new;
@@ -975,27 +1012,436 @@ begin
     end if;
   end if;
 
-  insert into public.client_notices (
-    client_id, kind, plan_id, enrollment_start, entry_key, title, body, forfeited, dismissed_at
-  ) values (
-    me,
-    p_kind,
-    p_plan,
-    p_start,
-    '',
-    case when lose then 'Renew now at ' || pct::text || '% off' else 'Renew now' end,
-    case when lose
-      then 'The ' || pct::text || '% renewal discount on this package has been given up.'
-      else 'Renewal reminder closed.'
-    end,
-    lose,
-    now()
-  )
-  on conflict (client_id, kind, plan_id, enrollment_start, entry_key) do update set
-    dismissed_at = now(),
-    forfeited = client_notices.forfeited or excluded.forfeited;
+  -- Dismiss the notice that is actually on the card, including one stored
+  -- under the purchase key. A blank key is only the old row shape.
+  update public.client_notices
+     set dismissed_at = now(),
+         forfeited = client_notices.forfeited or lose
+   where client_id = me
+     and plan_id = p_plan
+     and enrollment_start = p_start
+     and kind = p_kind;
+
+  if not found then
+    insert into public.client_notices (
+      client_id, kind, plan_id, enrollment_start, entry_key, title, body, forfeited, dismissed_at
+    ) values (
+      me,
+      p_kind,
+      p_plan,
+      p_start,
+      coalesce((
+        select public.package_entry_match_key(e, (ord - 1)::int)
+        from public.clients c
+        cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
+        where c.profile_id = me
+          and e->>'planId' = p_plan
+          and coalesce(e->>'status', '') = 'active'
+          and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+        order by ord
+        limit 1
+      ), ''),
+      case when lose then 'Renew now at ' || pct::text || '% off' else 'Renew now' end,
+      case when lose
+        then 'The ' || pct::text || '% renewal discount on this package has been given up.'
+        else 'Renewal reminder closed.'
+      end,
+      lose,
+      now()
+    );
+  end if;
 end;
 $$;
+
+create or replace function public.session_entry_key(p_entry jsonb, p_index integer)
+returns text
+language sql
+immutable
+set search_path to 'public'
+as $$
+  select public.package_entry_match_key(p_entry, p_index);
+$$;
+
+revoke all on function public.session_entry_key(jsonb, integer) from public, anon, authenticated;
+grant execute on function public.session_entry_key(jsonb, integer) to service_role;
+
+-- One row per active package or membership, with sessions used on that
+-- purchase. Same attribution as the app.
+create or replace function public.session_entry_counts(p_client uuid)
+returns table (
+  entry_key text,
+  plan_id text,
+  enrollment_start date,
+  plan_kind text,
+  plan_name text,
+  entry jsonb,
+  entry_index integer,
+  is_primary boolean,
+  allowance integer,
+  used integer,
+  occupying integer,
+  sessions_left integer
+)
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+declare
+  plans jsonb;
+  slot text;
+  legacy integer;
+  legacy_month text;
+  anchor integer;
+  unpaid boolean := false;
+  today date := timezone('America/Los_Angeles', now())::date;
+  n integer;
+  i integer;
+  elem jsonb;
+  plan jsonb;
+  kind text;
+  key text;
+  rows jsonb := '[]'::jsonb;
+  primary_key text;
+  marked integer := 0;
+  slot_hits integer := 0;
+  booking record;
+  chosen text;
+  claimed jsonb := '{}'::jsonb;
+  used_map jsonb := '{}'::jsonb;
+  occ_map jsonb := '{}'::jsonb;
+  allow_map jsonb := '{}'::jsonb;
+  bid text;
+  candidate jsonb;
+  oldest jsonb;
+  started boolean;
+  room boolean;
+  allow_n integer;
+  only_one boolean;
+  w_key text;
+  w_start date;
+  w_end date;
+  w_open boolean;
+  in_window boolean;
+  r jsonb;
+begin
+  select coalesce(c.plans, '[]'::jsonb), c.membership_plan_id,
+         c.session_count_override, nullif(c.session_count_override_month, ''),
+         c.billing_anchor_day, coalesce(c.has_outstanding_balance, false)
+    into plans, slot, legacy, legacy_month, anchor, unpaid
+  from public.clients c
+  where c.profile_id = p_client;
+  if plans is null or jsonb_typeof(plans) <> 'array' then
+    return;
+  end if;
+
+  n := jsonb_array_length(plans);
+  for i in 0 .. n - 1 loop
+    elem := plans -> i;
+    if coalesce(elem->>'status', '') <> 'active' then
+      continue;
+    end if;
+    if coalesce(elem->>'startDate', '') !~ '^\d{4}-\d{2}-\d{2}' then
+      continue;
+    end if;
+    select data into plan from public.membership_plans where id = elem->>'planId';
+    kind := coalesce(plan->>'kind', '');
+    if kind not in ('package', 'membership') then
+      continue;
+    end if;
+    key := public.session_entry_key(elem, i);
+    select count(*) = 1 into only_one
+    from jsonb_array_elements(plans) e
+    where e->>'planId' = elem->>'planId'
+      and coalesce(e->>'status', '') = 'active';
+    if kind = 'membership' then
+      select b.period_key, b.period_start, b.period_end, b.open_ended
+        into w_key, w_start, w_end, w_open
+      from public.membership_billing_window(elem, anchor, today, unpaid) b;
+    else
+      w_key := to_char(today, 'YYYY-MM');
+    end if;
+    allow_n := public.enrollment_session_allowance(
+      plan, elem, w_key, legacy, legacy_month,
+      coalesce(only_one, false) and slot is not distinct from (elem->>'planId')
+        and nullif(elem->>'maxSessionsOverride', '') is null
+    );
+    if kind = 'membership'
+       and nullif(elem->>'heldFrom', '') is not null
+       and nullif(elem->>'heldUntil', '') is not null
+       and today < (elem->>'heldUntil')::date
+       and today >= coalesce(nullif(elem->>'frozenFrom', '')::date, (elem->>'heldFrom')::date) then
+      allow_n := greatest(coalesce(nullif(elem->>'heldSessions', '')::int, 0), 0);
+    end if;
+    rows := rows || jsonb_build_array(jsonb_build_object(
+      'idx', i,
+      'key', key,
+      'planId', elem->>'planId',
+      'kind', kind,
+      'name', coalesce(nullif(plan->>'name', ''), case when kind = 'package' then 'package' else 'membership' end),
+      'start', left(elem->>'startDate', 10),
+      'primary', coalesce((elem->>'primary')::boolean, false),
+      'entry', elem,
+      'allowance', allow_n
+    ));
+    allow_map := allow_map || jsonb_build_object(key, allow_n);
+    used_map := used_map || jsonb_build_object(key, 0);
+    occ_map := occ_map || jsonb_build_object(key, 0);
+    if coalesce((elem->>'primary')::boolean, false) then
+      marked := marked + 1;
+      if marked = 1 then
+        primary_key := key;
+      end if;
+    end if;
+    if slot is not null and elem->>'planId' = slot then
+      slot_hits := slot_hits + 1;
+    end if;
+  end loop;
+
+  if primary_key is null and slot_hits = 1 then
+    select rowj->>'key' into primary_key
+    from jsonb_array_elements(rows) rowj
+    where rowj->>'planId' = slot
+    limit 1;
+  end if;
+  if primary_key is null then
+    select x.r->>'key' into primary_key
+    from jsonb_array_elements(rows) as x(r)
+    order by x.r->>'start', (x.r->>'idx')::int
+    limit 1;
+  end if;
+
+  for candidate in select value from jsonb_array_elements(rows)
+  loop
+    if jsonb_typeof(candidate->'entry'->'bookedIds') = 'array' then
+      for bid in select jsonb_array_elements_text(candidate->'entry'->'bookedIds')
+      loop
+        if bid <> '' and not (claimed ? bid) then
+          claimed := claimed || jsonb_build_object(bid, candidate->>'key');
+        end if;
+      end loop;
+    end if;
+  end loop;
+
+  for booking in
+    select b.id::text as id, b.plan_id, b.date, b.slot_min, b.attendance_status
+    from public.bookings b
+    where b.client_id = p_client
+      and b.cancelled_at is null
+      and coalesce(b.is_physical_assessment, false) = false
+      and coalesce(b.attendance_status, '') not in ('early-cancel', 'late-cancel')
+      and b.plan_id is not null
+      and b.plan_id not like 'single:%'
+    order by b.date, b.slot_min, b.id
+  loop
+    -- Package ownership is the stored assignment. Do not reassign from
+    -- whichever entry is primary right now.
+    if exists (
+      select 1 from public.membership_plans mp
+      where mp.id = booking.plan_id and coalesce(mp.data->>'kind', '') = 'package'
+    ) then
+      chosen := null;
+      if to_regclass('public.package_booking_entries') is not null then
+        select a.entry_key into chosen
+        from public.package_booking_entries a
+        where a.booking_id = booking.id::uuid
+          and a.client_id = p_client;
+      end if;
+      if chosen is not null and not (occ_map ? chosen) then
+        select rowj->>'key' into chosen
+        from public.package_booking_entries a
+        cross join jsonb_array_elements(rows) as rowj
+        where a.booking_id = booking.id::uuid
+          and a.client_id = p_client
+          and rowj->>'planId' = booking.plan_id
+          and (
+            (a.entry_id is not null and rowj->'entry'->>'entryId' = a.entry_id)
+            or (
+              a.entry_id is null
+              and a.entry_start is not null
+              and rowj->>'start' = a.entry_start::text
+              and (
+                select count(*) from jsonb_array_elements(rows) as other
+                where other->>'planId' = booking.plan_id
+                  and other->>'start' = a.entry_start::text
+              ) = 1
+            )
+          )
+        limit 1;
+      end if;
+      if chosen is null or not (occ_map ? chosen) then
+        continue;
+      end if;
+      occ_map := jsonb_set(occ_map, array[chosen], to_jsonb(coalesce((occ_map ->> chosen)::int, 0) + 1));
+      if booking.attendance_status in ('checked-in', 'no-show') then
+        used_map := jsonb_set(used_map, array[chosen], to_jsonb(coalesce((used_map ->> chosen)::int, 0) + 1));
+      end if;
+      continue;
+    end if;
+    chosen := claimed ->> booking.id;
+    if chosen is null then
+      if exists (
+        select 1 from jsonb_array_elements(rows) rowj
+        where rowj->>'planId' = booking.plan_id and rowj->>'kind' = 'membership'
+      ) then
+        in_window := false;
+        for candidate in
+          select value from jsonb_array_elements(rows)
+          where value->>'planId' = booking.plan_id and value->>'kind' = 'membership'
+        loop
+          select b.period_start, b.period_end, b.open_ended
+            into w_start, w_end, w_open
+          from public.membership_billing_window(candidate->'entry', anchor, today, unpaid) b;
+          if (
+            nullif(candidate->'entry'->>'heldUntil', '') is not null
+            and today < (candidate->'entry'->>'heldUntil')::date
+            and today >= coalesce(nullif(candidate->'entry'->>'frozenFrom', '')::date, nullif(candidate->'entry'->>'heldFrom', '')::date)
+            and booking.date >= coalesce(nullif(candidate->'entry'->>'heldFrom', '')::date, booking.date)
+            and booking.date < (candidate->'entry'->>'heldUntil')::date
+          ) or (
+            not (
+              nullif(candidate->'entry'->>'heldUntil', '') is not null
+              and today < (candidate->'entry'->>'heldUntil')::date
+              and today >= coalesce(nullif(candidate->'entry'->>'frozenFrom', '')::date, nullif(candidate->'entry'->>'heldFrom', '')::date)
+            )
+            and public.membership_date_in_window(booking.date, w_start, w_end, w_open)
+            and not (
+              nullif(candidate->'entry'->>'heldUntil', '') is not null
+              and booking.date >= coalesce(nullif(candidate->'entry'->>'frozenFrom', '')::date, nullif(candidate->'entry'->>'heldFrom', '')::date)
+              and booking.date < (candidate->'entry'->>'heldUntil')::date
+            )
+          ) then
+            in_window := true;
+            exit;
+          end if;
+        end loop;
+        if not in_window then
+          continue;
+        end if;
+      end if;
+
+      chosen := null;
+      select value into candidate
+      from jsonb_array_elements(rows)
+      where value->>'key' = primary_key
+        and value->>'planId' = booking.plan_id
+      limit 1;
+      if candidate is not null then
+        started := coalesce(candidate->>'start', '') = '' or (candidate->>'start') <= booking.date::text;
+        allow_n := nullif(candidate->>'allowance', '')::int;
+        room := allow_n is null or coalesce((occ_map ->> (candidate->>'key'))::int, 0) < allow_n;
+        if started and room then
+          chosen := candidate->>'key';
+        end if;
+      end if;
+
+      if chosen is null then
+        for oldest in
+          select value
+          from jsonb_array_elements(rows)
+          where value->>'planId' = booking.plan_id
+            and (coalesce(value->>'start', '') = '' or (value->>'start') <= booking.date::text)
+          order by value->>'start', (value->>'idx')::int
+        loop
+          allow_n := nullif(oldest->>'allowance', '')::int;
+          room := allow_n is null or coalesce((occ_map ->> (oldest->>'key'))::int, 0) < allow_n;
+          if room then
+            chosen := oldest->>'key';
+            exit;
+          end if;
+        end loop;
+      end if;
+
+      if chosen is null then
+        select value->>'key' into chosen
+        from jsonb_array_elements(rows)
+        where value->>'planId' = booking.plan_id
+        order by case when value->>'key' = primary_key then 0 else 1 end, value->>'start', (value->>'idx')::int
+        limit 1;
+      end if;
+    end if;
+
+    if chosen is null or not (occ_map ? chosen) then
+      continue;
+    end if;
+    occ_map := jsonb_set(occ_map, array[chosen], to_jsonb(coalesce((occ_map ->> chosen)::int, 0) + 1));
+    if booking.attendance_status in ('checked-in', 'no-show') then
+      used_map := jsonb_set(used_map, array[chosen], to_jsonb(coalesce((used_map ->> chosen)::int, 0) + 1));
+    end if;
+  end loop;
+
+  for r in select value from jsonb_array_elements(rows)
+  loop
+    entry_key := r->>'key';
+    plan_id := r->>'planId';
+    enrollment_start := (r->>'start')::date;
+    plan_kind := r->>'kind';
+    plan_name := r->>'name';
+    entry := r->'entry';
+    entry_index := (r->>'idx')::int;
+    is_primary := (r->>'key') = primary_key;
+    allowance := nullif(r->>'allowance', '')::int;
+    used := coalesce((used_map ->> (r->>'key'))::int, 0);
+    occupying := coalesce((occ_map ->> (r->>'key'))::int, 0);
+    sessions_left := case
+      when allowance is null then null
+      else greatest(allowance - used, 0)
+    end;
+    return next;
+  end loop;
+end;
+$$;
+
+revoke all on function public.session_entry_counts(uuid) from public, anon, authenticated;
+grant execute on function public.session_entry_counts(uuid) to service_role;
+
+create or replace function public.session_entry_bank_processing(p_client uuid, p_entry jsonb)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (
+    select 1
+    from public.plan_payment_grants g
+    where g.profile_id = p_client
+      and g.status = 'processing'
+      and (
+        (nullif(p_entry->>'paymentIntentId', '') is not null and g.payment_intent_id = p_entry->>'paymentIntentId')
+        or (
+          nullif(p_entry->>'paymentIntentId', '') is null
+          and g.plan_id = p_entry->>'planId'
+        )
+      )
+  );
+$$;
+
+revoke all on function public.session_entry_bank_processing(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.session_entry_bank_processing(uuid, jsonb) to service_role;
+
+create or replace function public.client_has_other_sessions(p_client uuid, p_entry_key text)
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select exists (
+    select 1
+    from public.session_entry_counts(p_client) c
+    where c.entry_key is distinct from p_entry_key
+      and (c.sessions_left is null or c.sessions_left > 0)
+  );
+$$;
+
+revoke all on function public.client_has_other_sessions(uuid, text) from public, anon, authenticated;
+grant execute on function public.client_has_other_sessions(uuid, text) to service_role;
+
+-- After a used-up package ends, keep membership_plan_id on a plan the
+-- client still holds. Prefer sync_primary_membership when that function
+-- is already in the database. Otherwise promote the newest active entry
+-- that still has sessions, matching cancelMembershipEntry.
 
 select public.backfill_package_booking_entries();
 

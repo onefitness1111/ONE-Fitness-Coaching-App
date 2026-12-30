@@ -949,16 +949,30 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                         showChangeNote: ref.watch(trainerAuthProvider) == "owner",
                         onSave: (total, month, clear) async {
                           final enrollment = activeEnrollment(info, plan.id);
-                          final entryKey = enrollment == null
+                          final index = enrollment == null ? -1 : info.plans.indexOf(enrollment);
+                          final entryKey = enrollment == null || index < 0
                               ? plan.id
-                              : membershipEntryKey(enrollment, info.plans.indexOf(enrollment));
+                              : membershipEntryKey(enrollment, index);
                           final used = sessionsUsedThisPeriod(info, plan, bookings);
-                          await SupabaseService.setEntrySessionsRemaining(
+                          final savedByRpc = await SupabaseService.setEntrySessionsRemaining(
                             clientId: info.id,
                             entryKey: entryKey,
                             remaining: clear || total == null ? null : (total - used).clamp(0, 1 << 30),
                           );
-                          final next = info.plans;
+                          var next = info.plans;
+                          if (!savedByRpc) {
+                            next = withPlanAllowance(
+                              info.plans,
+                              planId: plan.id,
+                              today: isoToday(),
+                              touchSessions: true,
+                              clearSessions: clear,
+                              maxSessionsOverride: total,
+                              maxSessionsOverrideMonth: month,
+                              entryId: board.primary?.entry.entryId,
+                            );
+                            await SupabaseService.updateClientPlans(info.id, next);
+                          }
                           if (info.sessionCountOverride != null) {
                             await SupabaseService.updateClientRow(
                               info.id,

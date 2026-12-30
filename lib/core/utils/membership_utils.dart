@@ -259,12 +259,24 @@ Iterable<Booking> _planBookings(ClientInfo info, MembershipPlan plan, List<Booki
       b.planId == plan.id &&
       !b.planId!.startsWith("single:"));
   if (plan.kind == PlanKind.package && info.packageEntryByBooking.isNotEmpty) {
-    final openKeys = <String>{
+    final open = <({ClientPlanEnrollment entry, int index})>[
       for (var i = 0; i < info.plans.length; i++)
         if (info.plans[i].planId == plan.id && info.plans[i].status == "active")
-          membershipEntryKey(info.plans[i], i),
-    };
-    return mine.where((b) => openKeys.contains(info.packageEntryByBooking[b.id]));
+          (entry: info.plans[i], index: i),
+    ];
+    return mine.where((b) {
+      final stored = info.packageEntryByBooking[b.id];
+      if (stored == null) return false;
+      for (final row in open) {
+        if (membershipEntryKey(row.entry, row.index) == stored) return true;
+        if (stored == "legacy:${row.entry.planId}:${row.entry.startDate}:${row.index}") return true;
+      }
+      final parts = stored.split(":");
+      if (parts.length >= 3 && parts.first == "legacy") {
+        return open.where((row) => row.entry.startDate == parts[2]).length == 1;
+      }
+      return false;
+    });
   }
   if (plan.kind == PlanKind.membership) {
     final today = isoTodayPacific();

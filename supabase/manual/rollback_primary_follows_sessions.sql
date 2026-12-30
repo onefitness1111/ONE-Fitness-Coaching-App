@@ -29,6 +29,10 @@ drop function if exists public.primary_access_open(jsonb, date);
 
 drop table if exists public.primary_switch_errors;
 
+update public.session_feature_flags
+   set primary_switch_enabled = false
+ where id;
+
 -- Restore the gym-membership cancel note to the body that was live before
 -- the switch. A slot change away from a membership queues the note again.
 create or replace function public.gym_membership_cancel_notice()

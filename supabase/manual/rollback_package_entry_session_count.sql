@@ -29,11 +29,29 @@ drop function if exists public.client_session_counts(uuid);
 drop function if exists public.repair_package_booking_entries();
 drop function if exists public.assign_package_booking(uuid);
 drop function if exists public.backfill_package_booking_entries();
+drop function if exists public.client_has_other_sessions(uuid, text);
+drop function if exists public.session_entry_counts(uuid);
+drop function if exists public.session_entry_key(jsonb, integer);
 drop function if exists public.package_booking_counts_now(uuid, text, uuid);
 drop function if exists public.package_entry_match_key(jsonb, integer);
 
 drop table if exists public.session_remaining_rpc_guard;
 drop table if exists public.package_booking_entries;
+
+-- Two purchases can share a plan and start date. Keep one notice per old key
+-- before restoring the old unique constraint.
+delete from public.client_notices n
+ where n.id in (
+   select id from (
+     select id,
+            row_number() over (
+              partition by client_id, kind, plan_id, enrollment_start
+              order by dismissed_at desc nulls last, created_at desc, id desc
+            ) as rn
+     from public.client_notices
+   ) ranked
+   where rn > 1
+ );
 
 alter table public.client_notices drop constraint if exists client_notices_one;
 alter table public.client_notices

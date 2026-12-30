@@ -234,17 +234,17 @@ serve(async (req) => {
         }), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
       }
 
-      const { data: discountNotice } = await admin.from("client_notices")
+      const { data: discountNotices } = await admin.from("client_notices")
         .select("forfeited")
         .eq("client_id", buyerId)
         .eq("kind", "package_discount")
         .eq("plan_id", planId)
-        .eq("enrollment_start", renewalStart)
-        .maybeSingle();
+        .eq("enrollment_start", renewalStart);
       // The percent is read here. A percent on the request is ignored.
       if (settingsErr) throw new Error("Couldn't read the renewal offer. Please try again.");
       renewalConfig = renewalOfferFromSettings(settingsRow?.data);
-      const offer = renewalOffer(remaining, maxSessions, priceCents, discountNotice?.forfeited === true, false, renewalConfig);
+      const discountForfeited = (discountNotices || []).some((notice) => notice.forfeited === true);
+      const offer = renewalOffer(remaining, maxSessions, priceCents, discountForfeited, false, renewalConfig);
       if (offer === "none") throw new Error("This package does not have a renewal offer right now.");
       if (offer === "discount") discountCents = renewalDiscountCents(priceCents, renewalConfig.percent);
       renewalOfferName = offer;

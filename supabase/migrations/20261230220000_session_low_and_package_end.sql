@@ -35,6 +35,10 @@ create table if not exists public.session_feature_flags (
   alerts_first_run_done boolean not null default false
 );
 insert into public.session_feature_flags (id) values (true) on conflict (id) do nothing;
+alter table public.session_feature_flags enable row level security;
+revoke all on table public.session_feature_flags from public, anon, authenticated;
+grant select on table public.session_feature_flags to authenticated;
+grant all on table public.session_feature_flags to service_role;
 
 create or replace function public.session_low_alerts_are_on()
 returns boolean
@@ -563,6 +567,28 @@ begin
         from public.package_booking_entries a
         where a.booking_id = booking.id::uuid
           and a.client_id = p_client;
+      end if;
+      if chosen is not null and not (occ_map ? chosen) then
+        select rowj->>'key' into chosen
+        from public.package_booking_entries a
+        cross join jsonb_array_elements(rows) as rowj
+        where a.booking_id = booking.id::uuid
+          and a.client_id = p_client
+          and rowj->>'planId' = booking.plan_id
+          and (
+            (a.entry_id is not null and rowj->'entry'->>'entryId' = a.entry_id)
+            or (
+              a.entry_id is null
+              and a.entry_start is not null
+              and rowj->>'start' = a.entry_start::text
+              and (
+                select count(*) from jsonb_array_elements(rows) as other
+                where other->>'planId' = booking.plan_id
+                  and other->>'start' = a.entry_start::text
+              ) = 1
+            )
+          )
+        limit 1;
       end if;
       if chosen is null or not (occ_map ? chosen) then
         continue;
@@ -1100,6 +1126,7 @@ begin
       update public.client_notices
          set dismissed_at = now()
        where client_id = p_client and plan_id = rec.plan_id and enrollment_start = start_on
+         and (entry_key = '' or entry_key = rec.entry_key)
          and kind in ('package_used_up', 'membership_used_up')
          and dismissed_at is null;
     end if;
@@ -1107,6 +1134,7 @@ begin
       update public.client_notices
          set dismissed_at = now()
        where client_id = p_client and plan_id = rec.plan_id and enrollment_start = start_on
+         and (entry_key = '' or entry_key = rec.entry_key)
          and kind = 'sessions_low'
          and dismissed_at is null;
     end if;
@@ -1114,6 +1142,7 @@ begin
       update public.client_notices
          set dismissed_at = now()
        where client_id = p_client and plan_id = rec.plan_id and enrollment_start = start_on
+         and (entry_key = '' or entry_key = rec.entry_key)
          and kind in ('package_full', 'package_discount')
          and dismissed_at is null;
     end if;

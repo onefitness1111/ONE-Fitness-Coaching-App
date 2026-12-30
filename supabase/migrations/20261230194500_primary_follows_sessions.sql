@@ -66,6 +66,10 @@ create table if not exists public.session_feature_flags (
   alerts_first_run_done boolean not null default false
 );
 insert into public.session_feature_flags (id) values (true) on conflict (id) do nothing;
+alter table public.session_feature_flags enable row level security;
+revoke all on table public.session_feature_flags from public, anon, authenticated;
+grant select on table public.session_feature_flags to authenticated;
+grant all on table public.session_feature_flags to service_role;
 
 create or replace function public.primary_switch_is_on()
 returns boolean

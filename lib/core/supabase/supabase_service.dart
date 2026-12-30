@@ -5919,16 +5919,25 @@ class SupabaseService {
 
   /// Sets how many sessions are left on one purchase. The server adds back
   /// the sessions already used on that purchase.
-  static Future<void> setEntrySessionsRemaining({
+  /// Returns false when the database function is not installed yet, so the
+  /// caller can use the previous plan save.
+  static Future<bool> setEntrySessionsRemaining({
     required String clientId,
     required String entryKey,
     required int? remaining,
   }) async {
-    await client.rpc("set_entry_sessions_remaining", params: {
-      "p_client": clientId,
-      "p_entry_key": entryKey,
-      "p_remaining": remaining,
-    });
+    try {
+      await client.rpc("set_entry_sessions_remaining", params: {
+        "p_client": clientId,
+        "p_entry_key": entryKey,
+        "p_remaining": remaining,
+      });
+      return true;
+    } catch (error) {
+      final text = error.toString();
+      if (text.contains("PGRST202") || text.contains("Could not find the function")) return false;
+      rethrow;
+    }
   }
 
   /// Pacific date and time a used-up package leaves the profile. Owner only.

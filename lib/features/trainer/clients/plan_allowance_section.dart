@@ -128,34 +128,40 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
     final remainingText = _remaining.text.trim();
     final clearSessions = remainingText.isEmpty;
     final desired = int.tryParse(remainingText) ?? 0;
+    final base = overrideBaseForRemaining(desiredRemaining: desired, used: _used, rollover: _rolled);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final enrollment = _enrollment;
-      final entryKey = enrollment == null
-          ? widget.plan.id
-          : membershipEntryKey(
-              enrollment,
-              widget.info.plans.indexWhere((entry) => identical(entry, enrollment) || entry.entryId == enrollment.entryId && entry.planId == enrollment.planId && entry.startDate == enrollment.startDate),
-            );
-      await SupabaseService.setEntrySessionsRemaining(
-        clientId: widget.info.id,
-        entryKey: entryKey,
-        remaining: clearSessions ? null : desired,
-      );
+      var savedByRpc = false;
+      if (widget.plan.kind == PlanKind.package) {
+        final enrollment = _enrollment;
+        final index = enrollment == null
+            ? -1
+            : widget.info.plans.indexWhere((entry) =>
+                identical(entry, enrollment) ||
+                (entry.entryId == enrollment.entryId && entry.planId == enrollment.planId && entry.startDate == enrollment.startDate));
+        final entryKey = enrollment == null || index < 0 ? widget.plan.id : membershipEntryKey(enrollment, index);
+        savedByRpc = await SupabaseService.setEntrySessionsRemaining(
+          clientId: widget.info.id,
+          entryKey: entryKey,
+          remaining: clearSessions ? null : desired,
+        );
+      }
       final nextPlans = withPlanAllowance(
         widget.info.plans,
         planId: widget.plan.id,
         today: isoTodayPacific(),
-        touchSessions: false,
-        clearSessions: false,
+        touchSessions: !savedByRpc,
+        clearSessions: !savedByRpc && clearSessions,
+        maxSessionsOverride: savedByRpc ? null : base,
+        maxSessionsOverrideMonth: savedByRpc ? null : _month,
         touchRollover: true,
         clearRollover: !custom,
         rolloverMaxOverride: roll,
       );
-      if (custom || !clearSessions) {
+      if (!savedByRpc || custom || widget.plan.kind != PlanKind.package) {
         await SupabaseService.updateClientPlans(widget.info.id, nextPlans);
       }
       if (widget.info.sessionCountOverride != null) {

@@ -152,8 +152,8 @@ update public.clients
 reset role;
 do $$
 begin
-  if (select e->>'maxSessionsOverride' from public.clients c, jsonb_array_elements(plans) e where profile_id = '20000000-0000-0000-0000-000000000007') <> '1' then
-    raise exception 'blocker 7: a direct override write should be restored';
+  if (select e->>'maxSessionsOverride' from public.clients c, jsonb_array_elements(plans) e where profile_id = '20000000-0000-0000-0000-000000000007') <> '16' then
+    raise exception 'a single package save must stick';
   end if;
 end $$;
 select set_config('request.jwt.claim.role', 'service_role', false);
