@@ -8,36 +8,35 @@ struct TipOverlay: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.82).ignoresSafeArea()
-            VStack(spacing: 8) {
+            VStack(spacing: 6) {
                 if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text(tip.title)
-                    .font(WatchTheme.title(14))
+                    .font(WatchTheme.title(13))
                     .foregroundStyle(WatchTheme.txt)
                 gestureArt
-                    .frame(height: 44)
+                    .frame(height: 28)
                     .accessibilityHidden(true)
                 Text(tip.sentence)
-                    .font(WatchTheme.body(12))
+                    .font(WatchTheme.body(11))
                     .foregroundStyle(WatchTheme.txt)
                     .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.8)
-                HStack {
-                    Button("Skip All Tips") { store.skipAllTips() }
-                        .font(WatchTheme.body(11))
-                        .foregroundStyle(WatchTheme.mute)
-                        .frame(minHeight: 36)
-                    Spacer()
+                    .minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: 4) {
                     Button("Got it") { store.dismissTip() }
                         .font(WatchTheme.title(12))
                         .foregroundStyle(WatchTheme.onAccent)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
                         .background(WatchTheme.txt)
                         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .frame(minHeight: 36)
+                    Button("Skip All Tips") { store.skipAllTips() }
+                        .font(WatchTheme.body(11))
+                        .foregroundStyle(WatchTheme.mute)
+                        .frame(maxWidth: .infinity)
                 }
             }
-            .padding(10)
+            .padding(8)
             .background(WatchTheme.card)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)

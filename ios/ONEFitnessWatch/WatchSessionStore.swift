@@ -30,6 +30,7 @@ final class WatchSessionStore: ObservableObject {
     @Published var boxingPhase: String = "idle"
     @Published var boxingTimerRunning = false
     @Published var offline = false
+    @Published var handoffFromPhone = false
 
     private var timer: Timer?
     private let snapshotKey = "onefitness.watch.session.v1"
@@ -47,7 +48,9 @@ final class WatchSessionStore: ObservableObject {
     func bootstrap() {
         applyLaunchArguments()
         restoreTips()
-        restoreLocal()
+        if screenshotScene == nil {
+            restoreLocal()
+        }
         WatchConnectivityBridge.shared.store = self
         WatchConnectivityBridge.shared.activate()
         HealthWorkoutController.shared.store = self
@@ -133,6 +136,7 @@ final class WatchSessionStore: ObservableObject {
         boxingPhase = "idle"
         boxingTimerRunning = false
         engine.start(program: program, day: day, attempt: attempt, history: history, clientId: clientId)
+        handoffFromPhone = false
         persist()
         WatchConnectivityBridge.shared.sendSession()
         HealthWorkoutController.shared.start()
@@ -310,6 +314,11 @@ final class WatchSessionStore: ObservableObject {
         objectWillChange.send()
     }
 
+    func skipBoxingPhase() {
+        boxingSecondsLeft = 1
+        tickBoxing()
+    }
+
     func startBoxingTimer() {
         guard let clock = engine.day?.boxing else { return }
         boxingRound = 1
@@ -479,6 +488,7 @@ final class WatchSessionStore: ObservableObject {
         if engine.attempt?.id == attemptId { return }
         let attempt = WorkoutAttempt(id: attemptId, clientId: clientId, programId: programId, dayId: dayId)
         engine.start(program: program, day: day, attempt: attempt, history: history, clientId: clientId)
+        handoffFromPhone = true
         persist()
     }
 
@@ -594,6 +604,13 @@ final class WatchSessionStore: ObservableObject {
 
     private func applyScreenshotScene() {
         guard let scene = screenshotScene else { return }
+        engine = SessionEngine()
+        chooseDay = false
+        showHelp = false
+        showMetrics = false
+        editingField = nil
+        handoffFromPhone = false
+        syncStatus = .savedLocally
         if testAccountData { loadFixture() } else { loadSample() }
         let program = screenshotProgram
         let day = screenshotDay
@@ -619,21 +636,16 @@ final class WatchSessionStore: ObservableObject {
                 engine.swipeToExercise(index)
             }
         case "unilateral-first":
-            start(program: program, day: day)
-            if let index = day.exercises.firstIndex(where: \.isUnilateral) {
-                engine.swipeToExercise(index)
-            }
+            startUnilateral(program: program)
         case "unilateral-other":
-            start(program: program, day: day)
-            if let index = day.exercises.firstIndex(where: \.isUnilateral) {
-                engine.swipeToExercise(index)
-            }
+            startUnilateral(program: program)
             fillDraftFromPlaceholders()
             _ = engine.logSet()
         case "rest":
             start(program: program, day: day)
             fillDraftFromPlaceholders()
             _ = engine.logSet()
+            engine.tick(seconds: 12)
         case "metrics":
             start(program: program, day: day)
             showMetrics = true
@@ -654,14 +666,13 @@ final class WatchSessionStore: ObservableObject {
             _ = engine.logSet()
             heartRate = 132
             calories = 94
+            engine.tick(seconds: 756)
             confirmFinish(early: true)
         case "sync-local":
             start(program: program, day: day)
             syncStatus = .savedLocally
         case "sync-pending":
             start(program: program, day: day)
-            fillDraftFromPlaceholders()
-            _ = engine.logSet()
             syncStatus = .pendingSync
         case "sync-synced":
             start(program: program, day: day)
@@ -669,6 +680,7 @@ final class WatchSessionStore: ObservableObject {
             syncStatus = .synced
         case "handoff":
             start(program: program, day: day)
+            handoffFromPhone = true
         case "tip-home":
             tips.resetAll()
             tips.replay(.homeStart)
@@ -741,6 +753,7 @@ final class WatchSessionStore: ObservableObject {
         case "boxing":
             if let boxingDay = program.programDays.first(where: { $0.boxing != nil }) {
                 start(program: program, day: boxingDay)
+                startBoxingTimer()
             } else {
                 start(program: program, day: day)
             }
@@ -750,6 +763,17 @@ final class WatchSessionStore: ObservableObject {
             break
         }
         objectWillChange.send()
+    }
+
+    private func startUnilateral(program: SavedProgram) {
+        for day in program.programDays {
+            if let index = day.exercises.firstIndex(where: \.isUnilateral) {
+                start(program: program, day: day)
+                engine.swipeToExercise(index)
+                return
+            }
+        }
+        start(program: program, day: screenshotDay)
     }
 
     private func fillDraftFromPlaceholders() {

@@ -22,23 +22,32 @@ struct ExerciseView: View {
     var body: some View {
         let engine = store.engine
         let exercise = engine.displayedExercise
+        ScrollView {
         VStack(alignment: .leading, spacing: 4) {
             if let label = store.bannerLabel { SampleBanner(label: label) }
-            HStack {
+            if store.handoffFromPhone {
+                Text("Started on iPhone")
+                    .font(WatchTheme.body(11))
+                    .foregroundStyle(WatchTheme.accent)
+            }
+            HStack(alignment: .center, spacing: 4) {
                 SyncChip(status: store.syncStatus)
-                Spacer()
+                Spacer(minLength: 4)
                 if let crown = engine.superSetCrownLabel {
                     Text(crown)
-                        .font(WatchTheme.body(9))
-                        .multilineTextAlignment(.trailing)
+                        .font(WatchTheme.body(10))
                         .foregroundStyle(WatchTheme.accent)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                 }
             }
             if let label = engine.supersetLabel {
                 Text(label)
                     .font(WatchTheme.body(10))
-                    .tracking(0.6)
+                    .tracking(0.4)
                     .foregroundStyle(WatchTheme.mute)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
             Text(exercise?.name ?? "")
                 .font(WatchTheme.title(15))
@@ -52,24 +61,32 @@ struct ExerciseView: View {
                     .font(WatchTheme.title(12))
                     .foregroundStyle(WatchTheme.accent)
             }
+            if engine.restRunning || (engine.restRemaining ?? 0) > 0 {
+                RestBanner()
+            }
             if store.editingField != nil {
                 FieldEditor()
+            } else if engine.currentExercise.map(WorkoutRules.logKind) == .boxing {
+                timedAndBoxingControls
             } else {
                 fields
-                WatchPrimaryButton(title: "LOG SET") { store.logSet() }
+                if !(engine.restRunning || (engine.restRemaining ?? 0) > 0) {
+                    WatchPrimaryButton(title: "LOG SET") { store.logSet() }
+                }
                 if engine.lastUndo != nil {
                     Button("Undo Set") { store.undo() }
                         .font(WatchTheme.body(11))
                         .foregroundStyle(WatchTheme.mute)
                 }
             }
-            if engine.restRunning || (engine.restRemaining ?? 0) > 0 {
-                RestBanner()
-            }
             completedSetSelector
-            timedAndBoxingControls
+            if engine.currentExercise.map(WorkoutRules.logKind) != .boxing {
+                timedAndBoxingControls
+            }
         }
         .padding(.horizontal, 2)
+        .padding(.bottom, 4)
+        }
         .focusable(store.editingField == nil && engine.partnerIndex != nil)
         .digitalCrownRotation(
             Binding(
@@ -195,18 +212,24 @@ struct ExerciseView: View {
             }
         }
         if kind == .boxing || store.engine.day?.boxing != nil {
-            let total = store.engine.day?.boxing?.totalRounds ?? store.engine.currentExercise?.rounds ?? 1
+            let clock = store.engine.day?.boxing
+            let total = clock?.totalRounds ?? store.engine.currentExercise?.rounds ?? 1
+            let roundSeconds = store.boxingSecondsLeft ?? clock?.roundSeconds ?? 0
             Text("Round \(store.boxingRound) of \(total)")
+                .font(WatchTheme.title(13))
+                .foregroundStyle(WatchTheme.txt)
+            Text(store.boxingPhase == "break" ? "Break \(WorkoutRules.formatRestClock(roundSeconds))" : "Round \(WorkoutRules.formatRestClock(roundSeconds))")
+                .font(WatchTheme.display(22))
+                .foregroundStyle(WatchTheme.txt)
+            Text("Break \(WorkoutRules.formatRestClock(clock?.breakSeconds ?? 90))")
                 .font(WatchTheme.body(11))
                 .foregroundStyle(WatchTheme.mute)
             if store.boxingTimerRunning || store.boxingPhase == "done" {
-                Text("\(store.boxingPhase == "break" ? "Break" : "Round") \(WorkoutRules.formatRestClock(store.boxingSecondsLeft ?? 0))")
-                    .font(WatchTheme.title(12))
-                    .foregroundStyle(WatchTheme.txt)
-            } else {
-                Button("Start round") { store.startBoxingTimer() }
+                Button("Skip") { store.skipBoxingPhase() }
                     .font(WatchTheme.body(12))
-                    .foregroundStyle(WatchTheme.txt)
+                    .foregroundStyle(WatchTheme.mute)
+            } else {
+                WatchPrimaryButton(title: "Start round") { store.startBoxingTimer() }
             }
         }
     }
@@ -261,9 +284,9 @@ struct RestBanner: View {
                 .font(WatchTheme.title(12))
                 .foregroundStyle(WatchTheme.txt)
             Spacer()
-            Button("Skip") { store.skipRest() }
+            Button("Skip Rest") { store.skipRest() }
                 .font(WatchTheme.body(11))
-                .foregroundStyle(WatchTheme.mute)
+                .foregroundStyle(WatchTheme.txt)
         }
         .padding(.top, 2)
     }

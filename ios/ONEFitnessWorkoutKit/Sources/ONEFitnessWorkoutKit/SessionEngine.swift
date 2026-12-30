@@ -68,7 +68,7 @@ public final class SessionEngine: @unchecked Sendable {
         guard let pos = WorkoutRules.supersetPosition(exercises: exercises, index: exerciseIndex) else {
             return nil
         }
-        return "SUPER\nSET \(pos.letter)"
+        return "SET \(pos.letter)"
     }
 
     public func start(

@@ -5,10 +5,10 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text("ONE Fitness")
-                    .font(WatchTheme.display(22))
+                    .font(WatchTheme.display(20))
                     .foregroundStyle(WatchTheme.txt)
                 Text("Coaching App")
                     .font(WatchTheme.body(11))
@@ -18,9 +18,20 @@ struct HomeView: View {
                     WatchPrimaryButton(title: "Resume Workout") { store.resume() }
                 }
                 WatchPrimaryButton(title: "Start Next Workout") { store.startNextWorkout() }
-                Button("Help") { store.showHelp = true }
-                    .font(WatchTheme.body(12))
-                    .foregroundStyle(WatchTheme.mute)
+                Button {
+                    store.showHelp = true
+                } label: {
+                    Text("Help")
+                        .font(WatchTheme.title(12))
+                        .foregroundStyle(WatchTheme.txt)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 7)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 10)
+                                .stroke(WatchTheme.line, lineWidth: 1)
+                        )
+                }
+                .buttonStyle(.plain)
                 Button {
                     store.chooseDay = true
                 } label: {
@@ -28,7 +39,7 @@ struct HomeView: View {
                         .font(WatchTheme.title(12))
                         .foregroundStyle(WatchTheme.txt)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, 7)
                         .overlay(
                             RoundedRectangle(cornerRadius: 10)
                                 .stroke(WatchTheme.line, lineWidth: 1)
@@ -37,6 +48,7 @@ struct HomeView: View {
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 4)
+            .padding(.bottom, 6)
         }
     }
 }
@@ -97,6 +109,12 @@ struct SyncChip: View {
     var body: some View {
         Text(label)
             .font(WatchTheme.body(10))
-            .foregroundStyle(status == .pendingSync ? WatchTheme.warning : WatchTheme.mute)
+            .foregroundStyle(status == .pendingSync ? WatchTheme.warning : WatchTheme.txt)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .overlay(
+                RoundedRectangle(cornerRadius: 6)
+                    .stroke(status == .pendingSync ? WatchTheme.warning : WatchTheme.line, lineWidth: 1)
+            )
     }
 }
