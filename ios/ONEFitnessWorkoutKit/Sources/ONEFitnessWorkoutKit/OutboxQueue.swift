@@ -205,10 +205,16 @@ public protocol WatchBackend: Sendable {
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws
     func loadLiveSets(clientId: String, dayId: String, programId: String, date: String, accessToken: String) async throws -> [[String: Any]]
     func rememberAttempt(_ attemptId: String)
+    func openAttempt(clientId: String, date: String, dayId: String, accessToken: String) async throws -> String
+    func startAttempt(clientId: String, date: String, dayId: String, programId: String, attemptId: String, accessToken: String) async throws -> String
+    func endAttempt(attemptId: String, accessToken: String) async throws
 }
 
 public extension WatchBackend {
     func rememberAttempt(_ attemptId: String) {}
+    func openAttempt(clientId: String, date: String, dayId: String, accessToken: String) async throws -> String { "" }
+    func startAttempt(clientId: String, date: String, dayId: String, programId: String, attemptId: String, accessToken: String) async throws -> String { attemptId }
+    func endAttempt(attemptId: String, accessToken: String) async throws {}
 }
 
 public extension WatchBackend {

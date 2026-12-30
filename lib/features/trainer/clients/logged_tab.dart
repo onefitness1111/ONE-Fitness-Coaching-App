@@ -61,12 +61,18 @@ class _LoggedTabState extends ConsumerState<LoggedTab> {
     setState(() => _savingId = card.id);
     try {
       if (updated.watchShared) {
-        await SupabaseService.client.rpc("watch_set_workout_comment", params: {
-          "p_client": widget.clientId,
-          "p_log_id": updated.id,
-          "p_comment": text,
-          "p_comment_at": updated.coachCommentAt,
-        });
+        try {
+          await SupabaseService.client.rpc("watch_set_workout_comment", params: {
+            "p_client": widget.clientId,
+            "p_log_id": updated.id,
+            "p_comment": text,
+            "p_comment_at": updated.coachCommentAt,
+          });
+        } catch (_) {
+          // The comment RPC stays available after rollback. If it is missing,
+          // append_workout_log still saves a comment-only change.
+          await SupabaseService.appendWorkoutLog(widget.clientId, updated);
+        }
       } else {
         await SupabaseService.appendWorkoutLog(widget.clientId, updated);
       }

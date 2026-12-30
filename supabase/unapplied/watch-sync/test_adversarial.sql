@@ -1269,15 +1269,20 @@ begin
   perform public.upsert_live_set(v_client_a, v_today, 'day-g1', 'prog-1', 'Bench Press', 1, 'reps', 8, now());
   perform public.upsert_live_set(v_client_a, v_today, 'day-g1', 'prog-1', 'Bench Press', 1, 'weight', 185, now());
 
-  -- First watch set creates the attempt and imports the coach set.
+  -- First watch set creates the attempt. The bound coach then pushes the sets
+  -- logged in this session through watch_upsert_coach_set.
   perform pg_temp.as_user(v_client_a);
   set local role authenticated;
   v_res := public.watch_upsert_own_set(v_today, 'day-g1', 'prog-1', 'Bench Press', 1, 'reps', 8, now(), 'att-g1', null, false);
+  perform pg_temp.as_user(v_coach_auth);
+  set local role authenticated;
+  perform public.watch_upsert_coach_set(v_client_a, v_today, 'day-g1', 'prog-1', 'Bench Press', 1, 'reps', 8, now(), 'att-g1', null, false);
+  perform public.watch_upsert_coach_set(v_client_a, v_today, 'day-g1', 'prog-1', 'Bench Press', 1, 'weight', 185, now(), 'att-g1', null, false);
   reset role;
   select count(*) into v_cnt from public.watch_live_sets
    where attempt_id = 'att-g1' and exercise_name = 'Bench Press' and set_num = 1
      and reps = 8 and weight = 185;
-  perform pg_temp.assert_true(v_cnt = 1, 'G1.1 coach set logged before the watch attempt is imported onto the watch row');
+  perform pg_temp.assert_true(v_cnt = 1, 'G1.1 bound coach pushes session sets onto the watch row');
 
   -- Finish with an empty payload still stores the imported coach set, once.
   perform pg_temp.as_user(v_client_a);

@@ -1,7 +1,7 @@
 {
   "own_set" : {
     "body" : {
-      "p_at" : "2026-12-30T22:23:14.665Z",
+      "p_at" : "2026-12-30T22:44:28.423Z",
       "p_attempt" : "att-contract-swift",
       "p_cleared" : false,
       "p_date" : "2026-12-30",
@@ -22,7 +22,7 @@
       "p_date" : "2026-12-30",
       "p_day" : "day-contract-swift",
       "p_program" : "prog-1",
-      "p_started_at" : "2026-12-30T22:23:14Z"
+      "p_started_at" : "2026-12-30T22:44:28Z"
     },
     "path" : "\/rpc\/watch_start_attempt"
   }

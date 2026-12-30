@@ -14,6 +14,35 @@ grant usage on schema watch_internal to service_role;
 
 -- Unforgeable per-transaction authorization marker for append_watch_workout_log / coachComment.
 -- RLS enabled with zero policies + zero privileges for authenticated/anon.
+create table if not exists watch_internal.tx_explicit_end (
+  txid text primary key
+);
+alter table watch_internal.tx_explicit_end enable row level security;
+revoke all on watch_internal.tx_explicit_end from public, anon, authenticated;
+
+create or replace function watch_internal.mark_explicit_end()
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  insert into watch_internal.tx_explicit_end (txid) values (pg_current_xact_id()::text)
+  on conflict do nothing;
+end;
+$$;
+revoke all on function watch_internal.mark_explicit_end() from public, anon, authenticated;
+
+create or replace function watch_internal.explicit_end_active()
+returns boolean language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from watch_internal.tx_explicit_end where txid = pg_current_xact_id()::text);
+$$;
+revoke all on function watch_internal.explicit_end_active() from public, anon, authenticated;
+
+create or replace function watch_internal.clear_explicit_end()
+returns void language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  delete from watch_internal.tx_explicit_end where txid = pg_current_xact_id()::text;
+end;
+$$;
+revoke all on function watch_internal.clear_explicit_end() from public, anon, authenticated;
+
 create table if not exists watch_internal.tx_log_grants (
   txid text not null,
   client_id uuid not null,
@@ -56,7 +85,7 @@ alter table public.watch_attempts add constraint watch_attempts_status_check
 -- Strict binding consistency CHECK (cascade-safe via watch_attempts_cascade_unbind trigger below)
 alter table public.watch_attempts drop constraint if exists watch_attempts_binding_consistent;
 alter table public.watch_attempts add constraint watch_attempts_binding_consistent check (
-  (session_coach_id is null and binding_source is null and booking_id is null and live_run_id is null)
+  (session_coach_id is null and binding_source is null and booking_id is null)
   or (session_coach_id is not null and binding_source = 'booking' and booking_id is not null)
   or (session_coach_id is not null and binding_source = 'coach_start' and live_run_id is not null)
 );
@@ -957,7 +986,7 @@ as $$
         where r.id = p_run_id
           and wa.status = 'open'
           and wa.expires_at > now()
-          and (wa.live_run_id is null or wa.live_run_id = r.id)
+          and wa.live_run_id = r.id
      );
 $$;
 
@@ -1195,7 +1224,7 @@ begin
     -- watch.explicit_end for the transaction and are unaffected.
     if OLD.ended_at is null
        and NEW.ended_at is not null
-       and coalesce(current_setting('watch.explicit_end', true), '') <> 'on'
+       and not watch_internal.explicit_end_active()
        and watch_internal.live_run_has_open_watch(OLD.id) then
       NEW.ended_at := null;
     end if;
@@ -1338,6 +1367,17 @@ revoke all on public.live_day_runs, public.live_set_logs, public.client_records 
 --         Cleanly ends that prior day's attempt (and its watch_live_sets) and starts the new day's attempt.
 drop function if exists public.watch_start_attempt(uuid, date, text, text, text);
 drop function if exists public.watch_start_attempt(uuid, date, text, text, text, timestamptz);
+
+create or replace function watch_internal.coach_session_bindable(
+  p_client uuid, p_date date, p_day text, p_now timestamptz
+) returns boolean
+language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (
+    select 1 from watch_internal.resolve_attempt_binding(p_client, p_date, p_day, p_now, null, p_now)
+  );
+$$;
+revoke all on function watch_internal.coach_session_bindable(uuid, date, text, timestamptz) from public, anon, authenticated;
+
 create or replace function public.watch_start_attempt(
   p_client uuid,
   p_date date,
@@ -1389,7 +1429,6 @@ begin
         raise exception 'Not allowed.';
       end if;
       select * into v_existing from public.watch_attempts where attempt_id = v_alias.canonical_attempt_id;
-      perform watch_internal.import_pre_attempt_sets(v_existing.attempt_id);
       select * into v_existing from public.watch_attempts where attempt_id = v_existing.attempt_id;
       return to_jsonb(v_existing) || jsonb_build_object('aliased_from', v_req_id);
     end if;
@@ -1400,15 +1439,26 @@ begin
       if v_existing.client_id is distinct from p_client then
         raise exception 'Not allowed.';
       end if;
-      perform watch_internal.import_pre_attempt_sets(v_existing.attempt_id);
-      select * into v_existing from public.watch_attempts where attempt_id = v_existing.attempt_id;
-      return to_jsonb(v_existing);
+      if not (
+        v_existing.status = 'open'
+        and v_existing.session_coach_id is null
+        and not watch_internal.attempt_is_live(v_existing.attempt_id)
+        and watch_internal.coach_session_bindable(p_client, p_date, p_day, now())
+      ) then
+        return to_jsonb(v_existing);
+      end if;
     end if;
   end if;
 
   if v_is_backfill then
     -- Offline backfill: never bind to a coach, never alias onto or disturb any newer live open attempt
+    if v_req_id is not null and exists (
+    select 1 from public.watch_attempts where attempt_id = v_req_id and status in ('ended', 'finished')
+  ) then
+    v_attempt_id := gen_random_uuid()::text;
+  else
     v_attempt_id := coalesce(v_req_id, gen_random_uuid()::text);
+  end if;
     insert into public.watch_attempts (
       attempt_id, client_id, log_date, day_id, program_id, status,
       session_coach_id, binding_source, booking_id, live_run_id, bound_at,
@@ -1466,12 +1516,18 @@ begin
     -- attempt is a separate workout: end the abandoned one, then create.
     -- Coach discovery still uses attempt_is_live, so an idle private workout
     -- is not shown to a coach.
-    if (v_req_id is not null and v_req_id = v_open.attempt_id)
-       or v_req_id is null
-       or watch_internal.attempt_is_live(v_open.attempt_id)
-       or v_open.last_activity_at >= v_now - interval '30 minutes'
-       or v_open.session_coach_id is not null then
-      perform watch_internal.import_pre_attempt_sets(v_open.attempt_id);
+    if not (
+         v_open.session_coach_id is null
+         and not watch_internal.attempt_is_live(v_open.attempt_id)
+         and watch_internal.coach_session_bindable(p_client, p_date, p_day, v_now)
+       )
+       and (
+         (v_req_id is not null and v_req_id = v_open.attempt_id)
+         or v_req_id is null
+         or watch_internal.attempt_is_live(v_open.attempt_id)
+         or v_open.last_activity_at >= v_now - interval '30 minutes'
+         or v_open.session_coach_id is not null
+       ) then
       if v_req_id is not null and v_req_id <> v_open.attempt_id then
         insert into public.watch_attempt_aliases (alias_attempt_id, canonical_attempt_id, client_id)
         values (v_req_id, v_open.attempt_id, p_client)
@@ -1524,81 +1580,29 @@ begin
   if not found or v_existing.client_id is distinct from p_client then
     raise exception 'Not allowed.';
   end if;
-  perform watch_internal.import_pre_attempt_sets(v_existing.attempt_id);
   select * into v_existing from public.watch_attempts where attempt_id = v_attempt_id;
+  if v_existing.live_run_id is null then
+    update public.watch_attempts a
+       set live_run_id = r.id, updated_at = now()
+      from public.live_day_runs r
+     where a.attempt_id = v_existing.attempt_id
+       and r.client_id = a.client_id
+       and r.log_date = a.log_date
+       and r.day_id = a.day_id
+       and r.ended_at is null;
+    select * into v_existing from public.watch_attempts where attempt_id = v_attempt_id;
+  end if;
+  if v_req_id is not null and v_req_id <> v_attempt_id then
+    insert into public.watch_attempt_aliases (alias_attempt_id, canonical_attempt_id, client_id)
+    values (v_req_id, v_attempt_id, p_client)
+    on conflict (alias_attempt_id) do nothing;
+  end if;
   return to_jsonb(v_existing);
 end;
 $$;
 revoke all on function public.watch_start_attempt(uuid, date, text, text, text, timestamptz) from public, anon, authenticated;
 grant execute on function public.watch_start_attempt(uuid, date, text, text, text, timestamptz) to authenticated, service_role;
 
-
--- Copy coach/client sets logged on live_set_logs before this watch attempt
--- existed into watch_live_sets, so the watch and the single final log see them.
--- Rows already tied to a different attempt are left alone.
-create or replace function watch_internal.import_pre_attempt_sets(p_attempt_id text)
-returns void
-language plpgsql
-security definer
-set search_path = public, pg_temp
-as $$
-declare
-  a public.watch_attempts%rowtype;
-  r public.live_set_logs%rowtype;
-begin
-  select * into a from public.watch_attempts where attempt_id = p_attempt_id;
-  if not found or a.status not in ('open', 'backfill') then
-    return;
-  end if;
-  for r in
-    select * from public.live_set_logs s
-     where s.client_id = a.client_id
-       and s.log_date = a.log_date
-       and s.day_id = a.day_id
-       and s.ended_at is null
-       and s.exercise_name not like '\_\_%' escape '\'
-       and (s.attempt_id is null or s.attempt_id = '' or s.attempt_id = a.attempt_id)
-       and s.updated_at >= a.started_at - interval '3 hours'
-  loop
-    insert into public.watch_live_sets (
-      attempt_id, client_id, log_date, day_id, program_id, exercise_name, set_num,
-      reps, reps_at, reps_by, weight, weight_at, weight_by
-    ) values (
-      a.attempt_id, a.client_id, a.log_date, a.day_id, coalesce(a.program_id, r.program_id),
-      r.exercise_name, r.set_num,
-      r.reps, r.reps_at, r.reps_by, r.weight, r.weight_at, r.weight_by
-    )
-    on conflict (attempt_id, exercise_name, set_num) do update
-      set reps = case
-            when public.watch_live_sets.reps_at is null
-              or (excluded.reps_at is not null and excluded.reps_at > public.watch_live_sets.reps_at)
-            then excluded.reps else public.watch_live_sets.reps end,
-          reps_at = case
-            when public.watch_live_sets.reps_at is null
-              or (excluded.reps_at is not null and excluded.reps_at > public.watch_live_sets.reps_at)
-            then excluded.reps_at else public.watch_live_sets.reps_at end,
-          reps_by = case
-            when public.watch_live_sets.reps_at is null
-              or (excluded.reps_at is not null and excluded.reps_at > public.watch_live_sets.reps_at)
-            then excluded.reps_by else public.watch_live_sets.reps_by end,
-          weight = case
-            when public.watch_live_sets.weight_at is null
-              or (excluded.weight_at is not null and excluded.weight_at > public.watch_live_sets.weight_at)
-            then excluded.weight else public.watch_live_sets.weight end,
-          weight_at = case
-            when public.watch_live_sets.weight_at is null
-              or (excluded.weight_at is not null and excluded.weight_at > public.watch_live_sets.weight_at)
-            then excluded.weight_at else public.watch_live_sets.weight_at end,
-          weight_by = case
-            when public.watch_live_sets.weight_at is null
-              or (excluded.weight_at is not null and excluded.weight_at > public.watch_live_sets.weight_at)
-            then excluded.weight_by else public.watch_live_sets.weight_by end,
-          revision = public.watch_live_sets.revision + 1,
-          updated_at = now();
-  end loop;
-end;
-$$;
-revoke all on function watch_internal.import_pre_attempt_sets(text) from public, anon, authenticated;
 
 -- 8b. Session-open join / coach discovery: returns the client's SINGLE current open attempt.
 --     - Applies the 30-min idle recency cutoff ONLY to unbound attempts (a.session_coach_id IS NULL) (P1-2).
@@ -1636,6 +1640,11 @@ begin
        a.client_id = v_uid
        or coalesce(public.is_owner(), false)
        or watch_internal.attempt_is_live(a.attempt_id)
+     )
+     and not (
+       a.session_coach_id is null
+       and not watch_internal.attempt_is_live(a.attempt_id)
+       and watch_internal.coach_session_bindable(a.client_id, a.log_date, a.day_id, now())
      )
      and watch_internal.authorize_attempt(a.attempt_id, 'read')
    limit 1;
@@ -1968,6 +1977,34 @@ grant execute on function public.watch_end_attempt(text) to authenticated, servi
 -- 8d. Finish Watch workout log (uses unforgeable watch_internal.tx_log_grants!)
 --     Offline-finished attempts created here are ALWAYS unbound (session_coach_id = NULL).
 
+create or replace function watch_internal.live_set_json(r public.watch_live_sets)
+returns jsonb
+language sql
+immutable
+as $$
+  select jsonb_strip_nulls(jsonb_build_object(
+    'setNum', r.set_num,
+    'completedReps', case when r.reps_cleared then null else r.reps end,
+    'repsAt', r.reps_at,
+    'completedWeight', case when r.weight_cleared then null else r.weight end,
+    'weightAt', r.weight_at,
+    'completedTime', case when r.time_cleared then null else r.time_text end,
+    'timeAt', r.time_at,
+    'completedDistance', case when r.distance_cleared then null else r.distance_text end,
+    'distanceAt', r.distance_at,
+    'completed', r.completed,
+    'setLoggedAt', r.completed_at,
+    'clearedFields', (
+      select coalesce(jsonb_agg(f), '[]'::jsonb) from unnest(array[
+        case when r.reps_cleared then 'completedReps' end,
+        case when r.weight_cleared then 'completedWeight' end,
+        case when r.time_cleared then 'completedTime' end,
+        case when r.distance_cleared then 'completedDistance' end
+      ]) f where f is not null
+    )
+  ));
+$$;
+
 create or replace function watch_internal.overlay_live_sets(p_attempt_id text, p_entry jsonb)
 returns jsonb
 language plpgsql
@@ -1981,6 +2018,7 @@ declare
   v_ex jsonb;
   v_sets jsonb;
   v_set jsonb;
+  v_live jsonb;
   v_ei int;
   v_si int;
   v_found_ex boolean;
@@ -1993,6 +2031,7 @@ begin
   for r in
     select * from public.watch_live_sets where attempt_id = p_attempt_id
   loop
+    v_live := watch_internal.live_set_json(r);
     v_found_ex := false;
     v_new_ex := '[]'::jsonb;
     for v_ei in 0 .. jsonb_array_length(v_exercises) - 1 loop
@@ -2005,30 +2044,13 @@ begin
           v_set := v_sets->v_si;
           if coalesce((v_set->>'setNum')::int, 0) = r.set_num then
             v_found_set := true;
-            if r.reps is not null and (v_set->>'completedReps' is null or v_set->>'completedReps' = '') then
-              v_set := v_set || jsonb_build_object('completedReps', r.reps, 'completed', true);
-            end if;
-            if r.weight is not null and (v_set->'completedWeight' is null or jsonb_typeof(v_set->'completedWeight') = 'null') then
-              v_set := v_set || jsonb_build_object('completedWeight', r.weight, 'completed', true);
-            end if;
-            if r.time_text is not null and coalesce(v_set->>'completedTime', '') = '' then
-              v_set := v_set || jsonb_build_object('completedTime', r.time_text, 'completed', true);
-            end if;
-            if r.distance_text is not null and coalesce(v_set->>'completedDistance', '') = '' then
-              v_set := v_set || jsonb_build_object('completedDistance', r.distance_text, 'completed', true);
-            end if;
-            v_sets := jsonb_set(v_sets, array[v_si::text], v_set);
+            -- Shared merge: newer per-field stamp wins, clears stay cleared,
+            -- and completed follows setLoggedAt rather than being forced true.
+            v_sets := jsonb_set(v_sets, array[v_si::text], public.merge_workout_set(v_live, v_set));
           end if;
         end loop;
         if not v_found_set then
-          v_sets := v_sets || jsonb_build_array(jsonb_build_object(
-            'setNum', r.set_num,
-            'completedReps', r.reps,
-            'completedWeight', r.weight,
-            'completedTime', r.time_text,
-            'completedDistance', r.distance_text,
-            'completed', true
-          ));
+          v_sets := v_sets || jsonb_build_array(v_live);
         end if;
         v_ex := jsonb_set(v_ex, '{sets}', v_sets, true);
       end if;
@@ -2037,14 +2059,7 @@ begin
     if not v_found_ex then
       v_new_ex := v_new_ex || jsonb_build_array(jsonb_build_object(
         'name', r.exercise_name,
-        'sets', jsonb_build_array(jsonb_build_object(
-          'setNum', r.set_num,
-          'completedReps', r.reps,
-          'completedWeight', r.weight,
-          'completedTime', r.time_text,
-          'completedDistance', r.distance_text,
-          'completed', true
-        ))
+        'sets', jsonb_build_array(v_live)
       ));
     end if;
     v_exercises := v_new_ex;
@@ -2245,7 +2260,7 @@ begin
   end if;
   -- This RPC is an explicit session transition. The closeOtherDays table update is not.
   -- Reset afterwards so a later direct table update in the same transaction stays guarded.
-  perform set_config('watch.explicit_end', 'on', true);
+  perform watch_internal.mark_explicit_end();
 
   if coalesce(public.is_coach(), false) and not coalesce(public.is_owner(), false) and v_uid is distinct from p_client then
     if p_role <> 'coach' then raise exception 'Not allowed.'; end if;
@@ -2373,7 +2388,15 @@ begin
      );
   end if;
 
-  perform set_config('watch.explicit_end', 'off', true);
+  update public.watch_attempts
+     set live_run_id = v_new_id,
+         updated_at = v_now
+   where client_id = p_client
+     and log_date = p_date
+     and day_id = p_day
+     and status = 'open'
+     and live_run_id is null;
+  perform watch_internal.clear_explicit_end();
   return v_new_id;
 end;
 $$;
@@ -2723,7 +2746,7 @@ begin
     raise exception 'Not allowed.';
   end if;
 
-  perform set_config('watch.explicit_end', 'on', true);
+  perform watch_internal.mark_explicit_end();
 
   if p_day is null then
     update public.live_day_runs r set ended_at = now()
@@ -2757,6 +2780,7 @@ begin
             select 1 from public.live_day_runs r
              where r.client_id = s.client_id and r.log_date = s.log_date and r.day_id = s.day_id and r.ended_at is null
           ));
+  perform watch_internal.clear_explicit_end();
 end;
 $$;
 revoke all on function public.end_live_logs(uuid, date, text) from public, anon, authenticated;
@@ -2778,7 +2802,7 @@ begin
     raise exception 'Not allowed.';
   end if;
 
-  perform set_config('watch.explicit_end', 'on', true);
+  perform watch_internal.mark_explicit_end();
 
   update public.live_day_runs r set ended_at = now()
    where r.client_id = p_client and r.ended_at is null
@@ -2794,6 +2818,16 @@ begin
        select 1 from public.live_day_runs r
         where r.client_id = s.client_id and r.log_date = s.log_date and r.day_id = s.day_id and r.ended_at is null
      );
+
+  if v_uid = p_client or coalesce(public.is_owner(), false) then
+    update public.watch_attempts
+       set status = 'ended', ended_at = coalesce(ended_at, now()), updated_at = now()
+     where client_id = p_client and status = 'open';
+    update public.watch_live_sets
+       set ended_at = coalesce(ended_at, now())
+     where client_id = p_client and ended_at is null;
+  end if;
+  perform watch_internal.clear_explicit_end();
 end;
 $$;
 revoke all on function public.end_open_live_days(uuid) from public, anon, authenticated;
@@ -2808,7 +2842,7 @@ as $$
 declare
   closed integer;
 begin
-  perform set_config('watch.explicit_end', 'on', true);
+  perform watch_internal.mark_explicit_end();
   update public.live_day_runs r
      set ended_at = now()
    where r.ended_at is null
@@ -2837,6 +2871,7 @@ begin
      set status = 'ended', ended_at = coalesce(ended_at, expires_at), updated_at = now()
    where status = 'open' and (expires_at <= now() or last_activity_at < now() - p_idle);
 
+  perform watch_internal.clear_explicit_end();
   return closed;
 end;
 $$;
@@ -2867,7 +2902,7 @@ begin
   if v_uid is null or p_client is null or coalesce(btrim(p_keep_day), '') = '' then
     raise exception 'Not allowed.';
   end if;
-  perform set_config('watch.explicit_end', 'on', true);
+  perform watch_internal.mark_explicit_end();
   if v_uid is distinct from p_client
      and not coalesce(public.is_owner(), false)
      and not coalesce(public.coach_works_with_client(p_client), false) then
@@ -2901,7 +2936,7 @@ begin
           and run.ended_at is null
      );
 
-  perform set_config('watch.explicit_end', 'off', true);
+  perform watch_internal.clear_explicit_end();
   return jsonb_build_object('kept', v_kept, 'closed', v_closed);
 end;
 $$;

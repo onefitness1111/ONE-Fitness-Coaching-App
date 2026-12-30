@@ -22,6 +22,16 @@ class LiveSetValue {
   DateTime? timeAt;
   String? distance;
   DateTime? distanceAt;
+  int? firstSideReps;
+  DateTime? firstSideRepsAt;
+  int? otherSideReps;
+  DateTime? otherSideRepsAt;
+  double? firstSideWeight;
+  DateTime? firstSideWeightAt;
+  double? otherSideWeight;
+  DateTime? otherSideWeightAt;
+  bool? completed;
+  DateTime? completedAt;
   int revision = 0;
 }
 
@@ -624,7 +634,7 @@ class LiveLogController {
     if (!SupabaseService.isReady || _disposed) return;
     final name = "live_log_${clientId}_${date}_${dayId.hashCode}_${DateTime.now().microsecondsSinceEpoch}";
     _channel = SupabaseService.client.channel(name);
-    final tables = <String>["live_set_logs", "live_log_notes"];
+    final tables = <String>["live_set_logs", "live_log_notes", "watch_attempts"];
     if (sharedAttempt.isNotEmpty) tables.add("watch_live_sets");
     for (final table in tables) {
       _channel!.onPostgresChanges(
@@ -636,6 +646,15 @@ class LiveLogController {
           final rec = payload.newRecord;
           if (rec.isNotEmpty && (rec["log_date"]?.toString() != date || rec["day_id"]?.toString() != dayId)) return;
           if (rec.isNotEmpty && programId.isNotEmpty && rec["program_id"] != null && rec["program_id"].toString() != programId) return;
+          if (table == "watch_attempts") {
+            final id = (rec["attempt_id"] ?? "").toString();
+            if (id.isNotEmpty && (rec["day_id"]?.toString() == dayId) && (rec["status"]?.toString() == "open")) {
+              sharedAttempt = id;
+              _ensureWatchChannel();
+              unawaited(_reload());
+            }
+            return;
+          }
           if (table == "live_set_logs" || table == "watch_live_sets") {
             if (rec.isNotEmpty) _applyRow(rec);
             _bumpRemote();
@@ -655,6 +674,38 @@ class LiveLogController {
     });
     // Safety net behind the realtime socket (e.g. a mobile network handover).
     _poll = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(_reload()));
+  }
+
+  bool _watchSetsSubscribed = false;
+
+  void _ensureWatchChannel() {
+    if (_watchSetsSubscribed || _channel == null || sharedAttempt.isEmpty) return;
+    _watchSetsSubscribed = true;
+    _channel!.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: "public",
+      table: "watch_live_sets",
+      filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: "attempt_id", value: sharedAttempt),
+      callback: (payload) {
+        final rec = payload.newRecord;
+        if (rec.isNotEmpty) _applyRow(rec);
+        _bumpRemote();
+      },
+    );
+  }
+
+  /// After the coach discovers the attempt, push sets already typed in this session.
+  Future<void> _pushCoachSessionSets() async {
+    if (myRole == "client" || sharedAttempt.isEmpty) return;
+    for (final entry in sets.entries) {
+      final parts = entry.key.split("__");
+      if (parts.length < 2) continue;
+      final setNum = int.tryParse(parts.last) ?? 0;
+      final exercise = parts.sublist(0, parts.length - 1).join("__");
+      final value = entry.value;
+      if (value.reps != null) setField(exercise, setNum, "reps", value.reps);
+      if (value.weight != null) setField(exercise, setNum, "weight", value.weight);
+    }
   }
 
   Future<void> _reload() async {
@@ -680,6 +731,8 @@ class LiveLogController {
           dayId: dayId,
           attemptId: sharedAttempt,
         );
+        await _pushCoachSessionSets();
+        _ensureWatchChannel();
       }
       if (sharedAttempt.isNotEmpty) {
         try {
@@ -775,6 +828,31 @@ class LiveLogController {
     if (dAt != null && accept(cur.distanceAt, dAt, "distance")) {
       cur.distance = r["distance_cleared"] == true ? null : r["distance_text"]?.toString();
       cur.distanceAt = dAt;
+    }
+    final fsAt = _ts(r["first_side_reps_at"]);
+    if (fsAt != null && accept(cur.firstSideRepsAt, fsAt, "firstSideReps")) {
+      cur.firstSideReps = r["first_side_reps_cleared"] == true ? null : (r["first_side_reps"] as num?)?.toInt();
+      cur.firstSideRepsAt = fsAt;
+    }
+    final osAt = _ts(r["other_side_reps_at"]);
+    if (osAt != null && accept(cur.otherSideRepsAt, osAt, "otherSideReps")) {
+      cur.otherSideReps = r["other_side_reps_cleared"] == true ? null : (r["other_side_reps"] as num?)?.toInt();
+      cur.otherSideRepsAt = osAt;
+    }
+    final fwAt = _ts(r["first_side_weight_at"]);
+    if (fwAt != null && accept(cur.firstSideWeightAt, fwAt, "firstSideWeight")) {
+      cur.firstSideWeight = r["first_side_weight_cleared"] == true ? null : (r["first_side_weight"] as num?)?.toDouble();
+      cur.firstSideWeightAt = fwAt;
+    }
+    final owAt = _ts(r["other_side_weight_at"]);
+    if (owAt != null && accept(cur.otherSideWeightAt, owAt, "otherSideWeight")) {
+      cur.otherSideWeight = r["other_side_weight_cleared"] == true ? null : (r["other_side_weight"] as num?)?.toDouble();
+      cur.otherSideWeightAt = owAt;
+    }
+    final cAt = _ts(r["completed_at"]);
+    if (cAt != null && accept(cur.completedAt, cAt, "completed")) {
+      cur.completed = r["completed"] == true;
+      cur.completedAt = cAt;
     }
   }
 

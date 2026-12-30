@@ -27,7 +27,8 @@ revoke execute on function public.watch_upsert_coach_set(uuid, date, text, text,
 revoke execute on function public.watch_end_attempt(text) from authenticated;
 revoke execute on function public.append_watch_workout_log(uuid, jsonb) from authenticated;
 revoke execute on function public.watch_append_own_log(jsonb) from authenticated;
-revoke execute on function public.watch_set_workout_comment(uuid, text, text, timestamptz) from authenticated;
+-- Comment saves stay available after rollback so retained watch logs can still be annotated.
+grant execute on function public.watch_set_workout_comment(uuid, text, text, timestamptz) to authenticated, service_role;
 revoke execute on function public.watch_close_other_days(uuid, text, date) from authenticated;
 
 -- 3. Remove watch_attempts and watch_live_sets from realtime publication

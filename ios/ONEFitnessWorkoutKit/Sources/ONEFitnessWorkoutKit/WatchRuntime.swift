@@ -220,6 +220,15 @@ public final class WatchRuntime: @unchecked Sendable {
             syncStatus = .pendingSync
             return FlushReport(stoppedForRetry: true)
         }
+        if let day = engine.day, let program = engine.program, let attempt = engine.attempt?.id, !attempt.isEmpty {
+            if let canonical = try? await backend.startAttempt(
+                clientId: clientId, date: engine.logDate, dayId: day.id, programId: program.id, attemptId: attempt, accessToken: access
+            ), !canonical.isEmpty, canonical != attempt {
+                engine.adoptCanonicalAttempt(canonical)
+                sync.queue.adoptAttempt(canonical)
+                backend.rememberAttempt(canonical)
+            }
+        }
         flushInFlight = true
         var report = await sync.flush(accessToken: access, backend: backend, includeAttempt: true)
         guard generation == startedGeneration, clientId == startedClient else {
@@ -337,6 +346,16 @@ public final class WatchRuntime: @unchecked Sendable {
         persist()
     }
 
+    public func discardWorkout() async {
+        let attempt = engine.attempt?.id ?? ""
+        if let access = token(), !attempt.isEmpty {
+            try? await backend.endAttempt(attemptId: attempt, accessToken: access)
+        }
+        health.discard(attemptId: attempt)
+        engine = SessionEngine()
+        persist()
+    }
+
     @discardableResult
     public func finishAfterReconcile(early: Bool, heartRate: Int?, calories: Int?) async -> WorkoutLogEntry? {
         let started = WatchAccount(clientId: clientId, generation: generation, attemptId: engine.attempt?.id ?? "")
@@ -379,6 +398,12 @@ public final class WatchRuntime: @unchecked Sendable {
               let program = engine.program,
               !clientId.isEmpty else { return }
         let started = WatchAccount(clientId: clientId, generation: generation, attemptId: engine.attempt?.id ?? "")
+        if let access = token(), capabilityOn(), let day = engine.day {
+            if let opened = try? await backend.openAttempt(clientId: clientId, date: engine.logDate, dayId: day.id, accessToken: access),
+               !opened.isEmpty, opened != engine.attempt?.id {
+                engine.adoptCanonicalAttempt(opened)
+            }
+        }
         backend.rememberAttempt(engine.attempt?.id ?? "")
         do {
             let rows = try await backend.loadLiveSets(

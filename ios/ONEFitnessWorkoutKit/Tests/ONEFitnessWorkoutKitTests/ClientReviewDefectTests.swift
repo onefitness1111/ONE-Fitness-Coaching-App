@@ -9,10 +9,28 @@ private final class ReviewBackend: WatchBackend, @unchecked Sendable {
     var liveRows: [[String: Any]] = []
     private(set) var sent: [OutboxOp] = []
     private(set) var finishes: [String] = []
+    private(set) var calls: [String] = []
+    var openedAttempt = ""
+    var startedAttempt = ""
+
+    func openAttempt(clientId: String, date: String, dayId: String, accessToken: String) async throws -> String {
+        calls.append("watch_open_attempt")
+        return openedAttempt
+    }
+
+    func startAttempt(clientId: String, date: String, dayId: String, programId: String, attemptId: String, accessToken: String) async throws -> String {
+        calls.append("watch_start_attempt")
+        return startedAttempt.isEmpty ? attemptId : startedAttempt
+    }
+
+    func endAttempt(attemptId: String, accessToken: String) async throws {
+        calls.append("watch_end_attempt")
+    }
 
     func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws -> [String: Any]? {
         if delay > 0 { try await Task.sleep(nanoseconds: delay) }
         onUpload?()
+        calls.append("watch_upsert_own_set")
         sent.append(op)
         if outcome != .success { throw BackendFailure(outcome: outcome) }
         if sent.count <= rowsByCall.count { return rowsByCall[sent.count - 1] }
@@ -24,7 +42,8 @@ private final class ReviewBackend: WatchBackend, @unchecked Sendable {
     }
 
     func loadLiveSets(clientId: String, dayId: String, programId: String, date: String, accessToken: String) async throws -> [[String: Any]] {
-        liveRows
+        calls.append("watch_live_sets")
+        return liveRows
     }
 }
 
@@ -597,6 +616,24 @@ final class ClientReviewDefectTests: XCTestCase {
         let report = await first
         XCTAssertFalse(report.sentFinishes.isEmpty)
         XCTAssertTrue(backend.finishes.contains("attempt-a"))
+    }
+
+    func testWatchRuntimeCallsStartOpenAndEndAttempt() async {
+        let backend = ReviewBackend()
+        backend.openedAttempt = "attempt-a"
+        let runtime = runtime(backend: backend)
+        await runtime.pullLiveSets()
+        XCTAssertTrue(backend.calls.contains("watch_open_attempt"))
+        XCTAssertTrue(backend.calls.contains("watch_live_sets"))
+        XCTAssertFalse(backend.calls.contains("live_set_logs"))
+        runtime.engine.editReps(8)
+        runtime.engine.editWeightLbs(40)
+        XCTAssertTrue(runtime.engine.logSet())
+        _ = await runtime.flush()
+        XCTAssertTrue(backend.calls.contains("watch_start_attempt"))
+        XCTAssertTrue(backend.calls.contains("watch_upsert_own_set"))
+        await runtime.discardWorkout()
+        XCTAssertTrue(backend.calls.contains("watch_end_attempt"))
     }
 
     func testFinishingAnOlderAttemptDoesNotClearTheNewHealthSession() {

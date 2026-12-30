@@ -60,7 +60,7 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         do {
             let data = try await send(request)
             let text = String(data: data, encoding: .utf8) ?? ""
-            migrationApplied = text.contains("true")
+            migrationApplied = text.trimmingCharacters(in: .whitespacesAndNewlines) == "true"
             capabilityChecked = true
         } catch let failure as BackendFailure where WatchSyncRequests.capabilityMissing(status: failure.status, body: failure.body) {
             migrationApplied = false
@@ -99,19 +99,64 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
         components.queryItems = WatchSyncRequests.legacyLiveQuery(clientId: clientId, dayId: dayId, programId: programId, date: date)
         request.url = components.url
-        let data = try await send(request)
-        let legacy = (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
-        guard migrationApplied else { return legacy }
-        guard !liveAttemptId.isEmpty else { return legacy }
+        guard migrationApplied else {
+            let data = try await send(request)
+            return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+        }
+        guard !liveAttemptId.isEmpty else { return [] }
         var shared = URLComponents(url: base.appendingPathComponent("rest/v1/watch_live_sets"), resolvingAgainstBaseURL: false)!
         shared.queryItems = WatchSyncRequests.watchLiveQuery(clientId: clientId, dayId: dayId, date: date, attemptId: liveAttemptId)
-        var sharedRequest = request
-        sharedRequest.url = shared.url
-        let sharedData = try await send(sharedRequest)
-        let sharedRows = (try JSONSerialization.jsonObject(with: sharedData) as? [[String: Any]]) ?? []
-        // Coach sets logged before the attempt are imported into watch_live_sets.
-        // Legacy rows for this day are included only until the attempt exists.
-        return sharedRows.isEmpty ? legacy : sharedRows
+        request.url = shared.url
+        let sharedData = try await send(request)
+        return (try JSONSerialization.jsonObject(with: sharedData) as? [[String: Any]]) ?? []
+    }
+
+    func openAttempt(clientId: String, date: String, dayId: String, accessToken: String) async throws -> String {
+        await refreshCapability(accessToken: accessToken)
+        guard migrationApplied else { return "" }
+        var request = URLRequest(url: base.appendingPathComponent(WatchSyncRequests.openAttemptPath()))
+        request.httpMethod = "POST"
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "p_client": clientId, "p_date": date, "p_day": dayId,
+        ])
+        let data = try await send(request)
+        let text = String(data: data, encoding: .utf8)?.trimmingCharacters(in: CharacterSet(charactersIn: "\"\n ")) ?? ""
+        if !text.isEmpty && text != "null" { rememberAttempt(text) }
+        return text == "null" ? "" : text
+    }
+
+    func startAttempt(clientId: String, date: String, dayId: String, programId: String, attemptId: String, accessToken: String) async throws -> String {
+        await refreshCapability(accessToken: accessToken)
+        guard migrationApplied else { return attemptId }
+        var request = URLRequest(url: base.appendingPathComponent(WatchSyncRequests.startAttemptPath()))
+        request.httpMethod = "POST"
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: WatchSyncRequests.startAttemptBody(
+            clientId: clientId, date: date, dayId: dayId, programId: programId, attemptId: attemptId,
+            startedAt: ISO8601DateFormatter().string(from: Date())
+        ))
+        let data = try await send(request)
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let canonical = WatchSyncRequests.canonicalAttemptId(json)
+        if !canonical.isEmpty { rememberAttempt(canonical) }
+        return canonical.isEmpty ? attemptId : canonical
+    }
+
+    func endAttempt(attemptId: String, accessToken: String) async throws {
+        await refreshCapability(accessToken: accessToken)
+        guard migrationApplied, !attemptId.isEmpty else { return }
+        var request = URLRequest(url: base.appendingPathComponent(WatchSyncRequests.endAttemptPath()))
+        request.httpMethod = "POST"
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["p_attempt_id": attemptId])
+        _ = try await send(request)
     }
 
     func flush(ops: [OutboxOp], accessToken: String) async throws {

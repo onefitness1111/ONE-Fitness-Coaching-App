@@ -13,6 +13,7 @@ import "../../data/cache/bootstrap_cache.dart";
 import "../../data/providers/dashboard_load.dart";
 import "streamed_upload.dart";
 import "../utils/coach_merit_badge_utils.dart";
+import "../watch/watch_sync_capability.dart";
 import "../utils/image_shrink.dart";
 import "../nutrition/plate_weight.dart";
 import "../coach/coach_public_stats.dart";
@@ -3926,20 +3927,31 @@ class SupabaseService {
       final payload = _workoutLogToJson(entry);
       if (entry.watchShared) {
         payload["watchShared"] = true;
-        await client.rpc("append_watch_workout_log", params: {
-          "p_client": profileId,
-          "p_entry": payload,
-        });
+        final on = await WatchSyncCapability.reprobe();
+        if (on) {
+          await client.rpc("append_watch_workout_log", params: {
+            "p_client": profileId,
+            "p_entry": payload,
+          });
+        } else {
+          // Capability is confirmed off, including after rollback.
+          await client.rpc("append_workout_log", params: {
+            "p_client": profileId,
+            "p_entry": payload,
+          });
+        }
       } else {
         await client.rpc("append_workout_log", params: {
           "p_client": profileId,
           "p_entry": payload,
         });
       }
-    } catch (_) {
+    } catch (error) {
       // A shared or conflict-prone save must not fall back to rewriting the
       // whole workout list. Ordinary no-watch saves keep the legacy fallback.
-      if (entry.watchShared) rethrow;
+      // While capability is on, an authorization rejection stays a failure.
+      if (entry.watchShared && WatchSyncCapability.cached == true) rethrow;
+      if (entry.watchShared && WatchSyncCapability.cached != false) rethrow;
       final current = await loadClientRecord(profileId);
       final next = [...current.workoutLogs.where((l) => l.id != entry.id), entry];
       await updateClientWorkoutLogs(profileId, next);
