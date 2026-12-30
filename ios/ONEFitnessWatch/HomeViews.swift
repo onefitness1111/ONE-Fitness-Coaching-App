@@ -21,6 +21,11 @@ struct HomeView: View {
                 if store.syncStatus == .heldChanges {
                     WatchGhostButton(title: "Couldn't save") { store.showRejectedChanges = true }
                 }
+                if let message = store.statusMessage, !message.isEmpty {
+                    Text(message)
+                        .font(.system(size: 12))
+                        .foregroundStyle(WatchTheme.mute)
+                }
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
@@ -38,6 +43,12 @@ struct ChooseDayView: View {
                 Text("Choose Workout Day")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(WatchTheme.txt)
+                    .onAppear { store.refreshProgramsIfNeeded(force: true) }
+                if store.programs.filter({ $0.status == "active" }).allSatisfy({ CycleLogic.choosableDays(program: $0).isEmpty }) {
+                    Text("No workout day is ready.")
+                        .font(.system(size: 12))
+                        .foregroundStyle(WatchTheme.mute)
+                }
                 ForEach(store.programs.filter { $0.status == "active" }) { program in
                     ForEach(CycleLogic.choosableDays(program: program)) { day in
                         Button {

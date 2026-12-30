@@ -38,13 +38,15 @@ struct ExerciseView: View {
                     VStack(spacing: gap) {
                         Spacer(minLength: 0)
                         infoBlock(engine: engine, exercise: exercise)
-                        if engine.currentExercise.map(WorkoutRules.logKind) == .boxing
-                            || engine.currentExercise.map(WorkoutRules.logKind) == .timed
+                        if engine.displayedExercise.map(WorkoutRules.logKind) == .boxing
                             || engine.day?.boxing != nil {
                             timedAndBoxingControls(available: geo.size)
                         } else {
                             valuesRow(engine: engine)
                                 .padding(.bottom, max(4, gap))
+                            if engine.displayedExercise.map(WorkoutRules.logKind) == .timed {
+                                timedAndBoxingControls(available: geo.size)
+                            }
                             if engine.prescribedSetsComplete() && store.editingField == nil {
                                 WatchPrimaryButton(title: "Finish Workout") { store.requestFinish() }
                             } else {
@@ -118,7 +120,7 @@ struct ExerciseView: View {
                         .accessibilityHidden(true)
                 }
                 Text(engine.day?.boxing == nil
-                     ? "Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)"
+                     ? "Exercise \(engine.displayedExerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.currentDraftSetNum) of \(exercise?.prescribedSets ?? 0)"
                      : "Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count)")
                     .font(.system(size: WatchScale.meta))
                     .foregroundStyle(WatchTheme.mute)
@@ -188,12 +190,12 @@ struct ExerciseView: View {
     }
 
     private func completedCount(_ engine: SessionEngine) -> Int {
-        guard let exercise = engine.currentExercise else { return 0 }
+        guard let exercise = engine.displayedExercise ?? engine.currentExercise else { return 0 }
         return (1...max(exercise.prescribedSets, 1)).filter { engine.logged[exercise.id]?[$0]?.completed == true }.count
     }
 
     private func valuesRow(engine: SessionEngine) -> some View {
-        let kind = engine.currentExercise.map(WorkoutRules.logKind) ?? .strength
+        let kind = engine.displayedExercise.map(WorkoutRules.logKind) ?? .strength
         return HStack(spacing: 0) {
             switch kind {
             case .strength, .bodyweight:
@@ -203,8 +205,8 @@ struct ExerciseView: View {
                     valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine))
                 }
             case .timed, .boxing:
-                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.currentExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil)
-                if let distance = engine.currentExercise?.distance, !distance.isEmpty {
+                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.displayedExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil)
+                if let distance = engine.displayedExercise?.distance, !distance.isEmpty {
                     divider
                     valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? distance, confirmed: engine.currentDraft().distance != nil)
                 }
@@ -214,7 +216,7 @@ struct ExerciseView: View {
                 valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? engine.currentExercise?.distance ?? "—", confirmed: engine.currentDraft().distance != nil)
             }
         }
-        .frame(height: WatchScale.numeral + 18)
+        .frame(height: (engine.displayedExercise.map(WorkoutRules.logKind) == .timed ? min(WatchScale.numeral, 28) : WatchScale.numeral) + 18)
     }
 
     private var divider: some View {
@@ -249,7 +251,7 @@ struct ExerciseView: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(.plain)
-        .simultaneousGesture(LongPressGesture().onEnded { _ in store.recall(field) })
+        .highPriorityGesture(LongPressGesture().onEnded { _ in store.recall(field) })
         .accessibilityLabel("\(unit) \(text)")
         .accessibilityAdjustableAction { direction in
             store.beginEdit(field)
@@ -348,8 +350,9 @@ struct ExerciseView: View {
                 HStack(spacing: 4) {
                     ForEach(done, id: \.self) { number in
                         Button("Set \(number)") {
+                            store.editingField = nil
                             store.engine.openCompletedSet(number)
-                            store.objectWillChange.send()
+                            store.changed()
                         }
                         .font(.system(size: 11))
                         .foregroundStyle(WatchTheme.mute)
@@ -391,6 +394,8 @@ struct ExerciseView: View {
                 .padding(.bottom, WatchScale.gap(in: available))
             if store.boxingPhase == "done" {
                 WatchPrimaryButton(title: "Done") { store.finishBoxingDay() }
+            } else if store.boxingPhase == "break" {
+                WatchPrimaryButton(title: "Skip break") { store.skipBoxingPhase() }
             } else if store.boxingTimerRunning {
                 WatchPrimaryButton(title: "Complete round") { store.completeBoxingRound() }
                 WatchGhostButton(title: "Skip") { store.skipBoxingPhase() }
@@ -398,10 +403,6 @@ struct ExerciseView: View {
                 WatchPrimaryButton(title: "Start round") { store.startBoxingTimer() }
                 WatchGhostButton(title: "Complete round") { store.completeBoxingRound() }
             }
-        }
-        if kind == .timed {
-            WatchPrimaryButton(title: "Log Set") { store.logSet() }
-                .padding(.top, 4)
         }
     }
 }

@@ -128,6 +128,16 @@ public final class WatchRuntime: @unchecked Sendable {
             return
         }
         if engine.attempt?.id == attemptId, engine.phase == .active || engine.phase == .paused { return }
+        if engine.phase == .active || engine.phase == .paused || engine.phase == .finishing {
+            sync.rememberPendingStart(PendingStart(
+                programId: programId,
+                dayId: dayId,
+                attemptId: attemptId,
+                clientId: senderClientId,
+                generation: generation
+            ))
+            return
+        }
         start(program: program, day: day, attemptId: attemptId)
     }
 
@@ -135,7 +145,8 @@ public final class WatchRuntime: @unchecked Sendable {
         self.programs = programs
         self.history = history
         persistPrograms()
-        if let pending = sync.takePendingStart(clientId: clientId, generation: generation) {
+        let workoutOpen = engine.phase == .active || engine.phase == .paused || engine.phase == .finishing
+        if !workoutOpen, let pending = sync.takePendingStart(clientId: clientId, generation: generation) {
             applyRemoteStart(
                 programId: pending.programId,
                 dayId: pending.dayId,

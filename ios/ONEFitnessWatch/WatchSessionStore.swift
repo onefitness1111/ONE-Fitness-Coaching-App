@@ -41,6 +41,11 @@ final class UserDefaultsStorage: WatchStorage {
 
 @MainActor
 final class WatchSessionStore: ObservableObject {
+    /// One place for SwiftUI updates after a store or runtime mutation.
+    func changed() {
+        objectWillChange.send()
+    }
+
     static weak var sharedForLaunch: WatchSessionStore?
     let runtime: WatchRuntime
     var engine: SessionEngine {
@@ -216,6 +221,7 @@ final class WatchSessionStore: ObservableObject {
         guard let program = CycleLogic.activeProgram(in: programs),
               let day = CycleLogic.nextCommittedDay(program: program, logs: history) else {
             statusMessage = "No workout day is ready."
+            changed()
             return
         }
         start(program: program, day: day)
@@ -230,7 +236,7 @@ final class WatchSessionStore: ObservableObject {
         WatchConnectivityBridge.shared.sendSession()
         startLivePoll()
         haptic(.click)
-        objectWillChange.send()
+        changed()
         refreshTips()
     }
 
@@ -238,7 +244,7 @@ final class WatchSessionStore: ObservableObject {
         engine.resumeExisting()
         persist()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func logSet() {
@@ -258,46 +264,48 @@ final class WatchSessionStore: ObservableObject {
             ) else {
                 logSetHint = "Start the timer, stop it, or edit the time, then tap Log Set."
                 haptic(.retry)
-                objectWillChange.send()
+                changed()
                 return
             }
             engine.editTime(WorkoutRules.formatRestClock(elapsed))
         }
         if engine.logSet() {
+            editingField = nil
             runtime.clearExerciseTimer()
             logSetHint = nil
             haptic(.success)
             persist()
             flushOutbox()
             WatchConnectivityBridge.shared.sendSession()
-            objectWillChange.send()
+            changed()
             refreshTips()
             startLivePoll()
         } else {
             logSetHint = unavailableLogReason()
             haptic(.retry)
-            objectWillChange.send()
+            changed()
         }
     }
 
     func undo() {
+        editingField = nil
         engine.undoLastSet()
         persist()
         flushOutbox()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func skipRest() {
         engine.skipRest()
         persist()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func requestFinish() {
         engine.requestFinish()
-        objectWillChange.send()
+        changed()
     }
 
     func leaveSummary() {
@@ -305,13 +313,13 @@ final class WatchSessionStore: ObservableObject {
         runtime.leaveSummary()
         showMetrics = false
         persist()
-        objectWillChange.send()
+        changed()
         flushOutbox()
     }
 
     func cancelFinish() {
         engine.cancelFinish()
-        objectWillChange.send()
+        changed()
     }
 
     func pause() {
@@ -320,6 +328,7 @@ final class WatchSessionStore: ObservableObject {
         HealthWorkoutController.shared.pause()
         persist()
         haptic(.click)
+        changed()
     }
 
     func resumeFromPause() {
@@ -328,6 +337,7 @@ final class WatchSessionStore: ObservableObject {
         HealthWorkoutController.shared.resume()
         persist()
         haptic(.click)
+        changed()
     }
 
     func confirmFinish(early: Bool) {
@@ -338,7 +348,7 @@ final class WatchSessionStore: ObservableObject {
         if await runtime.finishAfterReconcile(early: early, heartRate: heartRate, calories: calories) != nil {
             flushOutbox()
             haptic(.success)
-            objectWillChange.send()
+            changed()
         }
     }
 
@@ -384,7 +394,7 @@ final class WatchSessionStore: ObservableObject {
             if exerciseTimerRunning { stopExerciseTimer(writeElapsed: false) }
             engine.editTime(WorkoutRules.formatRestClock(Int(crownValue.rounded())))
         case "distance":
-            engine.editDistance(String(format: "%.0f m", crownValue))
+            engine.editDistance(distanceText(crownValue))
         default:
             break
         }
@@ -400,16 +410,20 @@ final class WatchSessionStore: ObservableObject {
 
     func recall(_ field: String) {
         if engine.recall(field: field) {
+            editingField = nil
             haptic(.click)
             persist()
+            changed()
         }
     }
 
     func swipe(_ delta: Int) {
+        editingField = nil
         engine.swipeBy(delta)
         persist()
         haptic(.click)
         refreshTips()
+        changed()
     }
 
     func tick() {
@@ -420,12 +434,12 @@ final class WatchSessionStore: ObservableObject {
         }
         runtime.tickExerciseTimer()
         runtime.tickBoxing()
-        objectWillChange.send()
+        changed()
     }
 
     func skipBoxingPhase() {
         runtime.skipBoxingPhase()
-        objectWillChange.send()
+        changed()
     }
 
     func logBoxingRounds() {
@@ -435,35 +449,36 @@ final class WatchSessionStore: ObservableObject {
     func finishBoxingDay() {
         guard runtime.finishBoxingDay() else {
             logSetHint = "Finish a round, then log it."
-            objectWillChange.send()
+            changed()
             return
         }
         flushOutbox()
-        objectWillChange.send()
+        requestFinish()
+        changed()
     }
 
     func completeBoxingRound() {
         runtime.completeBoxingRound()
         haptic(.success)
-        objectWillChange.send()
+        changed()
     }
 
     func startBoxingTimer() {
         runtime.startBoxingTimer()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func startExerciseTimer() {
         runtime.startExerciseTimer()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func stopExerciseTimer(writeElapsed: Bool = true) {
         runtime.stopExerciseTimer(writeElapsed: writeElapsed)
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func refreshTips() {
@@ -472,7 +487,7 @@ final class WatchSessionStore: ObservableObject {
             return
         }
         tips.consider(currentMoment())
-        objectWillChange.send()
+        changed()
     }
 
     func dismissTip() {
@@ -493,14 +508,14 @@ final class WatchSessionStore: ObservableObject {
         tips.skipAllTips()
         persistTips()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func replayTip(_ tip: WatchTip) {
         showHelp = false
         tips.replay(tip)
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func resetTips() {
@@ -589,7 +604,7 @@ final class WatchSessionStore: ObservableObject {
 
     func previewSupersetPartner(_ preview: Bool) {
         engine.setCrownPreview(preview)
-        objectWillChange.send()
+        changed()
     }
 
     func commitCrownPreview() {
@@ -598,21 +613,25 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func applyRemoteStart(programId: String, dayId: String, attemptId: String, senderClientId: String) {
+        let known = programs.contains { program in
+            program.id == programId && program.programDays.contains { $0.id == dayId }
+        }
+        if !known { refreshProgramsIfNeeded(force: true) }
         runtime.applyRemoteStart(programId: programId, dayId: dayId, attemptId: attemptId, senderClientId: senderClientId)
         startLivePoll()
         Task { await pullLiveSets(jump: true) }
-        objectWillChange.send()
+        changed()
     }
 
     func applyRemoteFinish(attemptId: String, senderClientId: String = "") {
         runtime.applyRemoteFinish(attemptId: attemptId, senderClientId: senderClientId, heartRate: heartRate, calories: calories)
         flushOutbox()
-        objectWillChange.send()
+        changed()
     }
 
     func applyPrograms(_ programs: [SavedProgram], history: [WorkoutLogEntry] = []) {
         runtime.applyPrograms(programs, history: history.isEmpty ? runtime.history : history)
-        objectWillChange.send()
+        changed()
     }
 
     func applyAuth(clientId: String, accessToken: String, prefs: WeightLoggingPrefs? = nil) {
@@ -629,7 +648,7 @@ final class WatchSessionStore: ObservableObject {
             }
             flushOutbox()
         }
-        objectWillChange.send()
+        changed()
     }
 
     func clearSession() {
@@ -639,7 +658,7 @@ final class WatchSessionStore: ObservableObject {
         KeychainStore.delete(account: "access")
         KeychainStore.delete(account: "refresh")
         livePoll?.invalidate()
-        objectWillChange.send()
+        changed()
     }
 
     func startLivePoll() {
@@ -655,7 +674,7 @@ final class WatchSessionStore: ObservableObject {
     func pullLiveSets(jump: Bool = false) async {
         guard !sampleData, !testAccountData else { return }
         await runtime.pullLiveSets(jump: jump, editingField: editingField)
-        objectWillChange.send()
+        changed()
     }
 
     private static func parseDate(_ raw: Any?) -> Date? {
@@ -703,6 +722,7 @@ final class WatchSessionStore: ObservableObject {
             guard self.authGeneration == generation, self.clientId == account else { return }
             runtime.applyPrograms(payload.programs, history: payload.logs)
             runtime.refreshStatus()
+            changed()
         } catch {
             syncStatus = engine.pendingOps.isEmpty ? .savedLocally : .pendingSync
         }
@@ -729,7 +749,7 @@ final class WatchSessionStore: ObservableObject {
             for id in report.sentFinishes {
                 WatchConnectivityBridge.shared.sendFinish(attemptId: id)
             }
-            objectWillChange.send()
+            changed()
         }
     }
 
@@ -737,13 +757,13 @@ final class WatchSessionStore: ObservableObject {
         runtime.retryDeadLetters()
         showRejectedChanges = false
         flushOutbox()
-        objectWillChange.send()
+        changed()
     }
 
     func dismissRejectedChanges() {
         runtime.dismissDeadLetters()
         showRejectedChanges = false
-        objectWillChange.send()
+        changed()
     }
 
     private func startPathMonitor() {
@@ -868,9 +888,17 @@ final class WatchSessionStore: ObservableObject {
             start(program: program, day: day)
             beginEdit("weight")
             crownValue = engine.placeholderWeightLbs() ?? 0
-        case "superset":
+        case "superset", "superset-preview":
             start(program: program, day: day)
             if let index = day.exercises.firstIndex(where: { WorkoutRules.supersetPosition(exercises: day.exercises, index: day.exercises.firstIndex(of: $0) ?? 0) != nil }) {
+                engine.swipeToExercise(index)
+            }
+            if scene == "superset-preview" {
+                previewSupersetPartner(true)
+            }
+        case "timed":
+            start(program: program, day: day)
+            if let index = day.exercises.firstIndex(where: { WorkoutRules.logKind($0) == .timed }) {
                 engine.swipeToExercise(index)
             }
         case "unilateral-first":
@@ -1010,7 +1038,7 @@ final class WatchSessionStore: ObservableObject {
         default:
             break
         }
-        objectWillChange.send()
+        changed()
     }
 
     private func startUnilateral(program: SavedProgram) {
@@ -1067,6 +1095,21 @@ final class WatchSessionStore: ObservableObject {
 
     private func parseSeconds(_ raw: String?) -> Int? {
         WorkoutRules.parseRestSeconds(raw)
+    }
+
+    private func distanceText(_ value: Double) -> String {
+        let prescribed = engine.displayedExercise?.distance ?? engine.currentExercise?.distance ?? ""
+        let unit = prescribed.drop(while: { $0.isNumber || $0 == "." || $0 == " " })
+        let suffix = unit.isEmpty ? "m" : String(unit)
+        return String(format: "%.0f %@", value, suffix)
+    }
+
+    private var lastProgramRefresh = Date.distantPast
+
+    func refreshProgramsIfNeeded(force: Bool = false) {
+        if !force, Date().timeIntervalSince(lastProgramRefresh) < 30 { return }
+        lastProgramRefresh = Date()
+        Task { await refreshFromBackendIfPossible() }
     }
 
     private func parseDistance(_ raw: String?) -> Double? {

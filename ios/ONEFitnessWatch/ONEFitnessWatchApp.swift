@@ -30,6 +30,7 @@ struct ONEFitnessWatchApp: App {
 
 struct RootView: View {
     @EnvironmentObject var store: WatchSessionStore
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -88,6 +89,9 @@ struct RootView: View {
         .onChange(of: store.editingField) { _ in store.refreshTips() }
         .onChange(of: store.chooseDay) { _ in store.refreshTips() }
         .onChange(of: store.showMetrics) { _ in store.refreshTips() }
+        .onChange(of: scenePhase) { phase in
+            if phase == .active { store.refreshProgramsIfNeeded() }
+        }
     }
 }
 

@@ -62,11 +62,16 @@ public final class SessionEngine: @unchecked Sendable {
         return exercises[exerciseIndex]
     }
 
-    public var displayedExercise: ExercisePrescription? {
+    public var displayedExerciseIndex: Int {
         if crownPreviewPartner, let partner = partnerIndex, exercises.indices.contains(partner) {
-            return exercises[partner]
+            return partner
         }
-        return currentExercise
+        return exerciseIndex
+    }
+
+    public var displayedExercise: ExercisePrescription? {
+        guard exercises.indices.contains(displayedExerciseIndex) else { return currentExercise }
+        return exercises[displayedExerciseIndex]
     }
 
     public var partnerIndex: Int? {
@@ -74,7 +79,7 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public var supersetLabel: String? {
-        guard let pos = WorkoutRules.supersetPosition(exercises: exercises, index: exerciseIndex) else {
+        guard let pos = WorkoutRules.supersetPosition(exercises: exercises, index: displayedExerciseIndex) else {
             return nil
         }
         return "SUPERSET · \(pos.letter) of \(Self.letter(pos.count))"
@@ -287,9 +292,10 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public func placeholderReps() -> Int? {
-        guard let exercise = currentExercise else { return nil }
+        guard let exercise = displayedExercise ?? currentExercise else { return nil }
         if let draft = currentDraft().reps { return draft }
-        if setNum <= 1 {
+        let number = displayedSetNum(for: exercise)
+        if number <= 1 {
             return WorkoutRules.previousPerformance(
                 logs: history,
                 exercise: exercise,
@@ -297,12 +303,13 @@ public final class SessionEngine: @unchecked Sendable {
                 dayId: day?.id
             )?.reps ?? (exercise.reps > 0 ? exercise.reps : nil)
         }
-        return logged[exercise.id]?[setNum - 1]?.completedReps ?? (exercise.reps > 0 ? exercise.reps : nil)
+        return logged[exercise.id]?[number - 1]?.completedReps ?? (exercise.reps > 0 ? exercise.reps : nil)
     }
 
     public func placeholderWeightLbs() -> Double? {
-        guard let exercise = currentExercise else { return nil }
+        guard let exercise = displayedExercise ?? currentExercise else { return nil }
         if let draft = currentDraft().weightLbs { return draft }
+        let setNum = displayedSetNum(for: exercise)
         if setNum <= 1 {
             if let last = WorkoutRules.previousPerformance(
                 logs: history,
@@ -756,6 +763,11 @@ public final class SessionEngine: @unchecked Sendable {
         return true
     }
 
+    public var currentDraftSetNum: Int {
+        guard let exercise = displayedExercise ?? currentExercise else { return setNum }
+        return displayedSetNum(for: exercise)
+    }
+
     public func currentDraft() -> SetDraft {
         guard let exercise = displayedExercise ?? currentExercise else { return SetDraft() }
         let number = displayedSetNum(for: exercise)
@@ -795,8 +807,9 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public func sideLabel() -> String? {
-        guard currentExercise?.isUnilateral == true else { return nil }
-        return side == .first ? "First Side" : "Other Side"
+        guard let exercise = displayedExercise, exercise.isUnilateral else { return nil }
+        let shown = displayedSide(for: exercise)
+        return shown == .first ? "First Side" : "Other Side"
     }
 
     // MARK: - Private
@@ -838,6 +851,7 @@ public final class SessionEngine: @unchecked Sendable {
             var other = SetDraft()
             other.reps = draft.reps
             other.weightLbs = draft.weightLbs
+            other.time = draft.time
             drafts[draftKey(exercise.id, setNum, .other)] = other
             return true
         }
