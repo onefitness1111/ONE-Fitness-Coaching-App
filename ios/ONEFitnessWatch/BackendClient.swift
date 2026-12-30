@@ -134,7 +134,8 @@ final class BackendClient {
                 laterality: ex["laterality"] as? String ?? "bilateral",
                 supersetId: ex["supersetId"] as? String,
                 rounds: ex["rounds"] as? Int,
-                boxingDrill: ex["boxingDrill"] as? Bool ?? false
+                boxingDrill: ex["boxingDrill"] as? Bool ?? false,
+                equipment: Self.equipment(from: ex)
             )
         }
         return ProgramDay(
@@ -182,5 +183,14 @@ final class BackendClient {
                 durationMin: item["durationMin"] as? Int
             )
         }
+    }
+
+    private static func equipment(from exercise: [String: Any]) -> [String] {
+        if let list = exercise["equipment"] as? [String] { return list }
+        if let list = exercise["equipmentIds"] as? [String] { return list }
+        let details = exercise["details"] as? [String: Any]
+        let library = details?["library"] as? [String: Any]
+        if let list = library?["equipment"] as? [String] { return list }
+        return []
     }
 }

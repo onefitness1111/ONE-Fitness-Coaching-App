@@ -97,6 +97,7 @@ struct ChooseDayView: View {
 
 struct SyncChip: View {
     let status: SyncStatus
+    var compact: Bool = false
 
     var label: String {
         switch status {
@@ -108,10 +109,10 @@ struct SyncChip: View {
 
     var body: some View {
         Text(label)
-            .font(WatchTheme.body(10))
+            .font(WatchTheme.body(compact ? 9 : 10))
             .foregroundStyle(status == .pendingSync ? WatchTheme.warning : WatchTheme.txt)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 2)
+            .padding(.horizontal, compact ? 4 : 6)
+            .padding(.vertical, compact ? 1 : 2)
             .overlay(
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(status == .pendingSync ? WatchTheme.warning : WatchTheme.line, lineWidth: 1)

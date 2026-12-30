@@ -11,6 +11,7 @@ Native watchOS SwiftUI app, companion to the existing Flutter iPhone app.
 - Sets save locally first, then queue `upsert_live_set`. Offline edits stay pending until the network returns.
 - HealthKit runs a strength-training workout session for heart rate, elapsed time, and estimated calories. Watch Connectivity carries workout identity and auth. HealthKit mirroring is started when the OS supports it.
 - iPhone Start Workout sends the same attempt id to the paired watch. Phone logging is unchanged when no watch is present.
+- The exercise screen shows a centered equipment icon row under the exercise name. Icons are white line art with no gold. The mapping lives in `EquipmentMap`. The iPhone app could reuse those icons later. This PR does not change the phone.
 
 ## Minimum versions
 

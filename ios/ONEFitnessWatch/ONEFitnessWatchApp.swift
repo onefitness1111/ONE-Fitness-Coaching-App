@@ -17,34 +17,54 @@ struct RootView: View {
     @EnvironmentObject var store: WatchSessionStore
 
     var body: some View {
-        ZStack {
-            WatchTheme.bg.ignoresSafeArea()
-            VStack(spacing: 2) {
-                if store.tips.current?.isFullScreen != true, let hint = store.tips.hint {
-                    HintBanner(tip: hint)
-                }
-                Group {
-                    if !store.signedIn && !store.sampleData && !store.testAccountData {
-                        SignInView()
-                    } else if store.engine.phase == .summary {
-                        SummaryView()
-                    } else if store.engine.phase == .finishing {
-                        FinishConfirmView()
-                    } else if store.engine.phase == .paused {
-                        PauseView()
-                    } else if store.showingWorkout {
-                        WorkoutPager()
-                    } else if store.chooseDay {
-                        ChooseDayView()
-                    } else if store.showHelp {
-                        HelpView()
-                    } else {
-                        HomeView()
+        NavigationStack {
+            ZStack {
+                WatchTheme.bg.ignoresSafeArea()
+                VStack(spacing: 2) {
+                    if store.tips.current?.isFullScreen != true, let hint = store.tips.hint {
+                        HintBanner(tip: hint)
+                    }
+                    Group {
+                        if !store.signedIn && !store.sampleData && !store.testAccountData {
+                            SignInView()
+                        } else if store.engine.phase == .summary {
+                            SummaryView()
+                        } else if store.engine.phase == .finishing {
+                            FinishConfirmView()
+                        } else if store.engine.phase == .paused {
+                            PauseView()
+                        } else if store.showingWorkout {
+                            WorkoutPager()
+                        } else if store.chooseDay {
+                            ChooseDayView()
+                        } else if store.showHelp {
+                            HelpView()
+                        } else {
+                            HomeView()
+                        }
                     }
                 }
+                if let tip = store.tips.current, tip.isFullScreen {
+                    TipOverlay(tip: tip)
+                }
+                if let label = store.bannerLabel {
+                    VStack {
+                        Spacer()
+                        Text(label)
+                            .font(WatchTheme.body(6))
+                            .foregroundStyle(WatchTheme.warning.opacity(0.7))
+                            .padding(.bottom, 1)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
             }
-            if let tip = store.tips.current, tip.isFullScreen {
-                TipOverlay(tip: tip)
+            .toolbar {
+                if store.showingWorkout {
+                    ToolbarItem(placement: .topBarLeading) {
+                        SyncChip(status: store.syncStatus, compact: true)
+                    }
+                }
             }
         }
         .animation(WatchTheme.luxury, value: store.engine.phase)

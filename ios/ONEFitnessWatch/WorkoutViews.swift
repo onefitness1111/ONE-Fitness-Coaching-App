@@ -24,56 +24,64 @@ struct ExerciseView: View {
         let exercise = engine.displayedExercise
         ScrollView {
         VStack(alignment: .leading, spacing: 3) {
-            if let label = store.bannerLabel { SampleBanner(label: label) }
             if store.handoffFromPhone {
                 Text("Started on iPhone")
                     .font(WatchTheme.body(11))
                     .foregroundStyle(WatchTheme.accent)
             }
-            HStack(alignment: .top, spacing: 6) {
-                SyncChip(status: store.syncStatus)
-                Spacer(minLength: 8)
-                if engine.superSetCrownLabel != nil {
-                    VStack(alignment: .trailing, spacing: 0) {
-                        Text("SUPER")
-                        Text("SET")
+            if engine.supersetLabel != nil || engine.superSetCrownLabel != nil {
+                ZStack {
+                    if let label = engine.supersetLabel {
+                        Text(label)
+                            .font(WatchTheme.body(10))
+                            .tracking(0.4)
+                            .foregroundStyle(WatchTheme.mute)
+                            .multilineTextAlignment(.center)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                            .frame(maxWidth: .infinity)
                     }
-                    .font(WatchTheme.body(8))
-                    .foregroundStyle(WatchTheme.accent)
-                    .fixedSize(horizontal: true, vertical: true)
-                    .padding(.trailing, 12)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("SUPER SET")
+                    if engine.superSetCrownLabel != nil {
+                        HStack {
+                            Spacer(minLength: 8)
+                            VStack(alignment: .trailing, spacing: 0) {
+                                Text("SUPER")
+                                Text("SET")
+                            }
+                            .font(WatchTheme.body(8))
+                            .foregroundStyle(WatchTheme.accent)
+                            .fixedSize(horizontal: true, vertical: true)
+                            .padding(.trailing, 10)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("SUPER SET")
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
-            VStack(spacing: 2) {
-                if let label = engine.supersetLabel {
-                    Text(label)
-                        .font(WatchTheme.body(10))
-                        .tracking(0.4)
-                        .foregroundStyle(WatchTheme.mute)
-                        .multilineTextAlignment(.center)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
-                }
-                Text(exercise?.name ?? "")
-                    .font(WatchTheme.title(15))
-                    .foregroundStyle(WatchTheme.txt)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)")
-                    .font(WatchTheme.body(11))
-                    .foregroundStyle(WatchTheme.mute)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity)
-            if let side = engine.sideLabel() {
-                Text(side)
-                    .font(WatchTheme.title(12))
-                    .foregroundStyle(WatchTheme.accent)
-            }
+            Text(exercise?.name ?? "")
+                .font(WatchTheme.title(15))
+                .foregroundStyle(WatchTheme.txt)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+            EquipmentIconRow(icons: EquipmentMap.icons(
+                equipment: exercise?.equipment ?? [],
+                name: exercise?.name ?? "",
+                boxingDrill: exercise?.boxingDrill == true
+            ))
+            Text("Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)")
+                .font(WatchTheme.body(11))
+                .foregroundStyle(WatchTheme.mute)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+            Text(engine.sideLabel() ?? " ")
+                .font(WatchTheme.title(12))
+                .foregroundStyle(WatchTheme.accent)
+                .opacity(engine.sideLabel() == nil ? 0 : 1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityHidden(engine.sideLabel() == nil)
             if engine.restRunning || (engine.restRemaining ?? 0) > 0 {
                 RestBanner()
             }
