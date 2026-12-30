@@ -1,5 +1,5 @@
 package audit runner
-started 2026-12-30T23:22:40Z
+started 2026-12-30T23:44:21Z
 
 == purchase identity ==
 purchase identity runner
@@ -255,8 +255,8 @@ DO
 NOTIFY
 ALTER TABLE
 psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:28: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
-ALTER TABLE
 psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:36: NOTICE:  relation "session_feature_flags" already exists, skipping
+ALTER TABLE
 CREATE TABLE
 INSERT 0 0
 ALTER TABLE
@@ -751,19 +751,19 @@ INSERT 0 1
 INSERT 0 1
 concurrency: both purchases kept their own write (a,b)
 compare-and-swap: stale plans list refused
-✔ changing nothing is not required to cancel one membership (7.31583ms)
-✔ cancelling the other membership leaves the primary (0.153599ms)
-✔ a legacy cancel key still matches after the entry id is stored (0.162615ms)
-✔ a key that matches no purchase is rejected (1.196116ms)
-✔ the deployed cancel key is still the entry id when one is stored (0.177786ms)
-✔ legacy slot subscription fallback stays on a membership (0.191508ms)
-✔ admin cancel bills the requested purchase and does not swallow Stripe failure (0.764962ms)
-✔ a package cancel names the package, and a slot cancel can omit the plan (0.264537ms)
-✔ client cancel refuses a key that belongs to another plan (0.127084ms)
-✔ renewal checkout counts one purchase and keys payment by that purchase (0.140798ms)
-✔ alert delivery rechecks the flag and releases a failed push (0.104655ms)
-✔ patched renewal worker keeps catalog price and purchase-level payment lookup (0.100678ms)
-✔ a secondary package key does not resolve to the membership (0.197308ms)
+✔ changing nothing is not required to cancel one membership (7.16387ms)
+✔ cancelling the other membership leaves the primary (0.166189ms)
+✔ a legacy cancel key still matches after the entry id is stored (0.160178ms)
+✔ a key that matches no purchase is rejected (1.006273ms)
+✔ the deployed cancel key is still the entry id when one is stored (0.177975ms)
+✔ legacy slot subscription fallback stays on a membership (0.19008ms)
+✔ admin cancel bills the requested purchase and does not swallow Stripe failure (0.718546ms)
+✔ a package cancel names the package, and a slot cancel can omit the plan (0.26673ms)
+✔ client cancel refuses a key that belongs to another plan (0.128196ms)
+✔ renewal checkout counts one purchase and keys payment by that purchase (0.162609ms)
+✔ alert delivery rechecks the flag and releases a failed push (0.112096ms)
+✔ patched renewal worker keeps catalog price and purchase-level payment lookup (0.11342ms)
+✔ a secondary package key does not resolve to the membership (0.263022ms)
 ℹ tests 13
 ℹ suites 0
 ℹ pass 13
@@ -771,8 +771,1097 @@ compare-and-swap: stale plans list refused
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 63.374321
+ℹ duration_ms 60.014508
 handler contracts: passed
+
+== purchase key contract and session review blockers ==
+NOTICE:  database "audit_purchase_key_contract" does not exist, skipping
+CREATE SCHEMA
+CREATE FUNCTION
+CREATE FUNCTION
+DO
+DO
+DO
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE TABLE
+INSERT 0 1
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE TABLE
+INSERT 0 1
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+GRANT
+GRANT
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+UPDATE 0
+CREATE TABLE
+ALTER TABLE
+REVOKE
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+DROP FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+ backfill_package_booking_entries 
+----------------------------------
+                                0
+(1 row)
+
+DO
+ALTER TABLE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+DROP INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+ALTER TABLE
+REVOKE
+GRANT
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+DO
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+UPDATE 0
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+INSERT 0 0
+NOTIFY
+CREATE TABLE
+COPY 4
+DO
+INSERT 0 1
+INSERT 0 1
+DO
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+              set_config              
+--------------------------------------
+ 30000000-0000-0000-0000-000000000001
+(1 row)
+
+ set_config 
+------------
+ owner
+(1 row)
+
+ set_entry_sessions_remaining 
+------------------------------
+ 
+(1 row)
+
+DO
+INSERT 0 1
+INSERT 0 1
+INSERT 0 3
+              set_config              
+--------------------------------------
+ 30000000-0000-0000-0000-000000000088
+(1 row)
+
+ dismiss_package_renewal 
+-------------------------
+ 
+(1 row)
+
+DO
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+              set_config              
+--------------------------------------
+ 30000000-0000-0000-0000-000000000077
+(1 row)
+
+ dismiss_package_renewal 
+-------------------------
+ 
+(1 row)
+
+DO
+INSERT 0 1
+INSERT 0 1
+INSERT 0 2
+              set_config              
+--------------------------------------
+ 30000000-0000-0000-0000-000000000066
+(1 row)
+
+ dismiss_package_renewal 
+-------------------------
+ 
+(1 row)
+
+ dismiss_package_renewal 
+-------------------------
+ 
+(1 row)
+
+DO
+INSERT 0 1
+INSERT 0 1
+GRANT
+GRANT
+GRANT
+GRANT
+SET
+  set_config   
+---------------
+ authenticated
+(1 row)
+
+              set_config              
+--------------------------------------
+ 30000000-0000-0000-0000-000000000001
+(1 row)
+
+ set_config 
+------------
+ owner
+(1 row)
+
+DO
+UPDATE 1
+RESET
+DO
+INSERT 0 1
+INSERT 0 1
+SET
+  set_config   
+---------------
+ authenticated
+(1 row)
+
+ set_config 
+------------
+ owner
+(1 row)
+
+DO
+UPDATE 1
+RESET
+DO
+INSERT 0 1
+INSERT 0 1
+SET
+  set_config   
+---------------
+ authenticated
+(1 row)
+
+ set_config 
+------------
+ owner
+(1 row)
+
+DO
+RESET
+DO
+            result            
+------------------------------
+ purchase key contract passed
+(1 row)
+
+purchase_key_contract: passed
+NOTICE:  database "audit_session_review_blockers" does not exist, skipping
+CREATE SCHEMA
+CREATE FUNCTION
+CREATE FUNCTION
+DO
+DO
+DO
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE TABLE
+INSERT 0 1
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+GRANT
+GRANT
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+UPDATE 0
+CREATE TABLE
+ALTER TABLE
+REVOKE
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+DROP FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+ backfill_package_booking_entries 
+----------------------------------
+                                0
+(1 row)
+
+DO
+ALTER TABLE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+DROP INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+ALTER TABLE
+REVOKE
+GRANT
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+DO
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+UPDATE 0
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+INSERT 0 0
+NOTIFY
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:67: NOTICE:  relation "session_feature_flags" already exists, skipping
+CREATE TABLE
+INSERT 0 0
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE TABLE
+COMMENT
+ALTER TABLE
+REVOKE
+GRANT
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+GRANT
+GRANT
+GRANT
+DO
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1072: NOTICE:  trigger "trg_sync_primary_on_client" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1080: NOTICE:  trigger "trg_sync_primary_on_booking" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+DO
+NOTIFY
+ALTER TABLE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:28: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
+ALTER TABLE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:36: NOTICE:  relation "session_feature_flags" already exists, skipping
+CREATE TABLE
+INSERT 0 0
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+ALTER TABLE
+ALTER TABLE
+DO
+CREATE TABLE
+COMMENT
+CREATE INDEX
+ALTER TABLE
+REVOKE
+DO
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:129: NOTICE:  policy "plan_session_adjustments_owner_select" for relation "public.plan_session_adjustments" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+COMMENT
+ALTER TABLE
+REVOKE
+DO
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:164: NOTICE:  policy "package_end_schedules_owner_select" for relation "public.package_end_schedules" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+COMMENT
+CREATE INDEX
+ALTER TABLE
+REVOKE
+DO
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+DROP FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1444: NOTICE:  trigger "trg_clients_session_state" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1479: NOTICE:  trigger "trg_bookings_session_state" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1546: NOTICE:  function public.dismiss_session_notice(text,date,text) does not exist, skipping
+DROP FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+DO
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1693: NOTICE:  trigger "trg_session_feature_flags" for relation "public.session_feature_flags" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+ALTER TABLE
+ALTER TABLE
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE TABLE
+ALTER TABLE
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1969: NOTICE:  session-low-alerts was not scheduled because functions_base_url is empty.
+ schedule_session_low_alerts 
+-----------------------------
+ 
+(1 row)
+
+NOTIFY
+UPDATE 1
+INSERT 0 6
+INSERT 0 2
+INSERT 0 1
+INSERT 0 6
+INSERT 0 2
+ refresh_client_session_state 
+------------------------------
+ 
+(1 row)
+
+DO
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+DO
+INSERT 0 1
+INSERT 0 2
+UPDATE 1
+ refresh_client_session_state 
+------------------------------
+ 
+(1 row)
+
+DO
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+DO
+UPDATE 1
+INSERT 0 1
+INSERT 0 1
+DO
+GRANT
+GRANT
+SET
+  set_config   
+---------------
+ authenticated
+(1 row)
+
+UPDATE 1
+RESET
+DO
+  set_config  
+--------------
+ service_role
+(1 row)
+
+              set_config              
+--------------------------------------
+ 10000000-0000-0000-0000-000000000001
+(1 row)
+
+ set_config 
+------------
+ owner
+(1 row)
+
+ set_entry_sessions_remaining 
+------------------------------
+ 
+(1 row)
+
+DO
+              result              
+----------------------------------
+ all review blocker checks passed
+(1 row)
+
+session_review_blockers: passed
+NOTICE:  database "audit_plan_save_snapshot" does not exist, skipping
+CREATE SCHEMA
+CREATE FUNCTION
+CREATE FUNCTION
+DO
+DO
+DO
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE INDEX
+CREATE TABLE
+CREATE TABLE
+CREATE TABLE
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE FUNCTION
+CREATE TRIGGER
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE TABLE
+INSERT 0 1
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+GRANT
+GRANT
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+UPDATE 0
+CREATE TABLE
+ALTER TABLE
+REVOKE
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+DROP FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+ backfill_package_booking_entries 
+----------------------------------
+                                0
+(1 row)
+
+DO
+ALTER TABLE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+ALTER TABLE
+ALTER TABLE
+ALTER TABLE
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+DROP INDEX
+CREATE INDEX
+CREATE TABLE
+CREATE INDEX
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+DROP POLICY
+CREATE POLICY
+CREATE TABLE
+ALTER TABLE
+REVOKE
+GRANT
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+DO
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+GRANT
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+UPDATE 0
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+INSERT 0 0
+NOTIFY
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:67: NOTICE:  relation "session_feature_flags" already exists, skipping
+CREATE TABLE
+INSERT 0 0
+ALTER TABLE
+REVOKE
+GRANT
+GRANT
+CREATE FUNCTION
+REVOKE
+GRANT
+CREATE TABLE
+COMMENT
+ALTER TABLE
+REVOKE
+GRANT
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+CREATE FUNCTION
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+REVOKE
+GRANT
+GRANT
+GRANT
+DO
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1072: NOTICE:  trigger "trg_sync_primary_on_client" for relation "public.clients" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1080: NOTICE:  trigger "trg_sync_primary_on_booking" for relation "public.bookings" does not exist, skipping
+DROP TRIGGER
+CREATE TRIGGER
+DO
+NOTIFY
+UPDATE 1
+INSERT 0 2
+INSERT 0 2
+INSERT 0 1
+              set_config              
+--------------------------------------
+ 40000000-0000-0000-0000-000000000001
+(1 row)
+
+  set_config  
+--------------
+ service_role
+(1 row)
+
+ set_config 
+------------
+ owner
+(1 row)
+
+DO
+DO
+DO
+              result              
+----------------------------------
+ plan save snapshot checks passed
+(1 row)
+
+plan_save_snapshot: passed
 
 == billing handlers ==
 psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
@@ -1135,15 +2224,12 @@ PASS R-P0-6b
 session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
 session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
 session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
-session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
 PASS R-P0-6c
-session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
 session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
 sendPush: send failed for token …k-fail (500): nope
 sendPush: send error for token …k-fail: Push failed.
 session alert send failed: Push failed.
 PASS A11-b
-session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
 session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
 session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
 PASS A11-c
@@ -1267,10 +2353,10 @@ backend final e2e passed
 backend final tests passed
 
 == primary switch node test ==
-✔ the migration revokes default grants and does not read contact fields or the old coach column (2.677103ms)
-✔ the switch leaves session counts, prices, and used-up endings alone (0.389982ms)
-✔ local Postgres: each path and edge case (202.58177ms)
-✔ local Postgres: live clients and bookings triggers, side effects, grants, rollback (226.727271ms)
+✔ the migration revokes default grants and does not read contact fields or the old coach column (1.873538ms)
+✔ the switch leaves session counts, prices, and used-up endings alone (0.228414ms)
+✔ local Postgres: each path and edge case (196.388512ms)
+✔ local Postgres: live clients and bookings triggers, side effects, grants, rollback (235.11927ms)
 ℹ tests 4
 ℹ suites 0
 ℹ pass 4
@@ -1278,7 +2364,7 @@ backend final tests passed
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 562.801883
+ℹ duration_ms 548.973546
 
 == replace_client_plans_locked caller payloads ==
 psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
@@ -1367,19 +2453,19 @@ DO
 
 
 == cancel subscription fallback ==
-✔ changing nothing is not required to cancel one membership (7.54813ms)
-✔ cancelling the other membership leaves the primary (0.168257ms)
-✔ a legacy cancel key still matches after the entry id is stored (0.279765ms)
-✔ a key that matches no purchase is rejected (1.13751ms)
-✔ the deployed cancel key is still the entry id when one is stored (0.184993ms)
-✔ legacy slot subscription fallback stays on a membership (0.192758ms)
-✔ admin cancel bills the requested purchase and does not swallow Stripe failure (0.73941ms)
-✔ a package cancel names the package, and a slot cancel can omit the plan (0.254525ms)
-✔ client cancel refuses a key that belongs to another plan (0.114014ms)
-✔ renewal checkout counts one purchase and keys payment by that purchase (0.138864ms)
-✔ alert delivery rechecks the flag and releases a failed push (0.095392ms)
-✔ patched renewal worker keeps catalog price and purchase-level payment lookup (0.099836ms)
-✔ a secondary package key does not resolve to the membership (0.212565ms)
+✔ changing nothing is not required to cancel one membership (7.290101ms)
+✔ cancelling the other membership leaves the primary (0.191852ms)
+✔ a legacy cancel key still matches after the entry id is stored (0.165933ms)
+✔ a key that matches no purchase is rejected (1.148648ms)
+✔ the deployed cancel key is still the entry id when one is stored (0.182672ms)
+✔ legacy slot subscription fallback stays on a membership (0.193073ms)
+✔ admin cancel bills the requested purchase and does not swallow Stripe failure (0.82624ms)
+✔ a package cancel names the package, and a slot cancel can omit the plan (0.259477ms)
+✔ client cancel refuses a key that belongs to another plan (0.114509ms)
+✔ renewal checkout counts one purchase and keys payment by that purchase (0.138964ms)
+✔ alert delivery rechecks the flag and releases a failed push (0.116583ms)
+✔ patched renewal worker keeps catalog price and purchase-level payment lookup (0.108103ms)
+✔ a secondary package key does not resolve to the membership (0.193773ms)
 ℹ tests 13
 ℹ suites 0
 ℹ pass 13
@@ -1387,7 +2473,7 @@ DO
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 63.308508
+ℹ duration_ms 63.085571
 
 == PostgREST assignment row limit ==
 psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
@@ -1573,25 +2659,25 @@ Try `flutter pub outdated` for more information.
 00:00 +2: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: failed package counts are marked unknown instead of zero
 00:00 +3: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: a price or allowance change is a different plans snapshot
 00:00 +4: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: freeze and cancellation belong to the slot membership
-00:00 +5: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: dismissing one notice keeps the other purchase
-00:00 +6: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: a package shown on top is cancelled as that package, and the slot request stays unchanged
-00:00 +7: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: saving plans keeps endedAt and expiredAt
-00:00 +8: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: purchase keys stay stable
-00:00 +9: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: the badge shows the load error instead of zero sessions
-00:00 +10: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: the badge shows the load error instead of zero sessions
-00:00 +11: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: a frozen membership does not label the shown package frozen
-00:00 +12: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: an unlinked no-show does not count against the package
-00:00 +13: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a pre-start unlinked no-show leaves the live example at 8 remaining
-00:00 +14: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a 50-session package stays at 50 when the only visit is unlinked
-00:00 +15: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a checked-in physical assessment with no plan does not count
-00:00 +16: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a custom count of 6 with 5 used stays at 1 left
-00:00 +17: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: early and late cancels on the package do not consume; no-shows do
-00:00 +18: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: duplicate purchases of the same package ignore unlinked visits
-00:00 +19: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: dashboard next session and lifting-day skip early and late cancels
-00:01 +20: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:01 +21: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:01 +22: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:01 +23: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +5: /agent/repos/ONE-Fitness-Coaching-App/test/plan_save_snapshot_test.dart: load keeps the server snapshot, including null, false, and zero
+00:00 +6: /agent/repos/ONE-Fitness-Coaching-App/test/plan_save_snapshot_test.dart: load keeps the server snapshot, including null, false, and zero
+00:00 +7: /agent/repos/ONE-Fitness-Coaching-App/test/plan_save_snapshot_test.dart: load keeps the server snapshot, including null, false, and zero
+00:00 +8: /agent/repos/ONE-Fitness-Coaching-App/test/plan_save_snapshot_test.dart: load keeps the server snapshot, including null, false, and zero
+00:00 +9: /agent/repos/ONE-Fitness-Coaching-App/test/plan_save_snapshot_test.dart: load keeps the server snapshot, including null, false, and zero
+00:00 +10: /agent/repos/ONE-Fitness-Coaching-App/test/plan_save_snapshot_test.dart: load keeps the server snapshot, including null, false, and zero
+00:00 +11: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: the badge shows the load error instead of zero sessions
+00:00 +12: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: the badge shows the load error instead of zero sessions
+00:00 +13: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: the badge shows the load error instead of zero sessions
+00:00 +14: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: a frozen membership does not label the shown package frozen
+00:00 +15: /agent/repos/ONE-Fitness-Coaching-App/test/purchase_key_contract_test.dart: committed purchase keys match the app
+00:01 +16: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: an unlinked no-show does not count against the package
+00:01 +17: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a pre-start unlinked no-show leaves the live example at 8 remaining
+00:01 +18: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a 50-session package stays at 50 when the only visit is unlinked
+00:01 +19: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a checked-in physical assessment with no plan does not count
+00:01 +20: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a custom count of 6 with 5 used stays at 1 left
+00:01 +21: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: early and late cancels on the package do not consume; no-shows do
+00:01 +22: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: duplicate purchases of the same package ignore unlinked visits
+00:01 +23: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: dashboard next session and lifting-day skip early and late cancels
 00:01 +24: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
 00:01 +25: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
 00:01 +26: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
@@ -1605,17 +2691,21 @@ Try `flutter pub outdated` for more information.
 00:01 +34: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
 00:01 +35: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
 00:01 +36: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:01 +37: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
-00:01 +38: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
-00:02 +39: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: booking does not use a session, check-in and no-show do
-00:02 +40: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: early and late cancels give the session back immediately
-00:02 +41: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: a checked-in session is not counted twice
-00:02 +42: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: an unlinked booking does not count against the package
-00:02 +43: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: another client's booking does not count
-00:02 +44: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: the staff warning names the plan and does not block an open plan
-00:02 +45: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: staff are warned when nothing is left to book
-00:02 +46: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: the refill day follows the billing day in Pacific
-00:02 +47: All tests passed!
+00:01 +37: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +38: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +39: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +40: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +41: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
+00:01 +42: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
+00:02 +43: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: booking does not use a session, check-in and no-show do
+00:02 +44: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: early and late cancels give the session back immediately
+00:02 +45: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: a checked-in session is not counted twice
+00:02 +46: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: an unlinked booking does not count against the package
+00:02 +47: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: another client's booking does not count
+00:02 +48: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: the staff warning names the plan and does not block an open plan
+00:02 +49: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: staff are warned when nothing is left to book
+00:02 +50: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: the refill day follows the billing day in Pacific
+00:02 +51: All tests passed!
 
 == Flutter tests against main ==
 Preparing worktree (detached HEAD dd3cfed)
@@ -1804,8 +2894,8 @@ Try `flutter pub outdated` for more information.
 00:00 +22: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
 00:00 +23: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
 00:00 +24: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:00 +25: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
-00:00 +26: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
+00:01 +25: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
+00:01 +26: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
 00:01 +27: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: booking does not use a session, check-in and no-show do
 00:01 +28: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: early and late cancels give the session back immediately
 00:01 +29: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: a checked-in session is not counted twice
@@ -1974,45 +3064,45 @@ Downloading packages...
 Got dependencies!
 153 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
-00:00 +0: loading /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart
-00:00 +0: /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart: an unlinked no-show does not count against the package
-00:00 +1: /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart: a pre-start unlinked no-show leaves the live example at 8 remaining
-00:00 +2: /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart: a 50-session package stays at 50 when the only visit is unlinked
-00:00 +3: /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart: a checked-in physical assessment with no plan does not count
-00:00 +4: /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart: a custom count of 6 with 5 used stays at 1 left
-00:00 +5: /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart: early and late cancels on the package do not consume; no-shows do
-00:00 +6: /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart: duplicate purchases of the same package ignore unlinked visits
-00:00 +7: /tmp/tmp.BHJeAudQJK/test/plan_linked_session_count_test.dart: dashboard next session and lifting-day skip early and late cancels
-00:07 +8: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +9: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +10: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +11: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +12: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +13: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +14: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +15: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +16: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +17: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +18: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +19: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +20: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +21: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +22: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +23: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +24: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
-00:07 +25: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
-00:07 +26: /tmp/tmp.BHJeAudQJK/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
-00:08 +27: /tmp/tmp.BHJeAudQJK/test/session_allowance_test.dart: booking does not use a session, check-in and no-show do
-00:08 +28: /tmp/tmp.BHJeAudQJK/test/session_allowance_test.dart: early and late cancels give the session back immediately
-00:08 +29: /tmp/tmp.BHJeAudQJK/test/session_allowance_test.dart: a checked-in session is not counted twice
-00:08 +30: /tmp/tmp.BHJeAudQJK/test/session_allowance_test.dart: an unlinked booking does not count against the package
-00:08 +31: /tmp/tmp.BHJeAudQJK/test/session_allowance_test.dart: another client's booking does not count
-00:08 +32: /tmp/tmp.BHJeAudQJK/test/session_low_test.dart: the staff warning names the plan and does not block an open plan
-00:08 +33: /tmp/tmp.BHJeAudQJK/test/session_low_test.dart: staff are warned when nothing is left to book
-00:08 +34: /tmp/tmp.BHJeAudQJK/test/session_low_test.dart: the refill day follows the billing day in Pacific
-00:08 +35: All tests passed!
+00:00 +0: loading /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart
+00:00 +0: /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart: an unlinked no-show does not count against the package
+00:00 +1: /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart: a pre-start unlinked no-show leaves the live example at 8 remaining
+00:00 +2: /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart: a 50-session package stays at 50 when the only visit is unlinked
+00:00 +3: /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart: a checked-in physical assessment with no plan does not count
+00:00 +4: /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart: a custom count of 6 with 5 used stays at 1 left
+00:00 +5: /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart: early and late cancels on the package do not consume; no-shows do
+00:00 +6: /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart: duplicate purchases of the same package ignore unlinked visits
+00:00 +7: /tmp/tmp.gygRp2Chrg/test/plan_linked_session_count_test.dart: dashboard next session and lifting-day skip early and late cancels
+00:08 +8: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +9: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +10: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +11: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +12: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +13: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +14: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +15: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +16: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +17: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +18: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +19: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +20: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +21: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +22: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +23: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +24: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:08 +25: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
+00:08 +26: /tmp/tmp.gygRp2Chrg/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
+00:09 +27: /tmp/tmp.gygRp2Chrg/test/session_allowance_test.dart: booking does not use a session, check-in and no-show do
+00:09 +28: /tmp/tmp.gygRp2Chrg/test/session_allowance_test.dart: early and late cancels give the session back immediately
+00:09 +29: /tmp/tmp.gygRp2Chrg/test/session_allowance_test.dart: a checked-in session is not counted twice
+00:09 +30: /tmp/tmp.gygRp2Chrg/test/session_allowance_test.dart: an unlinked booking does not count against the package
+00:09 +31: /tmp/tmp.gygRp2Chrg/test/session_allowance_test.dart: another client's booking does not count
+00:09 +32: /tmp/tmp.gygRp2Chrg/test/session_low_test.dart: the staff warning names the plan and does not block an open plan
+00:09 +33: /tmp/tmp.gygRp2Chrg/test/session_low_test.dart: staff are warned when nothing is left to book
+00:09 +34: /tmp/tmp.gygRp2Chrg/test/session_low_test.dart: the refill day follows the billing day in Pacific
+00:09 +35: All tests passed!
 main does not have test/package_flutter_stage3_test.dart
 main does not have test/purchase_key_contract_test.dart
 
 package audit runner passed
-finished 2026-12-30T23:23:42Z
+finished 2026-12-30T23:45:25Z

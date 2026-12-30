@@ -679,19 +679,19 @@ INSERT 0 1
 INSERT 0 1
 concurrency: both purchases kept their own write (a,b)
 compare-and-swap: stale plans list refused
-✔ changing nothing is not required to cancel one membership (7.31583ms)
-✔ cancelling the other membership leaves the primary (0.153599ms)
-✔ a legacy cancel key still matches after the entry id is stored (0.162615ms)
-✔ a key that matches no purchase is rejected (1.196116ms)
-✔ the deployed cancel key is still the entry id when one is stored (0.177786ms)
-✔ legacy slot subscription fallback stays on a membership (0.191508ms)
-✔ admin cancel bills the requested purchase and does not swallow Stripe failure (0.764962ms)
-✔ a package cancel names the package, and a slot cancel can omit the plan (0.264537ms)
-✔ client cancel refuses a key that belongs to another plan (0.127084ms)
-✔ renewal checkout counts one purchase and keys payment by that purchase (0.140798ms)
-✔ alert delivery rechecks the flag and releases a failed push (0.104655ms)
-✔ patched renewal worker keeps catalog price and purchase-level payment lookup (0.100678ms)
-✔ a secondary package key does not resolve to the membership (0.197308ms)
+✔ changing nothing is not required to cancel one membership (7.16387ms)
+✔ cancelling the other membership leaves the primary (0.166189ms)
+✔ a legacy cancel key still matches after the entry id is stored (0.160178ms)
+✔ a key that matches no purchase is rejected (1.006273ms)
+✔ the deployed cancel key is still the entry id when one is stored (0.177975ms)
+✔ legacy slot subscription fallback stays on a membership (0.19008ms)
+✔ admin cancel bills the requested purchase and does not swallow Stripe failure (0.718546ms)
+✔ a package cancel names the package, and a slot cancel can omit the plan (0.26673ms)
+✔ client cancel refuses a key that belongs to another plan (0.128196ms)
+✔ renewal checkout counts one purchase and keys payment by that purchase (0.162609ms)
+✔ alert delivery rechecks the flag and releases a failed push (0.112096ms)
+✔ patched renewal worker keeps catalog price and purchase-level payment lookup (0.11342ms)
+✔ a secondary package key does not resolve to the membership (0.263022ms)
 ℹ tests 13
 ℹ suites 0
 ℹ pass 13
@@ -699,5 +699,5 @@ compare-and-swap: stale plans list refused
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 63.374321
+ℹ duration_ms 60.014508
 handler contracts: passed
