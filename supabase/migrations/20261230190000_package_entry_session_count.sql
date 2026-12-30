@@ -904,11 +904,20 @@ set search_path to 'public'
 as $$
 declare
   i integer;
+  j integer;
   old_elem jsonb;
   new_elem jsonb;
   n integer;
+  old_n integer;
+  new_n integer;
+  best integer;
+  best_score integer;
+  score integer;
+  hits integer;
   plan_kind text;
   rebuy boolean;
+  pair integer[];
+  claimed boolean[];
 begin
   if auth.role() is null or auth.role() = 'service_role' then
     return new;
@@ -923,52 +932,106 @@ begin
      or jsonb_typeof(new.plans) <> 'array' or jsonb_typeof(old.plans) <> 'array' then
     return new;
   end if;
-  for i in 0 .. jsonb_array_length(new.plans) - 1 loop
-    new_elem := new.plans -> i;
-    old_elem := null;
-    if nullif(new_elem->>'entryId', '') is not null then
-      select e into old_elem
-      from jsonb_array_elements(old.plans) e
-      where e->>'entryId' = new_elem->>'entryId'
-      limit 1;
-    else
-      select e into old_elem
-      from jsonb_array_elements(old.plans) e
-      where nullif(e->>'entryId', '') is null
-        and e->>'planId' is not distinct from new_elem->>'planId'
-        and coalesce(e->>'startDate', '') is not distinct from coalesce(new_elem->>'startDate', '')
-        and coalesce(e->>'paymentIntentId', e->>'cashReceiptKey', '') is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
-      limit 1;
+  old_n := jsonb_array_length(old.plans);
+  new_n := jsonb_array_length(new.plans);
+  pair := array_fill(-1, array[greatest(new_n, 1)]);
+  claimed := array_fill(false, array[greatest(old_n, 1)]);
+
+  -- Pair each old entry with at most one new entry. A new purchase that
+  -- does not continue an old entry is not an edit, even when it is the
+  -- second purchase of the same package.
+  for j in 0 .. old_n - 1 loop
+    old_elem := old.plans -> j;
+    hits := 0;
+    best := -1;
+    best_score := -1;
+    for i in 0 .. new_n - 1 loop
+      if pair[i + 1] >= 0 then
+        continue;
+      end if;
+      new_elem := new.plans -> i;
+      if nullif(old_elem->>'entryId', '') is not null then
+        if new_elem->>'entryId' is distinct from old_elem->>'entryId' then
+          continue;
+        end if;
+      elsif nullif(new_elem->>'entryId', '') is not null
+         or new_elem->>'planId' is distinct from old_elem->>'planId'
+         or coalesce(new_elem->>'startDate', '') is distinct from coalesce(old_elem->>'startDate', '')
+         or coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
+            is distinct from coalesce(old_elem->>'paymentIntentId', old_elem->>'cashReceiptKey', '') then
+        continue;
+      end if;
+      hits := hits + 1;
+      score := 0;
+      if new_elem->>'maxSessionsOverride' is not distinct from old_elem->>'maxSessionsOverride' then
+        score := score + 4;
+      end if;
+      if new_elem->>'status' is not distinct from old_elem->>'status' then
+        score := score + 2;
+      end if;
+      if old_n = new_n and i = j then
+        score := score + 1;
+      end if;
+      if score > best_score
+         or (score = best_score and new_elem = old_elem) then
+        best_score := score;
+        best := i;
+      end if;
+    end loop;
+    if hits > 0 and best >= 0 then
+      pair[best + 1] := j;
+      claimed[j + 1] := true;
     end if;
-    if old_elem is null
-       and jsonb_array_length(old.plans) = jsonb_array_length(new.plans)
-       and (old.plans -> i)->>'planId' is not distinct from new_elem->>'planId' then
-      -- Same position, same plan. A start date or payment id change in this
-      -- write must not hide a remaining-sessions edit. Appends change the
-      -- array length, so they do not use this match.
-      old_elem := old.plans -> i;
-    end if;
-    if old_elem is null and nullif(new_elem->>'entryId', '') is null then
-      -- Start date is part of the legacy identity. A write that changes the
-      -- start date and the remaining sessions together would otherwise skip
-      -- the guard. Match the one old legacy row with the same plan and payment.
-      select e into old_elem
-      from jsonb_array_elements(old.plans) e
-      where nullif(e->>'entryId', '') is null
-        and e->>'planId' is not distinct from new_elem->>'planId'
-        and coalesce(e->>'paymentIntentId', e->>'cashReceiptKey', '') is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
-        and (
-          select count(*)
-          from jsonb_array_elements(old.plans) x
-          where nullif(x->>'entryId', '') is null
-            and x->>'planId' is not distinct from new_elem->>'planId'
-            and coalesce(x->>'paymentIntentId', x->>'cashReceiptKey', '') is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
-        ) = 1
-      limit 1;
-    end if;
-    if old_elem is null then
+  end loop;
+
+  for i in 0 .. new_n - 1 loop
+    if pair[i + 1] >= 0 then
       continue;
     end if;
+    new_elem := new.plans -> i;
+    if old_n = new_n
+       and not claimed[i + 1]
+       and (old.plans -> i)->>'planId' is not distinct from new_elem->>'planId' then
+      pair[i + 1] := i;
+      claimed[i + 1] := true;
+    end if;
+  end loop;
+
+  for i in 0 .. new_n - 1 loop
+    if pair[i + 1] >= 0 then
+      continue;
+    end if;
+    new_elem := new.plans -> i;
+    if nullif(new_elem->>'entryId', '') is not null then
+      continue;
+    end if;
+    hits := 0;
+    best := -1;
+    for j in 0 .. old_n - 1 loop
+      if claimed[j + 1] then
+        continue;
+      end if;
+      old_elem := old.plans -> j;
+      if nullif(old_elem->>'entryId', '') is null
+         and old_elem->>'planId' is not distinct from new_elem->>'planId'
+         and coalesce(old_elem->>'paymentIntentId', old_elem->>'cashReceiptKey', '')
+             is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '') then
+        hits := hits + 1;
+        best := j;
+      end if;
+    end loop;
+    if hits = 1 then
+      pair[i + 1] := best;
+      claimed[best + 1] := true;
+    end if;
+  end loop;
+
+  for i in 0 .. new_n - 1 loop
+    if pair[i + 1] < 0 then
+      continue;
+    end if;
+    new_elem := new.plans -> i;
+    old_elem := old.plans -> pair[i + 1];
     if old_elem->>'maxSessionsOverride' is not distinct from new_elem->>'maxSessionsOverride'
        and old_elem->>'maxSessionsOverrideMonth' is not distinct from new_elem->>'maxSessionsOverrideMonth' then
       continue;

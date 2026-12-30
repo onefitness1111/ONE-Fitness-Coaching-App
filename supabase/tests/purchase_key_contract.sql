@@ -258,4 +258,70 @@ begin
   end if;
 end $$;
 
+-- Staff adding a second purchase of the same package must stick.
+-- App shape from withPlanAllowance: planId, status, startDate, maxSessionsOverride, no entryId.
+-- Grant shape from bankPaymentGrant: those fields plus entryId, and startedAt on this branch.
+insert into public.profiles (id, role, name) values
+  ('30000000-0000-0000-0000-000000000033', 'client', 'Add Rebuy');
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('30000000-0000-0000-0000-000000000033', 'pkg-8',
+   '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8}]');
+set role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', false);
+select set_config('test.role', 'owner', false);
+do $$
+declare
+  payload jsonb;
+begin
+  foreach payload in array array[
+    '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8},
+      {"planId":"pkg-8","status":"active","startDate":"2026-12-30","maxSessionsOverride":4}]'::jsonb,
+    '[{"planId":"pkg-8","status":"active","startDate":"2026-12-30","maxSessionsOverride":4},
+      {"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8}]'::jsonb,
+    '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8},
+      {"planId":"pkg-8","status":"active","startDate":"2026-12-01","maxSessionsOverride":4}]'::jsonb,
+    '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8},
+      {"planId":"pkg-8","status":"active","startDate":"2026-12-30"}]'::jsonb,
+    '[{"planId":"pkg-8","status":"ended","startDate":"2026-12-01","maxSessionsOverride":8},
+      {"planId":"pkg-8","status":"active","startDate":"2026-12-30","maxSessionsOverride":4}]'::jsonb,
+    '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8},
+      {"planId":"pkg-8","status":"active","startDate":"2026-12-30","entryId":"grant-main","maxSessionsOverride":8}]'::jsonb,
+    '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8},
+      {"planId":"pkg-8","status":"active","startDate":"2026-12-30","startedAt":"2026-12-30T12:00:00.000Z","entryId":"grant-branch","maxSessionsOverride":8}]'::jsonb
+  ]
+  loop
+    update public.clients set plans = payload
+     where profile_id = '30000000-0000-0000-0000-000000000033';
+    if jsonb_array_length((select plans from public.clients where profile_id = '30000000-0000-0000-0000-000000000033')) <> 2 then
+      raise exception 'adding a second purchase did not stick';
+    end if;
+    update public.clients
+       set plans = '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8}]'
+     where profile_id = '30000000-0000-0000-0000-000000000033';
+  end loop;
+
+  update public.clients
+     set plans = '[{"planId":"pkg-8","status":"ended","startDate":"2026-11-01","maxSessionsOverride":8}]'
+   where profile_id = '30000000-0000-0000-0000-000000000033';
+  update public.clients
+     set plans = '[{"planId":"pkg-8","status":"ended","startDate":"2026-11-01","maxSessionsOverride":8},
+                   {"planId":"pkg-8","status":"active","startDate":"2026-12-30","maxSessionsOverride":4}]'
+   where profile_id = '30000000-0000-0000-0000-000000000033';
+
+  update public.clients
+     set plans = '[{"planId":"pkg-8","status":"cancelled","startDate":"2026-11-01","maxSessionsOverride":8}]'
+   where profile_id = '30000000-0000-0000-0000-000000000033';
+  update public.clients
+     set plans = '[{"planId":"pkg-8","status":"active","startDate":"2026-12-30","entryId":"grant-main","maxSessionsOverride":8},
+                   {"planId":"pkg-8","status":"cancelled","startDate":"2026-11-01","maxSessionsOverride":8}]'
+   where profile_id = '30000000-0000-0000-0000-000000000033';
+end $$;
+reset role;
+do $$
+begin
+  if jsonb_array_length((select plans from public.clients where profile_id = '30000000-0000-0000-0000-000000000033')) <> 2 then
+    raise exception 'adding beside a cancelled purchase did not stick';
+  end if;
+end $$;
+
 select 'purchase key contract passed' as result;
