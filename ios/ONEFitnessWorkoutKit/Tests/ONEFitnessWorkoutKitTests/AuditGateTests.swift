@@ -502,7 +502,7 @@ final class FakeBackend: WatchBackend, @unchecked Sendable {
         self.delayNanoseconds = delayNanoseconds
     }
 
-    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws {
+    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws -> [String: Any]? {
         if delayNanoseconds > 0 {
             try await Task.sleep(nanoseconds: delayNanoseconds)
         }
@@ -514,6 +514,7 @@ final class FakeBackend: WatchBackend, @unchecked Sendable {
         if outcome != .success {
             throw BackendFailure(outcome: outcome)
         }
+        return nil
     }
 
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws {

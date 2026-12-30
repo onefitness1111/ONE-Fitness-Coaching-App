@@ -8,12 +8,13 @@ private final class ScriptedBackend: WatchBackend, @unchecked Sendable {
     private(set) var finishes: [String] = []
     private(set) var ops: [Int] = []
 
-    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws {
+    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws -> [String: Any]? {
         if delay > 0 { try await Task.sleep(nanoseconds: delay) }
         onUpload?()
         lock.lock()
         ops.append(op.setNum)
         lock.unlock()
+        return nil
     }
 
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws {
@@ -304,8 +305,9 @@ private final class TokenBackend: WatchBackend, @unchecked Sendable {
     private let lock = NSLock()
     private(set) var tokensForFinish: [String: String] = [:]
 
-    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws {
+    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws -> [String: Any]? {
         if delay > 0 { try await Task.sleep(nanoseconds: delay) }
+        return nil
     }
 
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws {

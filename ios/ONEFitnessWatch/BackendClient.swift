@@ -112,7 +112,7 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         }
     }
 
-    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws {
+    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws -> [String: Any]? {
         await refreshCapability(accessToken: accessToken)
         guard migrationApplied else {
             throw BackendFailure(outcome: .missingFunction, body: "Watch sync is not available yet.")
@@ -123,7 +123,8 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: WatchSyncRequests.ownSetBody(op))
-        _ = try await send(request)
+        let data = try await send(request)
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
     private func send(_ request: URLRequest) async throws -> Data {

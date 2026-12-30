@@ -251,6 +251,8 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
             queue.markFinishSent(ack.id, revision: ack.revision)
         }
         applyQuarantine(from: flushed)
+        queue.retryAttempt = report.stoppedForRetry ? max(queue.retryAttempt, 1) : 0
+        queue.nextRetryAt = report.stoppedForRetry ? Date().addingTimeInterval(report.retryAfterSeconds) : nil
         persistQueue()
         refreshStatus(pendingEngineOps: false, capabilityOn: includeAttempt, unauthorized: report.unauthorized)
         return report

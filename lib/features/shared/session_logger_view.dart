@@ -1486,10 +1486,15 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       };
       if (field == "reps") draft.reps = value as int?;
       if (field == "weight") {
-        draft.weight = preservedCompletedWeight(
-          incoming: value as double?,
-          previous: draft.weight,
-        );
+        final watchShared = (_live?.sharedAttempt ?? "").isNotEmpty || (_live?.attemptId ?? "").isNotEmpty;
+        if (watchShared && value == null) {
+          draft.weight = null;
+        } else {
+          draft.weight = preservedCompletedWeight(
+            incoming: value as double?,
+            previous: draft.weight,
+          );
+        }
       }
       if (field == "time") draft.time = value as String?;
       if (field == "distance") draft.distance = value as String?;

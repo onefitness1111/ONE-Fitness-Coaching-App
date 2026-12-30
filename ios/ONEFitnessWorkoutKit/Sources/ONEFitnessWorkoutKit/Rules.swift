@@ -297,38 +297,57 @@ public enum WorkoutRules {
         return current
     }
 
-    public static func queueLiveLogOp(_ waiting: [OutboxOp], _ op: OutboxOp) -> [OutboxOp] {
+    public static func fieldKey(_ op: OutboxOp) -> String {
+        [op.clientId, op.date, op.dayId, op.programId, op.exerciseId, String(op.setNum), op.field, op.attemptId].joined(separator: "|")
+    }
+
+    public static func queueLiveLogOp(_ waiting: [OutboxOp], _ op: OutboxOp, issued: inout Int, highWater: inout [String: Int]) -> [OutboxOp] {
         var next = waiting
         var queued = op
-        if queued.opId.isEmpty { queued.opId = UUID().uuidString }
         if op.kind == "set" {
-            if let previous = next.first(where: {
-                $0.kind == "set"
-                    && $0.clientId == op.clientId
-                    && $0.date == op.date
-                    && $0.dayId == op.dayId
-                    && $0.exerciseId == op.exerciseId
-                    && $0.setNum == op.setNum
-                    && $0.field == op.field
-                    && $0.programId == op.programId
-                    && $0.attemptId == op.attemptId
-            }) {
-                queued.revision = previous.revision + 1
+            let key = fieldKey(op)
+            let previous = next.first(where: { fieldKey($0) == key })
+            let seen = max(highWater[key] ?? 0, previous?.revision ?? 0)
+            // A persist of the same pending edit keeps its identity.
+            // A newer edit gets a new id and a revision that cannot restart
+            // after the previous operation was acknowledged or quarantined.
+            if let previous, previous.opId == op.opId, previous.revision == op.revision, previous.value == op.value, previous.text == op.text {
+                queued = previous
+            } else if !op.opId.isEmpty, op.revision > seen {
+                queued = op
+                issued = max(issued, op.revision)
+                highWater[key] = op.revision
+            } else if !op.opId.isEmpty, previous == nil, op.revision > 0, op.revision >= (highWater[key] ?? 0) {
+                queued = op
+                issued = max(issued, op.revision)
+                highWater[key] = max(highWater[key] ?? 0, op.revision)
+            } else {
+                issued += 1
+                queued.opId = UUID().uuidString
+                queued.revision = max(seen, issued)
+                issued = queued.revision
+                highWater[key] = queued.revision
             }
-            next.removeAll {
-                $0.kind == "set"
-                    && $0.clientId == op.clientId
-                    && $0.date == op.date
-                    && $0.dayId == op.dayId
-                    && $0.exerciseId == op.exerciseId
-                    && $0.setNum == op.setNum
-                    && $0.field == op.field
-                    && $0.programId == op.programId
-                    && $0.attemptId == op.attemptId
-            }
+            next.removeAll { fieldKey($0) == key }
+        } else if queued.opId.isEmpty {
+            queued.opId = UUID().uuidString
         }
         next.append(queued)
         return next
+    }
+
+    public static func queueLiveLogOp(_ waiting: [OutboxOp], _ op: OutboxOp) -> [OutboxOp] {
+        var issued = waiting.map(\.revision).max() ?? 0
+        var highWater: [String: Int] = [:]
+        for item in waiting where item.kind == "set" {
+            let key = fieldKey(item)
+            highWater[key] = max(highWater[key] ?? 0, item.revision)
+        }
+        return queueLiveLogOp(waiting, op, issued: &issued, highWater: &highWater)
+    }
+
+    public static func sameOperation(_ lhs: OutboxOp, _ rhs: OutboxOp) -> Bool {
+        lhs.opId == rhs.opId && lhs.revision == rhs.revision
     }
 
     /// Phone `getLastSetData`: exact exercise name, same day id, newest log first.

@@ -192,7 +192,10 @@ final class WatchSessionStore: ObservableObject {
         persist()
         WatchConnectivityBridge.shared.sendSession()
         startLivePoll()
-        HealthWorkoutController.shared.start(attemptId: attempt.id)
+        HealthWorkoutController.shared.start(
+            attemptId: attempt.id,
+            activityType: day.boxing != nil ? .boxing : .traditionalStrengthTraining
+        )
         haptic(.click)
         objectWillChange.send()
         refreshTips()
@@ -673,11 +676,23 @@ final class WatchSessionStore: ObservableObject {
         }
         if engine.attempt?.id == attemptId, engine.phase == .active || engine.phase == .paused { return }
         let attempt = WorkoutAttempt(id: attemptId, clientId: clientId, programId: programId, dayId: dayId)
+        if let clock = day.boxing {
+            boxingSession = BoxingSession(clock: clock)
+            boxingRound = 1
+            boxingSecondsLeft = clock.roundSeconds
+            boxingPhase = "idle"
+            boxingTimerRunning = false
+        } else {
+            boxingSession = nil
+        }
         engine.start(program: program, day: day, attempt: attempt, history: history, clientId: clientId)
         handoffFromPhone = true
         persist()
         startLivePoll()
-        HealthWorkoutController.shared.start(attemptId: attemptId)
+        HealthWorkoutController.shared.start(
+            attemptId: attemptId,
+            activityType: day.boxing != nil ? .boxing : .traditionalStrengthTraining
+        )
         Task { await pullLiveSets(jump: true) }
     }
 
@@ -874,6 +889,7 @@ final class WatchSessionStore: ObservableObject {
 
     func flushOutbox() {
         sync.bind(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "", restored: outbox)
+        engine.dropRejected(outbox.deadLetters.compactMap(\.op))
         sync.enqueuePending(engine.pendingOps)
         guard !outbox.isEmpty else {
             syncStatus = engine.pendingOps.isEmpty ? .savedLocally : .pendingSync
@@ -906,6 +922,14 @@ final class WatchSessionStore: ObservableObject {
             }
             if attempt.isEmpty || self.engine.attempt?.id == attempt {
                 engine.markSynced(sent: report.sentOps)
+                engine.dropRejected(report.sentOps.isEmpty ? outbox.deadLetters.compactMap(\.op) : outbox.deadLetters.compactMap(\.op))
+                for row in report.storedRows {
+                    guard let parsed = LiveSetRow.parse(row) else { continue }
+                    let exerciseId = engine.exercises.first(where: {
+                        $0.id == parsed.exerciseName || $0.exerciseId == parsed.exerciseName || $0.name == parsed.exerciseName
+                    })?.id ?? parsed.exerciseName
+                    LiveReconcile.apply(row: parsed, to: engine, exerciseId: exerciseId)
+                }
             }
             if report.unauthorized {
                 syncStatus = .actionRequired
@@ -920,6 +944,9 @@ final class WatchSessionStore: ObservableObject {
             }
             persist()
             objectWillChange.send()
+            if !report.stoppedForRetry, !outbox.ops.isEmpty || !outbox.finishes.isEmpty {
+                flushOutbox()
+            }
         }
     }
 
@@ -989,7 +1016,9 @@ final class WatchSessionStore: ObservableObject {
         vault.saveSnapshot(snap, clientId: clientId)
         sync.persistSnapshot(snap)
         outbox.clientId = clientId
-        for op in engine.pendingOps { outbox.enqueue(op) }
+        let rejected = outbox.deadLetters.compactMap(\.op)
+        engine.dropRejected(rejected)
+        outbox.absorbEngine(engine.pendingOps, issued: engine.issuedRevision, highWater: engine.revisionHighWater)
         vault.saveOutbox(outbox)
         vault.savePrefs(engine.prefs, clientId: clientId)
     }

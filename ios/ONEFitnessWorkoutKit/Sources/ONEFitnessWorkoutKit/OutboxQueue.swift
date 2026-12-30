@@ -31,23 +31,65 @@ public struct OutboxQueue: Codable, Equatable, Sendable {
     public var ops: [OutboxOp]
     public var finishes: [WorkoutLogEntry]
     public var deadLetters: [DeadLetter]
+    public var issuedRevision: Int
+    public var revisionHighWater: [String: Int]
+    public var retryAttempt: Int
+    public var nextRetryAt: Date?
+
+    enum CodingKeys: String, CodingKey {
+        case clientId, ops, finishes, deadLetters, issuedRevision, revisionHighWater, retryAttempt, nextRetryAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        clientId = try c.decodeIfPresent(String.self, forKey: .clientId) ?? ""
+        ops = try c.decodeIfPresent([OutboxOp].self, forKey: .ops) ?? []
+        finishes = try c.decodeIfPresent([WorkoutLogEntry].self, forKey: .finishes) ?? []
+        deadLetters = try c.decodeIfPresent([DeadLetter].self, forKey: .deadLetters) ?? []
+        issuedRevision = try c.decodeIfPresent(Int.self, forKey: .issuedRevision) ?? (ops.map(\.revision).max() ?? 0)
+        revisionHighWater = try c.decodeIfPresent([String: Int].self, forKey: .revisionHighWater) ?? [:]
+        retryAttempt = try c.decodeIfPresent(Int.self, forKey: .retryAttempt) ?? 0
+        nextRetryAt = try c.decodeIfPresent(Date.self, forKey: .nextRetryAt)
+    }
 
     public init(
         clientId: String = "",
         ops: [OutboxOp] = [],
         finishes: [WorkoutLogEntry] = [],
-        deadLetters: [DeadLetter] = []
+        deadLetters: [DeadLetter] = [],
+        issuedRevision: Int = 0,
+        revisionHighWater: [String: Int] = [:],
+        retryAttempt: Int = 0,
+        nextRetryAt: Date? = nil
     ) {
         self.clientId = clientId
         self.ops = ops
         self.finishes = finishes
         self.deadLetters = deadLetters
+        self.issuedRevision = issuedRevision
+        self.revisionHighWater = revisionHighWater
+        self.retryAttempt = retryAttempt
+        self.nextRetryAt = nextRetryAt
     }
 
     public var isEmpty: Bool { ops.isEmpty && finishes.isEmpty }
 
     public mutating func enqueue(_ op: OutboxOp) {
-        ops = WorkoutRules.queueLiveLogOp(ops, op)
+        if deadLetters.contains(where: { letter in
+            guard let rejected = letter.op else { return false }
+            return WorkoutRules.sameOperation(rejected, op)
+        }) {
+            return
+        }
+        ops = WorkoutRules.queueLiveLogOp(ops, op, issued: &issuedRevision, highWater: &revisionHighWater)
+    }
+
+    public mutating func absorbEngine(_ engineOps: [OutboxOp], issued: Int, highWater: [String: Int]) {
+        issuedRevision = max(issuedRevision, issued)
+        for (key, value) in highWater {
+            revisionHighWater[key] = max(revisionHighWater[key] ?? 0, value)
+        }
+        for op in engineOps { enqueue(op) }
     }
 
     public mutating func enqueueFinish(_ entry: WorkoutLogEntry) {
@@ -63,7 +105,7 @@ public struct OutboxQueue: Codable, Equatable, Sendable {
 
     public mutating func markOpsSent(_ sent: [OutboxOp]) {
         ops.removeAll { current in
-            sent.contains { $0.opId == current.opId && $0.revision == current.revision }
+            sent.contains { WorkoutRules.sameOperation($0, current) }
         }
     }
 
@@ -88,7 +130,7 @@ public struct OutboxQueue: Codable, Equatable, Sendable {
     }
 }
 
-public struct FlushReport: Equatable, Sendable {
+public struct FlushReport: Sendable {
     public var sentOps: [OutboxOp]
     public var sentFinishes: [String]
     public var sentFinishAcks: [FinishAck]
@@ -97,6 +139,7 @@ public struct FlushReport: Equatable, Sendable {
     public var unauthorized: Bool
     public var lastOutcome: HTTPOutcome?
     public var retryAfterSeconds: Double
+    public var storedRows: [[String: Any]]
 
     public init(
         sentOps: [OutboxOp] = [],
@@ -106,7 +149,8 @@ public struct FlushReport: Equatable, Sendable {
         stoppedForRetry: Bool = false,
         unauthorized: Bool = false,
         lastOutcome: HTTPOutcome? = nil,
-        retryAfterSeconds: Double = 0
+        retryAfterSeconds: Double = 0,
+        storedRows: [[String: Any]] = []
     ) {
         self.sentOps = sentOps
         self.sentFinishes = sentFinishes
@@ -116,13 +160,15 @@ public struct FlushReport: Equatable, Sendable {
         self.unauthorized = unauthorized
         self.lastOutcome = lastOutcome
         self.retryAfterSeconds = retryAfterSeconds
+        self.storedRows = storedRows
     }
 }
 
 public protocol WatchBackend: Sendable {
-    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws
+    func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws -> [String: Any]?
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws
 }
+
 
 /// Single-flight flush per account. Overlapping callers wait, then the
 /// coordinator merges acknowledgements into the current queue. A waiter
@@ -195,7 +241,9 @@ public actor OutboxFlusher {
         let snapshot = pending.ops
         for op in snapshot {
             do {
-                try await send(op: op, token: accessToken, backend: backend, includeAttempt: includeAttempt)
+                if let row = try await send(op: op, token: accessToken, backend: backend, includeAttempt: includeAttempt) {
+                    report.storedRows.append(row)
+                }
                 next.markOpsSent([op])
                 report.sentOps.append(op)
                 report.lastOutcome = .success
@@ -281,12 +329,12 @@ public actor OutboxFlusher {
         token: String,
         backend: WatchBackend,
         includeAttempt: Bool
-    ) async throws {
+    ) async throws -> [String: Any]? {
         do {
-            try await backend.upsert(op: op, accessToken: token, includeAttempt: includeAttempt)
+            return try await backend.upsert(op: op, accessToken: token, includeAttempt: includeAttempt)
         } catch let failure as BackendFailure where failure.outcome == .missingFunction && includeAttempt {
             if op.field == "reps" || op.field == "weight" {
-                try await backend.upsert(op: op, accessToken: token, includeAttempt: false)
+                return try await backend.upsert(op: op, accessToken: token, includeAttempt: false)
             } else {
                 throw failure
             }

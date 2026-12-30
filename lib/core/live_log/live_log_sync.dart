@@ -46,20 +46,45 @@ class LiveNote {
 
 /// A newer value for the same set field replaces the one still waiting.
 /// A different set, or the other field, is kept. Nothing is added twice.
+String liveLogOpKey(Map<String, dynamic> op) =>
+    "${op["client"]}|${op["date"]}|${op["day"]}|${op["exercise"]}|${op["set"]}|${op["field"]}|${op["attempt"] ?? ""}";
+
+bool sameLiveLogOp(Map<String, dynamic> a, Map<String, dynamic> b) =>
+    (a["opId"] ?? "") == (b["opId"] ?? "") && (a["revision"] ?? 0) == (b["revision"] ?? 0);
+
 List<Map<String, dynamic>> queueLiveLogOp(List<Map<String, dynamic>> waiting, Map<String, dynamic> op) {
   final next = [for (final item in waiting) Map<String, dynamic>.from(item)];
-  if (op["t"] == "set") {
-    next.removeWhere((o) =>
-        o["t"] == "set" &&
-        o["client"] == op["client"] &&
-        o["date"] == op["date"] &&
-        o["day"] == op["day"] &&
-        o["exercise"] == op["exercise"] &&
-        o["set"] == op["set"] &&
-        o["field"] == op["field"] &&
-        (o["attempt"] ?? "") == (op["attempt"] ?? ""));
+  final queued = Map<String, dynamic>.from(op);
+  if (queued["t"] == "set") {
+    final key = liveLogOpKey(queued);
+    var seen = 0;
+    for (final item in next) {
+      if (item["t"] == "set" && liveLogOpKey(item) == key) {
+        final rev = (item["revision"] as num?)?.toInt() ?? 0;
+        if (rev > seen) seen = rev;
+      }
+      final issued = (item["revision"] as num?)?.toInt() ?? 0;
+      if (issued > seen) seen = issued;
+    }
+    final previous = next.cast<Map<String, dynamic>?>().firstWhere(
+      (item) => item != null && item["t"] == "set" && liveLogOpKey(item) == key,
+      orElse: () => null,
+    );
+    final sameEdit = previous != null &&
+        previous["opId"] == queued["opId"] &&
+        previous["revision"] == queued["revision"] &&
+        previous["value"] == queued["value"] &&
+        previous["text"] == queued["text"];
+    if (!sameEdit) {
+      queued["opId"] = const Uuid().v4();
+      queued["revision"] = seen + 1;
+    }
+    next.removeWhere((o) => o["t"] == "set" && liveLogOpKey(o) == key);
+  } else {
+    queued["opId"] ??= const Uuid().v4();
+    queued["revision"] ??= 1;
   }
-  next.add(Map<String, dynamic>.from(op));
+  next.add(queued);
   return next;
 }
 
@@ -73,6 +98,8 @@ class LiveLogOutbox {
 
   LiveLogOutbox._();
   static const _key = "live_log_outbox_v1";
+  static int _generation = 0;
+  static String? _flushUser;
 
   static List<Map<String, dynamic>>? _ops;
   static bool _flushing = false;
@@ -99,6 +126,8 @@ class LiveLogOutbox {
     debugUserId = null;
     debugSend = null;
     debugRetryDelay = null;
+    _generation = 0;
+    _flushUser = null;
     pending.value = 0;
   }
 
@@ -112,8 +141,17 @@ class LiveLogOutbox {
         list = (jsonDecode(raw) as List).map((e) => (e as Map).cast<String, dynamic>()).toList();
       }
     } catch (_) {}
+    var changed = false;
+    for (final op in list) {
+      if ((op["opId"] ?? "").toString().isEmpty) {
+        op["opId"] = const Uuid().v4();
+        op["revision"] ??= 1;
+        changed = true;
+      }
+    }
     _ops = list;
     pending.value = list.length;
+    if (changed) await _save();
     return list;
   }
 
@@ -159,40 +197,75 @@ class LiveLogOutbox {
     return true; // no network, timeout, etc.
   }
 
-  static Future<void> flush() async {
+  static bool _respectBackoff = false;
+
+  static Future<void> flush({bool respectBackoff = false}) async {
     if (_flushing) return;
+    _respectBackoff = respectBackoff;
     if (debugSend == null && !SupabaseService.isReady) return;
     final me = debugUserId ?? SupabaseService.currentUser?.id;
     if (me == null) return;
+    if (_flushUser != null && _flushUser != me) _generation++;
+    _flushUser = me;
     _flushing = true;
     _retry?.cancel();
     var failed = false;
     var retrySeconds = 6;
+    final generation = _generation;
+    var drainAgain = false;
     try {
-      final ops = await _load();
-      var i = 0;
-      while (i < ops.length) {
-        final op = ops[i];
-        if (op["by"] != me || op["held"] == true) {
-          i++; // another account's entry, or one forbidden op kept aside
+      final snapshot = [for (final item in await _load()) Map<String, dynamic>.from(item)];
+      for (final submitted in snapshot) {
+        final currentUser = debugUserId ?? SupabaseService.currentUser?.id;
+        if (currentUser != me || generation != _generation) {
+          failed = true;
+          break;
+        }
+        final ops = await _load();
+        final index = ops.indexWhere((item) => sameLiveLogOp(item, submitted));
+        if (index < 0) continue;
+        final op = ops[index];
+        if (op["by"] != me || op["held"] == true) continue;
+        final retryAt = DateTime.tryParse((op["retryAt"] ?? "").toString());
+        if (_respectBackoff && retryAt != null && retryAt.isAfter(DateTime.now().toUtc())) {
+          failed = true;
           continue;
         }
         try {
           await (debugSend ?? _send)(op);
-          ops.removeAt(i);
+          final afterUser = debugUserId ?? SupabaseService.currentUser?.id;
+          if (afterUser != me || generation != _generation) {
+            failed = true;
+            break;
+          }
+          final current = await _load();
+          current.removeWhere((item) => sameLiveLogOp(item, op));
+          _ops = current;
           await _save();
         } catch (e) {
-          final watchShared = op["t"] == "set" && (op["attempt"] ?? "").toString().isNotEmpty;
+          final afterUser = debugUserId ?? SupabaseService.currentUser?.id;
+          if (afterUser != me || generation != _generation) {
+            failed = true;
+            break;
+          }
+          final current = await _load();
+          final liveIndex = current.indexWhere((item) => sameLiveLogOp(item, op));
+          if (liveIndex < 0) continue;
+          final live = current[liveIndex];
+          final watchShared = live["t"] == "set" && (live["attempt"] ?? "").toString().isNotEmpty;
           if (watchShared && _capabilityLost(e)) {
             final stillOn = await WatchSyncCapability.reprobe();
-            if (!stillOn) {
-              // Rollback or missing functions: keep the op queued, not held.
+            if ((debugUserId ?? SupabaseService.currentUser?.id) != me || generation != _generation) {
               failed = true;
               break;
             }
-            ops[i] = {...op, "held": true};
+            if (!stillOn) {
+              failed = true;
+              break;
+            }
+            current[liveIndex] = {...live, "held": true};
+            _ops = current;
             await _save();
-            i++;
             continue;
           }
           if (watchShared) {
@@ -205,24 +278,22 @@ class LiveLogOutbox {
             final transient = e is! PostgrestException ||
                 WatchSyncRequests.watchSharedTransient(code: code, message: message);
             if (transient) {
-              final tries = ((op["tries"] as num?)?.toInt() ?? 0) + 1;
-              ops[i] = {...op, "tries": tries};
+              final tries = ((live["tries"] as num?)?.toInt() ?? 0) + 1;
+              retrySeconds = _backoffSeconds(tries);
+              current[liveIndex] = {
+                ...live,
+                "tries": tries,
+                "retryAt": DateTime.now().toUtc().add(Duration(seconds: retrySeconds)).toIso8601String(),
+              };
+              _ops = current;
               await _save();
               failed = true;
-              retrySeconds = _backoffSeconds(tries);
-              // Keep retrying, but do not let one server error block later
-              // ops forever, including phone-only sets and notes.
-              if (tries >= watchSharedRetryBound) {
-                i++;
-                continue;
-              }
+              if (tries >= watchSharedRetryBound) continue;
               break;
             }
-            // Watch-shared ops are never dropped. Anything that is not a
-            // transient server failure is held aside.
-            ops[i] = {...op, "held": true};
+            current[liveIndex] = {...live, "held": true};
+            _ops = current;
             await _save();
-            i++;
             continue;
           }
           if (_capabilityLost(e)) {
@@ -231,12 +302,9 @@ class LiveLogOutbox {
               failed = true;
               break;
             }
-            // Capability is on, so this one operation is forbidden. Hold it
-            // aside so later sets can still send, and do not treat the queue
-            // as fully synced.
-            ops[i] = {...op, "held": true};
+            current[liveIndex] = {...live, "held": true};
+            _ops = current;
             await _save();
-            i++;
             continue;
           }
           if (_transient(e)) {
@@ -244,16 +312,21 @@ class LiveLogOutbox {
             break;
           }
           if (kDebugMode) debugPrint("[live log] dropped entry: $e");
-          ops.removeAt(i);
+          current.removeWhere((item) => sameLiveLogOp(item, live));
+          _ops = current;
           await _save();
         }
       }
+      final leftover = await _load();
+      drainAgain = leftover.any((item) => item["by"] == me && item["held"] != true && !snapshot.any((sent) => sameLiveLogOp(sent, item)));
     } finally {
       _flushing = false;
     }
-    if (failed) {
+    if (drainAgain) {
+      unawaited(flush());
+    } else if (failed) {
       final delay = debugRetryDelay ?? Duration(seconds: retrySeconds);
-      _retry = Timer(delay, () => unawaited(flush()));
+      _retry = Timer(delay, () => unawaited(flush(respectBackoff: true)));
     }
   }
 
@@ -474,22 +547,22 @@ class LiveLogController {
     if (rev != null && rev > cur.revision) cur.revision = rev;
     final rAt = _ts(r["reps_at"]);
     if (rAt != null && (cur.repsAt == null || rAt.isAfter(cur.repsAt!))) {
-      cur.reps = (r["reps"] as num?)?.toInt();
+      cur.reps = r["reps_cleared"] == true ? null : (r["reps"] as num?)?.toInt();
       cur.repsAt = rAt;
     }
     final wAt = _ts(r["weight_at"]);
     if (wAt != null && (cur.weightAt == null || wAt.isAfter(cur.weightAt!))) {
-      cur.weight = (r["weight"] as num?)?.toDouble();
+      cur.weight = r["weight_cleared"] == true ? null : (r["weight"] as num?)?.toDouble();
       cur.weightAt = wAt;
     }
     final tAt = _ts(r["time_at"]);
     if (tAt != null && (cur.timeAt == null || tAt.isAfter(cur.timeAt!))) {
-      cur.time = r["time_text"]?.toString();
+      cur.time = r["time_cleared"] == true ? null : r["time_text"]?.toString();
       cur.timeAt = tAt;
     }
     final dAt = _ts(r["distance_at"]);
     if (dAt != null && (cur.distanceAt == null || dAt.isAfter(cur.distanceAt!))) {
-      cur.distance = r["distance_text"]?.toString();
+      cur.distance = r["distance_cleared"] == true ? null : r["distance_text"]?.toString();
       cur.distanceAt = dAt;
     }
   }

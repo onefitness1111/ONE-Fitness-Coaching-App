@@ -75,7 +75,12 @@ public enum ProgramParser {
                     otherSideWeight: double(set["otherSideWeight"]),
                     firstSideTime: string(set["firstSideTime"]),
                     otherSideTime: string(set["otherSideTime"]),
-                    setLoggedAt: string(set["setLoggedAt"])
+                    setLoggedAt: string(set["setLoggedAt"]),
+                    repsAt: string(set["repsAt"]),
+                    weightAt: string(set["weightAt"]),
+                    timeAt: string(set["timeAt"]),
+                    distanceAt: string(set["distanceAt"]),
+                    clearedFields: (set["clearedFields"] as? [String]) ?? []
                 )
             }
             return LoggedExercise(

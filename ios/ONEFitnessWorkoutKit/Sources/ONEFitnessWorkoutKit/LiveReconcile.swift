@@ -14,6 +14,10 @@ public struct LiveSetRow: Equatable, Sendable {
     public var endedAt: Date?
     public var attemptId: String?
     public var revision: Int?
+    public var repsCleared: Bool
+    public var weightCleared: Bool
+    public var timeCleared: Bool
+    public var distanceCleared: Bool
 
     public init(
         exerciseName: String,
@@ -28,7 +32,11 @@ public struct LiveSetRow: Equatable, Sendable {
         distanceAt: Date? = nil,
         endedAt: Date? = nil,
         attemptId: String? = nil,
-        revision: Int? = nil
+        revision: Int? = nil,
+        repsCleared: Bool = false,
+        weightCleared: Bool = false,
+        timeCleared: Bool = false,
+        distanceCleared: Bool = false
     ) {
         self.exerciseName = exerciseName
         self.setNum = setNum
@@ -43,6 +51,10 @@ public struct LiveSetRow: Equatable, Sendable {
         self.endedAt = endedAt
         self.attemptId = attemptId
         self.revision = revision
+        self.repsCleared = repsCleared
+        self.weightCleared = weightCleared
+        self.timeCleared = timeCleared
+        self.distanceCleared = distanceCleared
     }
 
     public static func parse(_ row: [String: Any]) -> LiveSetRow? {
@@ -61,7 +73,11 @@ public struct LiveSetRow: Equatable, Sendable {
             distanceAt: WatchTimestamp.date(from: row["distance_at"]),
             endedAt: WatchTimestamp.date(from: row["ended_at"]),
             attemptId: ProgramParser.string(row["attempt_id"]),
-            revision: ProgramParser.int(row["revision"])
+            revision: ProgramParser.int(row["revision"]),
+            repsCleared: (row["reps_cleared"] as? Bool) ?? false,
+            weightCleared: (row["weight_cleared"] as? Bool) ?? false,
+            timeCleared: (row["time_cleared"] as? Bool) ?? false,
+            distanceCleared: (row["distance_cleared"] as? Bool) ?? false
         )
     }
 }
@@ -86,16 +102,16 @@ public enum LiveReconcile {
 
     public static func apply(row: LiveSetRow, to engine: SessionEngine, exerciseId: String) {
         if let at = row.repsAt {
-            engine.applyRemote(exerciseId: exerciseId, setNum: row.setNum, field: "reps", value: row.reps, at: at)
+            engine.applyRemote(exerciseId: exerciseId, setNum: row.setNum, field: "reps", value: row.repsCleared ? nil : row.reps, at: at)
         }
         if let at = row.weightAt {
-            engine.applyRemote(exerciseId: exerciseId, setNum: row.setNum, field: "weight", value: row.weight, at: at)
+            engine.applyRemote(exerciseId: exerciseId, setNum: row.setNum, field: "weight", value: row.weightCleared ? nil : row.weight, at: at)
         }
         if let at = row.timeAt {
-            engine.applyRemoteText(exerciseId: exerciseId, setNum: row.setNum, field: "time", text: row.timeText, at: at)
+            engine.applyRemoteText(exerciseId: exerciseId, setNum: row.setNum, field: "time", text: row.timeCleared ? nil : row.timeText, at: at)
         }
         if let at = row.distanceAt {
-            engine.applyRemoteText(exerciseId: exerciseId, setNum: row.setNum, field: "distance", text: row.distanceText, at: at)
+            engine.applyRemoteText(exerciseId: exerciseId, setNum: row.setNum, field: "distance", text: row.distanceCleared ? nil : row.distanceText, at: at)
         }
     }
 }

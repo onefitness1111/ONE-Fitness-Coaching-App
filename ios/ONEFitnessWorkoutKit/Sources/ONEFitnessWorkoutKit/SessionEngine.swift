@@ -22,6 +22,8 @@ public final class SessionEngine: @unchecked Sendable {
     public private(set) var lastUndo: UndoSnapshot?
     public private(set) var syncStatus: SyncStatus = .savedLocally
     public private(set) var pendingOps: [OutboxOp] = []
+    public private(set) var issuedRevision = 0
+    public private(set) var revisionHighWater: [String: Int] = [:]
     private var remoteStamps: [String: Date] = [:]
     private var localStamps: [String: Date] = [:]
     public private(set) var healthKitSavedAttemptIds: Set<String> = []
@@ -137,6 +139,8 @@ public final class SessionEngine: @unchecked Sendable {
         restEndsAt = snapshot.restEndsAt
         catchUpTimers(now: Date())
         pendingOps = snapshot.pendingOps
+        issuedRevision = snapshot.issuedRevision ?? pendingOps.map(\.revision).max() ?? 0
+        revisionHighWater = snapshot.revisionHighWater ?? [:]
         remoteStamps = snapshot.remoteStamps ?? [:]
         localStamps = snapshot.localStamps ?? [:]
         healthKitSavedAttemptIds = Set(snapshot.healthKitSavedAttemptIds)
@@ -167,6 +171,8 @@ public final class SessionEngine: @unchecked Sendable {
             restRunning: restRunning,
             restEndsAt: restEndsAt,
             pendingOps: pendingOps,
+            issuedRevision: issuedRevision,
+            revisionHighWater: revisionHighWater,
             remoteStamps: remoteStamps,
             localStamps: localStamps,
             healthKitSavedAttemptIds: Array(healthKitSavedAttemptIds),
@@ -387,7 +393,7 @@ public final class SessionEngine: @unchecked Sendable {
             localStamps["\(exercise.id)|\(undo.setNum)|time"] = now
             localStamps["\(exercise.id)|\(undo.setNum)|distance"] = now
             let restored = undo.previous
-            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+            queue(OutboxOp(
                 clientId: clientId,
                 date: logDate,
                 dayId: day?.id ?? "",
@@ -399,7 +405,7 @@ public final class SessionEngine: @unchecked Sendable {
                 at: now,
                 attemptId: attempt.id
             ))
-            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+            queue(OutboxOp(
                 clientId: clientId,
                 date: logDate,
                 dayId: day?.id ?? "",
@@ -411,7 +417,7 @@ public final class SessionEngine: @unchecked Sendable {
                 at: now,
                 attemptId: attempt.id
             ))
-            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+            queue(OutboxOp(
                 clientId: clientId,
                 date: logDate,
                 dayId: day?.id ?? "",
@@ -424,7 +430,7 @@ public final class SessionEngine: @unchecked Sendable {
                 attemptId: attempt.id,
                 text: restored?.completedTime
             ))
-            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+            queue(OutboxOp(
                 clientId: clientId,
                 date: logDate,
                 dayId: day?.id ?? "",
@@ -532,11 +538,27 @@ public final class SessionEngine: @unchecked Sendable {
 
     public func markSynced(sent: [OutboxOp]? = nil) {
         if let sent {
-            pendingOps.removeAll { sent.contains($0) }
+            pendingOps.removeAll { current in
+                sent.contains { WorkoutRules.sameOperation(current, $0) }
+            }
         } else {
             pendingOps.removeAll()
         }
         syncStatus = pendingOps.isEmpty ? .synced : .pendingSync
+    }
+
+    public func dropRejected(_ rejected: [OutboxOp]) {
+        pendingOps.removeAll { current in
+            rejected.contains { WorkoutRules.sameOperation(current, $0) }
+        }
+        syncStatus = pendingOps.isEmpty ? .savedLocally : .pendingSync
+    }
+
+    private func queue(_ op: OutboxOp) {
+        var fresh = op
+        fresh.opId = ""
+        fresh.revision = 0
+        pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, fresh, issued: &issuedRevision, highWater: &revisionHighWater)
     }
 
     public func markPending() {
@@ -570,17 +592,36 @@ public final class SessionEngine: @unchecked Sendable {
         remoteStamps[stampKey] = at
         var sets = logged[exerciseId] ?? [:]
         var set = sets[setNum] ?? LoggedSet(setNum: setNum)
+        let cleared = number == nil && (text == nil || text?.isEmpty == true)
         switch field {
         case "reps":
-            set.completedReps = number.map { Int($0) }
+            set.completedReps = cleared ? nil : number.map { Int($0) }
+            set.repsAt = WatchTimestamp.string(from: at)
         case "weight":
-            set.completedWeight = number
+            set.completedWeight = cleared ? nil : number
+            set.weightAt = WatchTimestamp.string(from: at)
         case "time":
-            set.completedTime = text ?? number.map { WorkoutRules.formatRestClock(Int($0)) }
+            set.completedTime = cleared ? nil : (text ?? number.map { WorkoutRules.formatRestClock(Int($0)) })
+            set.timeAt = WatchTimestamp.string(from: at)
         case "distance":
-            set.completedDistance = text ?? number.map { String($0) }
+            set.completedDistance = cleared ? nil : (text ?? number.map { String($0) })
+            set.distanceAt = WatchTimestamp.string(from: at)
         default:
             break
+        }
+        let clearName: String? = {
+            switch field {
+            case "reps": return "completedReps"
+            case "weight": return "completedWeight"
+            case "time": return "completedTime"
+            case "distance": return "completedDistance"
+            default: return nil
+            }
+        }()
+        if let clearName {
+            var fields = Set(set.clearedFields)
+            if cleared { fields.insert(clearName) } else { fields.remove(clearName) }
+            set.clearedFields = Array(fields).sorted()
         }
         if let exercise = exercises.first(where: { $0.id == exerciseId }) {
             set.completed = WorkoutRules.setIsValidCompletion(
@@ -833,7 +874,7 @@ public final class SessionEngine: @unchecked Sendable {
         localStamps["\(exercise.id)|\(set.setNum)|time"] = now
         localStamps["\(exercise.id)|\(set.setNum)|distance"] = now
         if let reps = set.completedReps {
-            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+            queue(OutboxOp(
                 clientId: clientId,
                 date: logDate,
                 dayId: day?.id ?? "",
@@ -847,7 +888,7 @@ public final class SessionEngine: @unchecked Sendable {
             ))
         }
         if let weight = set.completedWeight {
-            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+            queue(OutboxOp(
                 clientId: clientId,
                 date: logDate,
                 dayId: day?.id ?? "",
@@ -861,7 +902,7 @@ public final class SessionEngine: @unchecked Sendable {
             ))
         }
         if let time = set.completedTime, let seconds = WorkoutRules.parseRestSeconds(time) {
-            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+            queue(OutboxOp(
                 clientId: clientId,
                 date: logDate,
                 dayId: day?.id ?? "",
@@ -876,7 +917,7 @@ public final class SessionEngine: @unchecked Sendable {
             ))
         }
         if let distance = set.completedDistance {
-            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+            queue(OutboxOp(
                 clientId: clientId,
                 date: logDate,
                 dayId: day?.id ?? "",
@@ -975,6 +1016,8 @@ public struct SessionSnapshot: Codable, Sendable {
     public var exerciseTimerRunning: Bool = false
     public var exerciseTimerEndsAt: Date? = nil
     public var pendingOps: [OutboxOp]
+    public var issuedRevision: Int? = nil
+    public var revisionHighWater: [String: Int]? = nil
     public var remoteStamps: [String: Date]?
     public var localStamps: [String: Date]?
     public var healthKitSavedAttemptIds: [String]
