@@ -101,7 +101,7 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
                       ),
                       let data = message["programs"] as? Data,
                       let programs = try? JSONDecoder().decode([SavedProgram].self, from: data) {
-                store.programs = programs
+                store.applyPrograms(programs)
             }
         }
     }

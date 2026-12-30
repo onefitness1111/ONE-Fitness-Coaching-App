@@ -10,6 +10,7 @@ import "core/health/whoop_link.dart";
 import "core/startup/launch_timing.dart";
 import "core/chat/unread_chat.dart";
 import "core/live_log/live_log_store.dart";
+import "core/live_log/live_log_sync.dart";
 import "core/notifications/push_service.dart";
 import "package:supabase_flutter/supabase_flutter.dart";
 import "core/supabase/supabase_service.dart";
@@ -204,6 +205,7 @@ class _RootGateState extends ConsumerState<_RootGate> {
           setState(() => _setPassword = true);
         }
         final session = data.session;
+        LiveLogOutbox.onAccountChanged();
         if (data.event == AuthChangeEvent.signedOut || session == null) {
           WatchHandoff.instance.clear();
           unawaited(WatchBridge.clearWatchSession());

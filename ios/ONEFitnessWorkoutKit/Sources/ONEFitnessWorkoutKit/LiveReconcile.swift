@@ -18,6 +18,7 @@ public struct LiveSetRow: Equatable, Sendable {
     public var weightCleared: Bool
     public var timeCleared: Bool
     public var distanceCleared: Bool
+    public var applied: Bool?
 
     public init(
         exerciseName: String,
@@ -36,7 +37,8 @@ public struct LiveSetRow: Equatable, Sendable {
         repsCleared: Bool = false,
         weightCleared: Bool = false,
         timeCleared: Bool = false,
-        distanceCleared: Bool = false
+        distanceCleared: Bool = false,
+        applied: Bool? = nil
     ) {
         self.exerciseName = exerciseName
         self.setNum = setNum
@@ -55,6 +57,7 @@ public struct LiveSetRow: Equatable, Sendable {
         self.weightCleared = weightCleared
         self.timeCleared = timeCleared
         self.distanceCleared = distanceCleared
+        self.applied = applied
     }
 
     public static func parse(_ row: [String: Any]) -> LiveSetRow? {
@@ -77,7 +80,8 @@ public struct LiveSetRow: Equatable, Sendable {
             repsCleared: (row["reps_cleared"] as? Bool) ?? false,
             weightCleared: (row["weight_cleared"] as? Bool) ?? false,
             timeCleared: (row["time_cleared"] as? Bool) ?? false,
-            distanceCleared: (row["distance_cleared"] as? Bool) ?? false
+            distanceCleared: (row["distance_cleared"] as? Bool) ?? false,
+            applied: row["applied"] as? Bool
         )
     }
 }

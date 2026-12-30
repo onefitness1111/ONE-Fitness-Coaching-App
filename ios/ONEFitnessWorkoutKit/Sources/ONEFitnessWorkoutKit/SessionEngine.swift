@@ -359,17 +359,14 @@ public final class SessionEngine: @unchecked Sendable {
             completedTime: draft.time,
             completedDistance: draft.distance,
             completed: true,
-            setLoggedAt: WatchTimestamp.string(from: now),
-            repsAt: WatchTimestamp.string(from: now),
-            weightAt: WatchTimestamp.string(from: now),
-            timeAt: WatchTimestamp.string(from: now),
-            distanceAt: WatchTimestamp.string(from: now)
+            setLoggedAt: WatchTimestamp.string(from: now)
         )
         if kind == .boxing {
             set.completedReps = draft.reps ?? 1
         }
+        stampLoggedFields(&set, previous: previous, now: now)
         store(exerciseId: exercise.id, set: set)
-        enqueue(exercise: exercise, set: set, attempt: attempt, now: now)
+        enqueue(exercise: exercise, set: set, previous: previous, attempt: attempt, now: now)
         advanceAfterLoggedSet(exercise: exercise)
         return true
     }
@@ -539,12 +536,32 @@ public final class SessionEngine: @unchecked Sendable {
     public func markSynced(sent: [OutboxOp]? = nil) {
         if let sent {
             pendingOps.removeAll { current in
-                sent.contains { WorkoutRules.sameOperation(current, $0) }
+                sent.contains { submitted in
+                    WorkoutRules.sameOperation(current, submitted)
+                        || (WorkoutRules.fieldKey(current) == WorkoutRules.fieldKey(submitted)
+                            && current.revision == submitted.revision)
+                }
             }
         } else {
             pendingOps.removeAll()
         }
         syncStatus = pendingOps.isEmpty ? .synced : .pendingSync
+    }
+
+    /// Drop engine ops the durable queue already acknowledged or no longer holds.
+    public func dropAcknowledged(against queue: OutboxQueue) {
+        pendingOps.removeAll { op in
+            let stillQueued = queue.ops.contains { WorkoutRules.sameOperation($0, op) || WorkoutRules.fieldKey($0) == WorkoutRules.fieldKey(op) }
+            if stillQueued { return false }
+            let rejected = queue.deadLetters.contains { letter in
+                guard let rejected = letter.op else { return false }
+                return WorkoutRules.sameOperation(rejected, op)
+            }
+            if rejected { return true }
+            let key = WorkoutRules.fieldKey(op)
+            return op.revision > 0 && op.revision <= (queue.revisionHighWater[key] ?? 0)
+        }
+        syncStatus = pendingOps.isEmpty ? syncStatus : .pendingSync
     }
 
     public func dropRejected(_ rejected: [OutboxOp]) {
@@ -570,19 +587,68 @@ public final class SessionEngine: @unchecked Sendable {
         openCurrentExerciseAtNextUnfinishedSet()
     }
 
-    public func applyAuthoritative(row: LiveSetRow, exerciseId: String) {
+    public func applyAuthoritative(row: LiveSetRow, exerciseId: String, submitted: OutboxOp? = nil, applied: Bool? = nil) {
+        let conflict = (applied ?? row.applied) == false
         if let at = row.repsAt {
-            applyRemoteValue(exerciseId: exerciseId, setNum: row.setNum, field: "reps", number: row.repsCleared ? nil : row.reps, text: nil, at: at, force: true)
+            applyAuthoritativeField(
+                exerciseId: exerciseId, setNum: row.setNum, field: "reps",
+                number: row.repsCleared ? nil : row.reps, text: nil, at: at,
+                submitted: submitted, conflict: conflict
+            )
         }
         if let at = row.weightAt {
-            applyRemoteValue(exerciseId: exerciseId, setNum: row.setNum, field: "weight", number: row.weightCleared ? nil : row.weight, text: nil, at: at, force: true)
+            applyAuthoritativeField(
+                exerciseId: exerciseId, setNum: row.setNum, field: "weight",
+                number: row.weightCleared ? nil : row.weight, text: nil, at: at,
+                submitted: submitted, conflict: conflict
+            )
         }
         if let at = row.timeAt {
-            applyRemoteValue(exerciseId: exerciseId, setNum: row.setNum, field: "time", number: nil, text: row.timeCleared ? nil : row.timeText, at: at, force: true)
+            applyAuthoritativeField(
+                exerciseId: exerciseId, setNum: row.setNum, field: "time",
+                number: nil, text: row.timeCleared ? nil : row.timeText, at: at,
+                submitted: submitted, conflict: conflict
+            )
         }
         if let at = row.distanceAt {
-            applyRemoteValue(exerciseId: exerciseId, setNum: row.setNum, field: "distance", number: nil, text: row.distanceCleared ? nil : row.distanceText, at: at, force: true)
+            applyAuthoritativeField(
+                exerciseId: exerciseId, setNum: row.setNum, field: "distance",
+                number: nil, text: row.distanceCleared ? nil : row.distanceText, at: at,
+                submitted: submitted, conflict: conflict
+            )
         }
+    }
+
+    private func applyAuthoritativeField(
+        exerciseId: String,
+        setNum: Int,
+        field: String,
+        number: Double?,
+        text: String?,
+        at: Date,
+        submitted: OutboxOp?,
+        conflict: Bool
+    ) {
+        let stampKey = "\(exerciseId)|\(setNum)|\(field)"
+        let newerPending = pendingOps.contains { op in
+            guard op.exerciseId == exerciseId, op.setNum == setNum, op.field == field else { return false }
+            if let submitted { return op.at > submitted.at }
+            return op.at > at
+        }
+        if newerPending { return }
+        if let local = localStamps[stampKey] {
+            if let submitted, local > submitted.at { return }
+            if submitted == nil, local > at { return }
+            if at > local {
+                applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: number, text: text, at: at, force: true)
+                return
+            }
+            if conflict, let submitted, submitted.field == field, local <= submitted.at {
+                applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: number, text: text, at: at, force: true)
+            }
+            return
+        }
+        applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: number, text: text, at: at, force: true)
     }
 
     public func applyRemote(exerciseId: String, setNum: Int, field: String, value: Double?, at: Date) {
@@ -776,8 +842,9 @@ public final class SessionEngine: @unchecked Sendable {
             || WorkoutRules.hasPositiveMeasure(draft.distance)
         set.completed = firstDone && otherDone
         set.setLoggedAt = WatchTimestamp.string(from: now)
+        stampLoggedFields(&set, previous: logged[exercise.id]?[setNum], now: now)
         store(exerciseId: exercise.id, set: set)
-        enqueue(exercise: exercise, set: set, attempt: attempt, now: now)
+        enqueue(exercise: exercise, set: set, previous: lastUndo?.previous, attempt: attempt, now: now)
         if set.completed {
             advanceAfterLoggedSet(exercise: exercise)
         }
@@ -886,67 +953,77 @@ public final class SessionEngine: @unchecked Sendable {
         syncStatus = .savedLocally
     }
 
-    private func enqueue(exercise: ExercisePrescription, set: LoggedSet, attempt: WorkoutAttempt, now: Date) {
-        localStamps["\(exercise.id)|\(set.setNum)|reps"] = now
-        localStamps["\(exercise.id)|\(set.setNum)|weight"] = now
-        localStamps["\(exercise.id)|\(set.setNum)|time"] = now
-        localStamps["\(exercise.id)|\(set.setNum)|distance"] = now
-        if let reps = set.completedReps {
+    private func stampLoggedFields(_ set: inout LoggedSet, previous: LoggedSet?, now: Date) {
+        let stamp = WatchTimestamp.string(from: now)
+        var cleared = Set(previous?.clearedFields ?? [])
+        if set.completedReps != previous?.completedReps {
+            set.repsAt = stamp
+            if set.completedReps == nil { cleared.insert("completedReps") } else { cleared.remove("completedReps") }
+        } else {
+            set.repsAt = previous?.repsAt
+        }
+        if set.completedWeight != previous?.completedWeight {
+            set.weightAt = stamp
+            if set.completedWeight == nil { cleared.insert("completedWeight") } else { cleared.remove("completedWeight") }
+        } else {
+            set.weightAt = previous?.weightAt
+        }
+        if set.completedTime != previous?.completedTime {
+            set.timeAt = stamp
+            if set.completedTime == nil { cleared.insert("completedTime") } else { cleared.remove("completedTime") }
+        } else {
+            set.timeAt = previous?.timeAt
+        }
+        if set.completedDistance != previous?.completedDistance {
+            set.distanceAt = stamp
+            if set.completedDistance == nil { cleared.insert("completedDistance") } else { cleared.remove("completedDistance") }
+        } else {
+            set.distanceAt = previous?.distanceAt
+        }
+        if previous == nil {
+            if set.completedReps == nil { set.repsAt = nil; cleared.remove("completedReps") }
+            if set.completedWeight == nil { set.weightAt = nil; cleared.remove("completedWeight") }
+            if set.completedTime == nil { set.timeAt = nil; cleared.remove("completedTime") }
+            if set.completedDistance == nil { set.distanceAt = nil; cleared.remove("completedDistance") }
+        }
+        set.clearedFields = Array(cleared).sorted()
+    }
+
+    private func enqueue(exercise: ExercisePrescription, set: LoggedSet, previous: LoggedSet?, attempt: WorkoutAttempt, now: Date) {
+        func touch(_ field: String) {
+            localStamps["\(exercise.id)|\(set.setNum)|\(field)"] = now
+        }
+        if set.completedReps != previous?.completedReps {
+            touch("reps")
             queue(OutboxOp(
-                clientId: clientId,
-                date: logDate,
-                dayId: day?.id ?? "",
-                programId: program?.id ?? "",
-                exerciseId: exercise.id,
-                setNum: set.setNum,
-                field: "reps",
-                value: Double(reps),
-                at: now,
-                attemptId: attempt.id
+                clientId: clientId, date: logDate, dayId: day?.id ?? "", programId: program?.id ?? "",
+                exerciseId: exercise.id, setNum: set.setNum, field: "reps",
+                value: set.completedReps.map(Double.init), at: now, attemptId: attempt.id
             ))
         }
-        if let weight = set.completedWeight {
+        if set.completedWeight != previous?.completedWeight {
+            touch("weight")
             queue(OutboxOp(
-                clientId: clientId,
-                date: logDate,
-                dayId: day?.id ?? "",
-                programId: program?.id ?? "",
-                exerciseId: exercise.id,
-                setNum: set.setNum,
-                field: "weight",
-                value: weight,
-                at: now,
-                attemptId: attempt.id
+                clientId: clientId, date: logDate, dayId: day?.id ?? "", programId: program?.id ?? "",
+                exerciseId: exercise.id, setNum: set.setNum, field: "weight",
+                value: set.completedWeight, at: now, attemptId: attempt.id
             ))
         }
-        if let time = set.completedTime, let seconds = WorkoutRules.parseRestSeconds(time) {
+        if set.completedTime != previous?.completedTime {
+            touch("time")
             queue(OutboxOp(
-                clientId: clientId,
-                date: logDate,
-                dayId: day?.id ?? "",
-                programId: program?.id ?? "",
-                exerciseId: exercise.id,
-                setNum: set.setNum,
-                field: "time",
-                value: Double(seconds),
-                at: now,
-                attemptId: attempt.id,
-                text: time
+                clientId: clientId, date: logDate, dayId: day?.id ?? "", programId: program?.id ?? "",
+                exerciseId: exercise.id, setNum: set.setNum, field: "time",
+                value: set.completedTime.flatMap { WorkoutRules.parseRestSeconds($0).map(Double.init) },
+                at: now, attemptId: attempt.id, text: set.completedTime
             ))
         }
-        if let distance = set.completedDistance {
+        if set.completedDistance != previous?.completedDistance {
+            touch("distance")
             queue(OutboxOp(
-                clientId: clientId,
-                date: logDate,
-                dayId: day?.id ?? "",
-                programId: program?.id ?? "",
-                exerciseId: exercise.id,
-                setNum: set.setNum,
-                field: "distance",
-                value: nil,
-                at: now,
-                attemptId: attempt.id,
-                text: distance
+                clientId: clientId, date: logDate, dayId: day?.id ?? "", programId: program?.id ?? "",
+                exerciseId: exercise.id, setNum: set.setNum, field: "distance",
+                value: nil, at: now, attemptId: attempt.id, text: set.completedDistance
             ))
         }
         syncStatus = .pendingSync

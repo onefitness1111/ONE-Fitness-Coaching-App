@@ -58,6 +58,8 @@ struct RootView: View {
                                 ChooseDayView()
                             } else if store.showHelp {
                                 HelpView()
+                            } else if store.showRejectedChanges {
+                                RejectedChangesView()
                             } else {
                                 HomeView()
                             }

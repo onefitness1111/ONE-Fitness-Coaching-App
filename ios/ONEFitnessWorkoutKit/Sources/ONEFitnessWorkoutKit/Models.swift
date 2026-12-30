@@ -45,6 +45,7 @@ public enum SyncStatus: String, Codable, Sendable {
     case pendingSync
     case synced
     case actionRequired
+    case heldChanges
 }
 
 public enum WorkoutPhase: String, Codable, Sendable {

@@ -318,13 +318,15 @@ public enum WorkoutRules {
                 issued = max(issued, op.revision)
                 highWater[key] = op.revision
             } else if !op.opId.isEmpty, previous == nil, op.revision > 0, op.revision >= (highWater[key] ?? 0) {
+                // Re-persist of the same pending edit keeps its identity.
+                // A stale acknowledged revision is dropped by the engine before persist.
                 queued = op
                 issued = max(issued, op.revision)
                 highWater[key] = max(highWater[key] ?? 0, op.revision)
             } else {
                 issued += 1
                 queued.opId = UUID().uuidString
-                queued.revision = max(seen, issued)
+                queued.revision = max(seen + 1, issued)
                 issued = queued.revision
                 highWater[key] = queued.revision
             }

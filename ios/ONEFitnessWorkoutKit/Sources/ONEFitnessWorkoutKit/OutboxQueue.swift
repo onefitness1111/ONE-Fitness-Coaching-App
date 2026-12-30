@@ -130,6 +130,16 @@ public struct OutboxQueue: Codable, Equatable, Sendable {
     }
 }
 
+public struct SentStoredRow: @unchecked Sendable {
+    public var op: OutboxOp
+    public var row: [String: Any]?
+
+    public init(op: OutboxOp, row: [String: Any]?) {
+        self.op = op
+        self.row = row
+    }
+}
+
 public struct FlushReport: Sendable {
     public var sentOps: [OutboxOp]
     public var sentFinishes: [String]
@@ -139,7 +149,8 @@ public struct FlushReport: Sendable {
     public var unauthorized: Bool
     public var lastOutcome: HTTPOutcome?
     public var retryAfterSeconds: Double
-    public var storedRows: [[String: Any]]
+    public var sentRows: [SentStoredRow]
+    public var storedRows: [[String: Any]] { sentRows.compactMap(\.row) }
 
     public init(
         sentOps: [OutboxOp] = [],
@@ -150,6 +161,7 @@ public struct FlushReport: Sendable {
         unauthorized: Bool = false,
         lastOutcome: HTTPOutcome? = nil,
         retryAfterSeconds: Double = 0,
+        sentRows: [SentStoredRow] = [],
         storedRows: [[String: Any]] = []
     ) {
         self.sentOps = sentOps
@@ -160,13 +172,24 @@ public struct FlushReport: Sendable {
         self.unauthorized = unauthorized
         self.lastOutcome = lastOutcome
         self.retryAfterSeconds = retryAfterSeconds
-        self.storedRows = storedRows
+        if !sentRows.isEmpty {
+            self.sentRows = sentRows
+        } else {
+            self.sentRows = zip(sentOps, storedRows).map { SentStoredRow(op: $0.0, row: $0.1) }
+        }
     }
 }
 
 public protocol WatchBackend: Sendable {
     func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws -> [String: Any]?
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws
+    func loadLiveSets(clientId: String, dayId: String, programId: String, date: String, accessToken: String) async throws -> [[String: Any]]
+}
+
+public extension WatchBackend {
+    func loadLiveSets(clientId: String, dayId: String, programId: String, date: String, accessToken: String) async throws -> [[String: Any]] {
+        []
+    }
 }
 
 
@@ -214,20 +237,34 @@ public actor OutboxFlusher {
         includeAttempt: Bool
     ) async -> (OutboxQueue, FlushReport) {
         let client = queue.clientId
+        var waited = false
         while inFlightClient != nil {
+            waited = true
             await withCheckedContinuation { continuation in
                 waiters[client, default: []].append(continuation)
             }
         }
         var pending = queue
-        if lastClient == client, let lastReport {
+        if waited, lastClient == client, let lastReport {
             pending.markOpsSent(lastReport.sentOps)
             for ack in lastReport.sentFinishAcks {
                 pending.markFinishSent(ack.id, revision: ack.revision)
             }
+            if let lastQueue {
+                for letter in lastQueue.deadLetters {
+                    if let op = letter.op { pending.quarantine(op: op, reason: letter.reason) }
+                    if let finish = letter.finish { pending.quarantine(finish: finish, reason: letter.reason) }
+                }
+            }
+            pending.ops.removeAll { op in
+                pending.deadLetters.contains { letter in
+                    guard let rejected = letter.op else { return false }
+                    return WorkoutRules.sameOperation(rejected, op)
+                }
+            }
             if pending.ops.isEmpty && pending.finishes.isEmpty {
                 resumeNextWaiter(client: client)
-                return (pending, lastReport)
+                return (pending, FlushReport())
             }
         }
         inFlightClient = client
@@ -241,9 +278,8 @@ public actor OutboxFlusher {
         let snapshot = pending.ops
         for op in snapshot {
             do {
-                if let row = try await send(op: op, token: accessToken, backend: backend, includeAttempt: includeAttempt) {
-                    report.storedRows.append(row)
-                }
+                let row = try await send(op: op, token: accessToken, backend: backend, includeAttempt: includeAttempt)
+                report.sentRows.append(SentStoredRow(op: op, row: row))
                 next.markOpsSent([op])
                 report.sentOps.append(op)
                 report.lastOutcome = .success

@@ -194,7 +194,7 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
             return
         }
         if !queue.deadLetters.isEmpty {
-            syncStatus = .actionRequired
+            syncStatus = .heldChanges
             return
         }
         if !capabilityOn && (!queue.isEmpty || pendingEngineOps) {

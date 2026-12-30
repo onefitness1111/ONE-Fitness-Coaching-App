@@ -52,12 +52,16 @@ String liveLogOpKey(Map<String, dynamic> op) =>
 bool sameLiveLogOp(Map<String, dynamic> a, Map<String, dynamic> b) =>
     (a["opId"] ?? "") == (b["opId"] ?? "") && (a["revision"] ?? 0) == (b["revision"] ?? 0);
 
+int _issuedRevision = 0;
+final Map<String, int> _revisionHighWater = {};
+
 List<Map<String, dynamic>> queueLiveLogOp(List<Map<String, dynamic>> waiting, Map<String, dynamic> op) {
   final next = [for (final item in waiting) Map<String, dynamic>.from(item)];
   final queued = Map<String, dynamic>.from(op);
   if (queued["t"] == "set") {
     final key = liveLogOpKey(queued);
-    var seen = 0;
+    var seen = _revisionHighWater[key] ?? 0;
+    if (_issuedRevision > seen) seen = _issuedRevision;
     for (final item in next) {
       if (item["t"] == "set" && liveLogOpKey(item) == key) {
         final rev = (item["revision"] as num?)?.toInt() ?? 0;
@@ -78,6 +82,8 @@ List<Map<String, dynamic>> queueLiveLogOp(List<Map<String, dynamic>> waiting, Ma
     if (!sameEdit) {
       queued["opId"] = const Uuid().v4();
       queued["revision"] = seen + 1;
+      _issuedRevision = queued["revision"] as int;
+      _revisionHighWater[key] = _issuedRevision;
     }
     next.removeWhere((o) => o["t"] == "set" && liveLogOpKey(o) == key);
   } else {
@@ -95,10 +101,29 @@ List<Map<String, dynamic>> queueLiveLogOp(List<Map<String, dynamic>> waiting, Ma
 class LiveLogOutbox {
   /// Last authoritative row returned by upsert_live_set_v2, if the migration is applied.
   static Object? lastAuthoritative;
-  static void Function(Object row, Map<String, dynamic> op)? onAuthoritative;
+  static final List<void Function(Object row, Map<String, dynamic> op)> _authoritativeListeners = [];
+  static void Function(Object row, Map<String, dynamic> op)? get onAuthoritative =>
+      _authoritativeListeners.isEmpty ? null : _authoritativeListeners.last;
+  static set onAuthoritative(void Function(Object row, Map<String, dynamic> op)? listener) {
+    _authoritativeListeners.clear();
+    if (listener != null) _authoritativeListeners.add(listener);
+  }
+
+  static void addAuthoritativeListener(void Function(Object row, Map<String, dynamic> op) listener) {
+    if (!_authoritativeListeners.contains(listener)) _authoritativeListeners.add(listener);
+  }
+
+  static void removeAuthoritativeListener(void Function(Object row, Map<String, dynamic> op) listener) {
+    _authoritativeListeners.remove(listener);
+  }
+
+  static void onAccountChanged() {
+    _generation++;
+  }
 
   LiveLogOutbox._();
   static const _key = "live_log_outbox_v1";
+  static const _revisionKey = "live_log_outbox_revision_v1";
   static int _generation = 0;
   static String? _flushUser;
 
@@ -106,6 +131,8 @@ class LiveLogOutbox {
   static bool _flushing = false;
   static Timer? _retry;
   static final ValueNotifier<int> pending = ValueNotifier<int>(0);
+  static int pendingCount = 0;
+  static int heldCount = 0;
 
   /// After this many transient watch-shared failures, later ops may proceed
   /// while the failing op stays queued.
@@ -117,6 +144,8 @@ class LiveLogOutbox {
   static Future<void> Function(Map<String, dynamic> op)? debugSend;
   @visibleForTesting
   static Duration? debugRetryDelay;
+  @visibleForTesting
+  static Future<bool> Function()? debugCapability;
 
   @visibleForTesting
   static void resetForTest() {
@@ -127,11 +156,16 @@ class LiveLogOutbox {
     debugUserId = null;
     debugSend = null;
     debugRetryDelay = null;
+    debugCapability = null;
     lastAuthoritative = null;
-    onAuthoritative = null;
+    _authoritativeListeners.clear();
     _generation = 0;
     _flushUser = null;
     pending.value = 0;
+    pendingCount = 0;
+    heldCount = 0;
+    _issuedRevision = 0;
+    _revisionHighWater.clear();
   }
 
   static Future<List<Map<String, dynamic>>> _load() async {
@@ -153,16 +187,46 @@ class LiveLogOutbox {
       }
     }
     _ops = list;
-    pending.value = list.length;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _issuedRevision = prefs.getInt(_revisionKey) ?? _issuedRevision;
+      final water = prefs.getString("${_revisionKey}_high");
+      if (water != null) {
+        final decoded = jsonDecode(water);
+        if (decoded is Map) {
+          decoded.forEach((key, value) {
+            _revisionHighWater[key.toString()] = (value as num).toInt();
+          });
+        }
+      }
+    } catch (_) {}
+    _publishCounts();
     if (changed) await _save();
     return list;
   }
 
+  static String? _userId() {
+    if (debugUserId != null) return debugUserId;
+    if (!SupabaseService.isReady) return null;
+    return SupabaseService.currentUser?.id;
+  }
+
+  static void _publishCounts() {
+    final ops = _ops ?? const [];
+    final me = _userId();
+    pending.value = ops.length;
+    pendingCount = ops.where((op) => op["held"] != true && (me == null || op["by"] == me)).length;
+    heldCount = ops.where((op) => op["held"] == true && (me == null || op["by"] == me)).length;
+  }
+
   static Future<void> _save() async {
     final ops = _ops ?? const [];
-    pending.value = ops.length;
+    _publishCounts();
     try {
-      await (await SharedPreferences.getInstance()).setString(_key, jsonEncode(ops));
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_key, jsonEncode(ops));
+      await prefs.setInt(_revisionKey, _issuedRevision);
+      await prefs.setString("${_revisionKey}_high", jsonEncode(_revisionHighWater));
     } catch (_) {}
   }
 
@@ -170,6 +234,30 @@ class LiveLogOutbox {
   static Future<void> init() async {
     await _load();
     if (_ops!.isNotEmpty) unawaited(flush());
+  }
+
+  /// Phone UI is unchanged. Held watch-shared ops stay on disk and retry
+  /// after the next successful capability check. The finished workout save
+  /// still writes the local set values even if a live upsert stayed held.
+  static Future<void> retryHeldAfterCapability() async {
+    final on = await (debugCapability ?? WatchSyncCapability.reprobe)();
+    if (!on) return;
+    final me = _userId();
+    if (me == null) return;
+    final ops = await _load();
+    var changed = false;
+    for (var i = 0; i < ops.length; i++) {
+      final op = ops[i];
+      final watchShared = op["t"] == "set" && (op["attempt"] ?? "").toString().isNotEmpty;
+      if (watchShared && op["held"] == true && op["by"] == me) {
+        ops[i] = Map<String, dynamic>.from(op)..remove("held");
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    _ops = ops;
+    await _save();
+    unawaited(flush());
   }
 
   static Future<void> add(Map<String, dynamic> op) async {
@@ -206,7 +294,7 @@ class LiveLogOutbox {
     if (_flushing) return;
     _respectBackoff = respectBackoff;
     if (debugSend == null && !SupabaseService.isReady) return;
-    final me = debugUserId ?? SupabaseService.currentUser?.id;
+    final me = _userId();
     if (me == null) return;
     if (_flushUser != null && _flushUser != me) _generation++;
     _flushUser = me;
@@ -214,12 +302,13 @@ class LiveLogOutbox {
     _retry?.cancel();
     var failed = false;
     var retrySeconds = 6;
+    int? soonestBackoff;
     final generation = _generation;
     var drainAgain = false;
     try {
       final snapshot = [for (final item in await _load()) Map<String, dynamic>.from(item)];
       for (final submitted in snapshot) {
-        final currentUser = debugUserId ?? SupabaseService.currentUser?.id;
+        final currentUser = _userId();
         if (currentUser != me || generation != _generation) {
           failed = true;
           break;
@@ -227,7 +316,7 @@ class LiveLogOutbox {
         final ops = await _load();
         final index = ops.indexWhere((item) => sameLiveLogOp(item, submitted));
         if (index < 0) continue;
-        final op = ops[index];
+        var op = ops[index];
         final watchShared = op["t"] == "set" && (op["attempt"] ?? "").toString().isNotEmpty;
         if (op["by"] != me) continue;
         // Held and backoff state belongs to watch-shared writes only.
@@ -236,24 +325,30 @@ class LiveLogOutbox {
         final retryAt = DateTime.tryParse((op["retryAt"] ?? "").toString());
         if (watchShared && _respectBackoff && retryAt != null && retryAt.isAfter(DateTime.now().toUtc())) {
           failed = true;
+          final remaining = retryAt.difference(DateTime.now().toUtc()).inSeconds;
+          soonestBackoff = soonestBackoff == null ? remaining : (remaining < soonestBackoff ? remaining : soonestBackoff);
           continue;
         }
         try {
           await (debugSend ?? _send)(op);
           final stored = lastAuthoritative;
           lastAuthoritative = null;
-          final afterUser = debugUserId ?? SupabaseService.currentUser?.id;
+          final afterUser = _userId();
           if (afterUser != me || generation != _generation) {
             failed = true;
             break;
           }
-          if (stored != null) onAuthoritative?.call(stored, op);
+          if (stored != null) {
+            for (final listener in List.of(_authoritativeListeners)) {
+              listener(stored, op);
+            }
+          }
           final current = await _load();
           current.removeWhere((item) => sameLiveLogOp(item, op));
           _ops = current;
           await _save();
         } catch (e) {
-          final afterUser = debugUserId ?? SupabaseService.currentUser?.id;
+          final afterUser = _userId();
           if (afterUser != me || generation != _generation) {
             failed = true;
             break;
@@ -264,8 +359,8 @@ class LiveLogOutbox {
           final live = current[liveIndex];
           final watchShared = live["t"] == "set" && (live["attempt"] ?? "").toString().isNotEmpty;
           if (watchShared && _capabilityLost(e)) {
-            final stillOn = await WatchSyncCapability.reprobe();
-            if ((debugUserId ?? SupabaseService.currentUser?.id) != me || generation != _generation) {
+            final stillOn = await (debugCapability ?? WatchSyncCapability.reprobe)();
+            if ((_userId()) != me || generation != _generation) {
               failed = true;
               break;
             }
@@ -306,17 +401,8 @@ class LiveLogOutbox {
             await _save();
             continue;
           }
-          if (_capabilityLost(e)) {
-            final stillOn = await WatchSyncCapability.reprobe();
-            if (!stillOn) {
-              failed = true;
-              break;
-            }
-            current[liveIndex] = {...live, "held": true};
-            _ops = current;
-            await _save();
-            continue;
-          }
+          // Phone-only, web, and Android ops keep the pre-watch behavior:
+          // retry a transient failure, otherwise drop the rejected entry.
           if (_transient(e)) {
             failed = true;
             break;
@@ -335,6 +421,7 @@ class LiveLogOutbox {
     if (drainAgain) {
       unawaited(flush());
     } else if (failed) {
+      if (soonestBackoff != null) retrySeconds = soonestBackoff < 1 ? 1 : soonestBackoff;
       final delay = debugRetryDelay ?? Duration(seconds: retrySeconds);
       _retry = Timer(delay, () => unawaited(flush(respectBackoff: true)));
     }
@@ -437,7 +524,7 @@ class LiveLogController {
   static String key(String exercise, int setNum) => "${exercise}__$setNum";
 
   Future<void> start() async {
-    LiveLogOutbox.onAuthoritative = applyAuthoritative;
+    LiveLogOutbox.addAuthoritativeListener(applyAuthoritative);
     await LiveLogOutbox.init();
     sharedAttempt = attemptId;
     await WatchSyncCapability.loadCache();
@@ -459,6 +546,7 @@ class LiveLogController {
           });
           sharedAttempt = (found ?? "").toString();
         } catch (_) {}
+        unawaited(LiveLogOutbox.retryHeldAfterCapability());
       }
     }
     await _reload();
@@ -546,19 +634,30 @@ class LiveLogController {
 
   DateTime? _ts(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toUtc();
 
-  /// Apply the row the watch upsert stored. A conflict (`applied` false)
-  /// still replaces the local field with the server value.
+  /// Apply the row the watch upsert stored. A newer unsynced local edit
+  /// keeps its value. A conflict (`applied` false) replaces only the
+  /// submitted field when that field was not edited after the send.
   void applyAuthoritative(Object row, Map<String, dynamic> op) {
     if (row is! Map) return;
+    if ((op["client"] ?? clientId).toString() != clientId) return;
+    if ((op["date"] ?? date).toString() != date) return;
+    if ((op["day"] ?? dayId).toString() != dayId) return;
+    if (programId.isNotEmpty && (op["program"] ?? programId).toString() != programId) return;
+    final opAttempt = (op["attempt"] ?? "").toString();
+    final expected = sharedAttempt.isNotEmpty ? sharedAttempt : attemptId;
+    if (expected.isNotEmpty && opAttempt.isNotEmpty && opAttempt != expected) return;
     final mapped = Map<String, dynamic>.from(row);
     mapped["exercise_name"] ??= op["exercise"];
     mapped["set_num"] ??= op["set"];
     mapped["attempt_id"] ??= op["attempt"];
-    _applyRow(mapped, force: true);
+    _applyRow(mapped, submitted: op, conflict: mapped["applied"] == false);
     _bumpRemote();
   }
 
-  void _applyRow(Map<String, dynamic> r, {bool force = false}) {
+  @visibleForTesting
+  void applyRemoteRow(Map<String, dynamic> row) => _applyRow(row);
+
+  void _applyRow(Map<String, dynamic> r, {Map<String, dynamic>? submitted, bool conflict = false}) {
     final rowAttempt = (r["attempt_id"] ?? "").toString();
     final expected = sharedAttempt.isNotEmpty ? sharedAttempt : attemptId;
     if (expected.isNotEmpty && rowAttempt.isNotEmpty && rowAttempt != expected) return;
@@ -568,23 +667,30 @@ class LiveLogController {
     final cur = sets.putIfAbsent(k, () => LiveSetValue());
     final rev = (r["revision"] as num?)?.toInt();
     if (rev != null && rev > cur.revision) cur.revision = rev;
+    final submittedAt = _ts(submitted?["at"]);
+    final submittedField = submitted?["field"]?.toString();
+    bool accept(DateTime? localAt, DateTime serverAt, String field) {
+      if (localAt != null && submittedAt != null && localAt.isAfter(submittedAt)) return false;
+      if (localAt == null || serverAt.isAfter(localAt)) return true;
+      return conflict && submittedField == field && (submittedAt == null || !localAt.isAfter(submittedAt));
+    }
     final rAt = _ts(r["reps_at"]);
-    if (rAt != null && (force || cur.repsAt == null || rAt.isAfter(cur.repsAt!))) {
+    if (rAt != null && accept(cur.repsAt, rAt, "reps")) {
       cur.reps = r["reps_cleared"] == true ? null : (r["reps"] as num?)?.toInt();
       cur.repsAt = rAt;
     }
     final wAt = _ts(r["weight_at"]);
-    if (wAt != null && (force || cur.weightAt == null || wAt.isAfter(cur.weightAt!))) {
+    if (wAt != null && accept(cur.weightAt, wAt, "weight")) {
       cur.weight = r["weight_cleared"] == true ? null : (r["weight"] as num?)?.toDouble();
       cur.weightAt = wAt;
     }
     final tAt = _ts(r["time_at"]);
-    if (tAt != null && (force || cur.timeAt == null || tAt.isAfter(cur.timeAt!))) {
+    if (tAt != null && accept(cur.timeAt, tAt, "time")) {
       cur.time = r["time_cleared"] == true ? null : r["time_text"]?.toString();
       cur.timeAt = tAt;
     }
     final dAt = _ts(r["distance_at"]);
-    if (dAt != null && (force || cur.distanceAt == null || dAt.isAfter(cur.distanceAt!))) {
+    if (dAt != null && accept(cur.distanceAt, dAt, "distance")) {
       cur.distance = r["distance_cleared"] == true ? null : r["distance_text"]?.toString();
       cur.distanceAt = dAt;
     }
@@ -678,7 +784,7 @@ class LiveLogController {
 
   void dispose() {
     _disposed = true;
-    if (LiveLogOutbox.onAuthoritative != null) LiveLogOutbox.onAuthoritative = null;
+    LiveLogOutbox.removeAuthoritativeListener(applyAuthoritative);
     _poll?.cancel();
     final c = _channel;
     if (c != null) SupabaseService.client.removeChannel(c);

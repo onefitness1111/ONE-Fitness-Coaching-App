@@ -5,6 +5,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:onefitness/core/live_log/live_log_sync.dart";
 import "package:onefitness/core/watch/watch_log_merge.dart";
 import "package:shared_preferences/shared_preferences.dart";
+import "package:supabase_flutter/supabase_flutter.dart";
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -18,20 +19,48 @@ void main() {
 
   tearDown(LiveLogOutbox.resetForTest);
 
-  LiveLogController controller() => LiveLogController(
-        clientId: "client-a",
-        date: "2026-12-30",
-        dayId: "push",
-        programId: "prog",
+  LiveLogController controller({
+    String clientId = "client-a",
+    String date = "2026-12-30",
+    String dayId = "push",
+    String programId = "prog",
+    String attemptId = "att-a",
+  }) =>
+      LiveLogController(
+        clientId: clientId,
+        date: date,
+        dayId: dayId,
+        programId: programId,
         myName: "A",
         myRole: "client",
-        attemptId: "att-a",
+        attemptId: attemptId,
       );
+
+  Map<String, dynamic> rowFromVector(Map<String, dynamic> raw) {
+    final cleared = ((raw["clearedFields"] as List?) ?? const []).map((e) => e.toString()).toSet();
+    return {
+      "attempt_id": "att-a",
+      "exercise_name": "Bench",
+      "set_num": 1,
+      "reps": cleared.contains("completedReps") ? null : raw["completedReps"],
+      "weight": cleared.contains("completedWeight") ? null : raw["completedWeight"],
+      "time_text": cleared.contains("completedTime") ? null : raw["completedTime"],
+      "distance_text": cleared.contains("completedDistance") ? null : raw["completedDistance"],
+      "reps_at": raw["repsAt"] ?? raw["setLoggedAt"],
+      "weight_at": raw["weightAt"] ?? raw["setLoggedAt"],
+      "time_at": raw["timeAt"] ?? raw["setLoggedAt"],
+      "distance_at": raw["distanceAt"] ?? raw["setLoggedAt"],
+      "reps_cleared": cleared.contains("completedReps"),
+      "weight_cleared": cleared.contains("completedWeight"),
+      "time_cleared": cleared.contains("completedTime"),
+      "distance_cleared": cleared.contains("completedDistance"),
+    };
+  }
 
   test("live controller applies the stored row and a conflict result", () async {
     final live = controller();
     live.sharedAttempt = "att-a";
-    LiveLogOutbox.onAuthoritative = live.applyAuthoritative;
+    LiveLogOutbox.addAuthoritativeListener(live.applyAuthoritative);
     LiveLogOutbox.debugSend = (op) async {
       LiveLogOutbox.lastAuthoritative = {
         "applied": false,
@@ -49,10 +78,12 @@ void main() {
       "client": "client-a",
       "date": "2026-12-30",
       "day": "push",
+      "program": "prog",
       "exercise": "Bench",
       "set": 1,
       "field": "weight",
       "value": 40,
+      "at": "2026-12-30T12:00:00Z",
       "attempt": "att-a",
     });
     for (var i = 0; i < 20; i++) {
@@ -64,31 +95,16 @@ void main() {
     expect(value?.weight, isNull);
   });
 
-  test("merge vectors run through the live controller row apply", () {
+  test("merge vectors apply older then newer through the live controller", () {
     final raw = File("test/watch_merge_vectors.json").readAsStringSync();
     final root = decodeMergeVectors(raw);
     final cases = (root["cases"] as List).cast<Map<String, dynamic>>();
+    expect(cases, hasLength(9));
     for (final item in cases) {
-      final older = loggedSetFromVector(Map<String, dynamic>.from(item["older"] as Map));
-      final newer = loggedSetFromVector(Map<String, dynamic>.from(item["newer"] as Map));
-      final merged = mergeLoggedSet(older, newer);
       final live = controller();
       live.sharedAttempt = "att-a";
-      live.applyAuthoritative({
-        "attempt_id": "att-a",
-        "exercise_name": "Bench",
-        "set_num": 1,
-        "reps": merged.completedReps,
-        "weight": merged.completedWeight,
-        "reps_at": merged.repsAt ?? merged.setLoggedAt,
-        "weight_at": merged.weightAt ?? merged.setLoggedAt,
-        "reps_cleared": merged.clearedFields.contains("completedReps"),
-        "weight_cleared": merged.clearedFields.contains("completedWeight"),
-      }, {
-        "exercise": "Bench",
-        "set": 1,
-        "attempt": "att-a",
-      });
+      live.applyRemoteRow(rowFromVector(Map<String, dynamic>.from(item["older"] as Map)));
+      live.applyRemoteRow(rowFromVector(Map<String, dynamic>.from(item["newer"] as Map)));
       final expectMap = Map<String, dynamic>.from(item["expect"] as Map);
       final value = live.sets[LiveLogController.key("Bench", 1)];
       if (expectMap.containsKey("completedReps")) {
@@ -97,7 +113,66 @@ void main() {
       if (expectMap.containsKey("completedWeight")) {
         expect(value?.weight, expectMap["completedWeight"], reason: item["name"] as String);
       }
+      if (expectMap.containsKey("completedTime")) {
+        expect(value?.time, expectMap["completedTime"], reason: item["name"] as String);
+      }
     }
+  });
+
+  test("a newer unsynced local edit survives an older in-flight server row", () {
+    final live = controller();
+    live.sharedAttempt = "att-a";
+    live.sets[LiveLogController.key("Bench", 1)] = LiveSetValue()
+      ..reps = 8
+      ..repsAt = DateTime.parse("2026-12-30T12:00:00Z").toUtc()
+      ..weight = 40
+      ..weightAt = DateTime.parse("2026-12-30T12:00:00Z").toUtc();
+    live.setField("Bench", 1, "reps", 10);
+    live.applyAuthoritative({
+      "applied": true,
+      "attempt_id": "att-a",
+      "exercise_name": "Bench",
+      "set_num": 1,
+      "reps": 8,
+      "weight": 40,
+      "reps_at": "2026-12-30T12:00:00Z",
+      "weight_at": "2026-12-30T12:00:00Z",
+    }, {
+      "client": "client-a",
+      "date": "2026-12-30",
+      "day": "push",
+      "program": "prog",
+      "exercise": "Bench",
+      "set": 1,
+      "field": "reps",
+      "value": 8,
+      "at": "2026-12-30T12:00:00Z",
+      "attempt": "att-a",
+    });
+    final value = live.sets[LiveLogController.key("Bench", 1)];
+    expect(value?.reps, 10);
+    expect(value?.weight, 40);
+  });
+
+  test("an authoritative row for another day does not mutate this controller", () {
+    final live = controller();
+    live.sharedAttempt = "att-a";
+    live.applyAuthoritative({
+      "attempt_id": "att-a",
+      "exercise_name": "Bench",
+      "set_num": 1,
+      "reps": 3,
+      "reps_at": "2026-12-30T12:00:00Z",
+    }, {
+      "client": "client-a",
+      "date": "2026-12-29",
+      "day": "push",
+      "program": "prog",
+      "exercise": "Bench",
+      "set": 1,
+      "attempt": "att-a",
+    });
+    expect(live.sets[LiveLogController.key("Bench", 1)], isNull);
   });
 
   test("legacy ops ignore persisted watch retry and held state", () async {
@@ -193,5 +268,116 @@ void main() {
     final raw = (await SharedPreferences.getInstance()).getString("live_log_outbox_v1");
     final queued = (jsonDecode(raw!) as List).cast<Map>();
     expect(queued.any((op) => op["exercise"] == "Bench"), true);
+  });
+
+  test("held watch ops retry only after a successful capability check", () async {
+    final sent = <int>[];
+    LiveLogOutbox.debugCapability = () async => false;
+    LiveLogOutbox.debugSend = (op) async {
+      sent.add((op["value"] as num).toInt());
+    };
+    SharedPreferences.setMockInitialValues({
+      "live_log_outbox_v1": jsonEncode([
+        {
+          "t": "set",
+          "by": "client-a",
+          "client": "client-a",
+          "date": "2026-12-30",
+          "day": "push",
+          "program": "prog",
+          "exercise": "Bench",
+          "set": 1,
+          "field": "reps",
+          "value": 8,
+          "held": true,
+          "attempt": "att-a",
+          "opId": "held-1",
+          "revision": 4,
+        },
+      ]),
+    });
+    LiveLogOutbox.resetForTest();
+    LiveLogOutbox.debugUserId = "client-a";
+    LiveLogOutbox.debugCapability = () async => false;
+    LiveLogOutbox.debugSend = (op) async {
+      sent.add((op["value"] as num).toInt());
+    };
+    await LiveLogOutbox.flush();
+    expect(sent, isEmpty);
+    expect(LiveLogOutbox.heldCount, 1);
+    LiveLogOutbox.debugCapability = () async => true;
+    await LiveLogOutbox.retryHeldAfterCapability();
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await LiveLogOutbox.flush();
+    }
+    expect(sent, [8]);
+    expect(LiveLogOutbox.heldCount, 0);
+  });
+
+  test("a no-watch 42501 does not enter watch held state", () async {
+    var calls = 0;
+    LiveLogOutbox.debugCapability = () async => true;
+    LiveLogOutbox.debugSend = (op) async {
+      calls++;
+      throw PostgrestException(message: "permission denied", code: "42501");
+    };
+    await LiveLogOutbox.add({
+      "t": "set",
+      "by": "client-a",
+      "client": "client-a",
+      "date": "2026-12-30",
+      "day": "push",
+      "exercise": "Squat",
+      "set": 1,
+      "field": "reps",
+      "value": 5,
+    });
+    for (var i = 0; i < 15; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await LiveLogOutbox.flush();
+    }
+    expect(calls, 1);
+    expect(LiveLogOutbox.heldCount, 0);
+    final raw = (await SharedPreferences.getInstance()).getString("live_log_outbox_v1");
+    final queued = raw == null ? <Map>[] : (jsonDecode(raw) as List).cast<Map>();
+    expect(queued, isEmpty);
+  });
+
+  test("revision does not restart after the queue drains", () async {
+    LiveLogOutbox.debugSend = (op) async {};
+    await LiveLogOutbox.add({
+      "t": "set",
+      "by": "client-a",
+      "client": "client-a",
+      "date": "2026-12-30",
+      "day": "push",
+      "program": "prog",
+      "exercise": "Bench",
+      "set": 1,
+      "field": "reps",
+      "value": 8,
+      "attempt": "att-a",
+    });
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await LiveLogOutbox.flush();
+    }
+    await LiveLogOutbox.add({
+      "t": "set",
+      "by": "client-a",
+      "client": "client-a",
+      "date": "2026-12-30",
+      "day": "push",
+      "program": "prog",
+      "exercise": "Bench",
+      "set": 1,
+      "field": "reps",
+      "value": 9,
+      "attempt": "att-a",
+    });
+    final raw = (await SharedPreferences.getInstance()).getString("live_log_outbox_v1");
+    final queued = (jsonDecode(raw!) as List).cast<Map>();
+    expect(queued.single["revision"], 2);
   });
 }

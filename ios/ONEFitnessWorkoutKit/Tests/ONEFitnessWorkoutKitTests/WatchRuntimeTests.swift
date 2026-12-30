@@ -147,11 +147,25 @@ final class WatchRuntimeTests: XCTestCase {
     }
 
     func testPhoneStartBoxingClockComesFromTheDay() {
+        let runtime = WatchRuntime(
+            storage: MemoryStorage(),
+            backend: RecordingBackend(),
+            health: MemoryHealthRecorder(),
+            token: { "aaa.\(Data("{\"sub\":\"client-a\"}".utf8).base64EncodedString().replacingOccurrences(of: "=", with: "")).sig" }
+        )
+        let payload = Data("{\"sub\":\"client-a\"}".utf8).base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        runtime.applyAuth(clientId: "client-a", accessToken: "aaa.\(payload).sig")
         let clock = BoxingDayClock(totalRounds: 3, roundSeconds: 90, breakSeconds: 30)
         let day = ProgramDay(id: "box", title: "Box", exercises: [
             ExercisePrescription(id: "drill", name: "Jab", sets: 1, reps: 0, rounds: 3, boxingDrill: true),
         ], boxing: clock)
-        XCTAssertEqual(day.boxing?.roundSeconds, 90)
+        runtime.programs = [SavedProgram(id: "p", name: "P", status: "active", programDays: [day])]
+        runtime.applyRemoteStart(programId: "p", dayId: "box", attemptId: "attempt-box", senderClientId: "client-a")
+        XCTAssertEqual(runtime.boxing?.clock.roundSeconds, 90)
+        XCTAssertEqual(runtime.engine.attempt?.id, "attempt-box")
         XCTAssertEqual(WorkoutRules.logKind(day.exercises[0]), .boxing)
     }
 }

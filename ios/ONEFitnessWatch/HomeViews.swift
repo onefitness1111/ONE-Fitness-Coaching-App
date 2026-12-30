@@ -18,6 +18,9 @@ struct HomeView: View {
             WatchPrimaryButton(title: "Start Next Workout") { store.startNextWorkout() }
             WatchGhostButton(title: "Choose Workout Day") { store.chooseDay = true }
             WatchGhostButton(title: "Help") { store.showHelp = true }
+            if store.syncStatus == .heldChanges {
+                WatchGhostButton(title: "Couldn't save") { store.showRejectedChanges = true }
+            }
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 8)
@@ -84,6 +87,7 @@ struct SyncChip: View {
 
     private var label: String {
         if reconnect || status == .actionRequired { return "Reconnect iPhone" }
+        if status == .heldChanges { return "Couldn't save" }
         if status == .synced { return "Synced" }
         if status == .pendingSync { return "Waiting to sync" }
         if offline { return "Saved on Watch" }
@@ -92,8 +96,29 @@ struct SyncChip: View {
 
     private var icon: String {
         if reconnect || status == .actionRequired { return "iphone.slash" }
+        if status == .heldChanges { return "exclamationmark.circle" }
         if status == .synced { return "checkmark" }
         if status == .pendingSync { return "arrow.triangle.2.circlepath" }
         return "internaldrive"
+    }
+}
+
+struct RejectedChangesView: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Couldn't save")
+                .font(.system(size: 18, weight: .bold))
+                .foregroundStyle(WatchTheme.txt)
+            Text("Some set changes were rejected. Retry them, or dismiss and keep the workout on this watch.")
+                .font(.system(size: 13))
+                .foregroundStyle(WatchTheme.bodyText)
+            Spacer(minLength: 0)
+            WatchPrimaryButton(title: "Retry") { store.retryRejectedChanges() }
+            WatchGhostButton(title: "Dismiss") { store.dismissRejectedChanges() }
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 8)
     }
 }

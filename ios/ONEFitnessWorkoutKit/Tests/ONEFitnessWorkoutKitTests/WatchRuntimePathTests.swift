@@ -56,7 +56,7 @@ final class WatchRuntimePathTests: XCTestCase {
         XCTAssertTrue(restarted.engine.pendingOps.isEmpty)
         XCTAssertTrue(restarted.sync.queue.ops.isEmpty)
         XCTAssertFalse(restarted.sync.queue.deadLetters.isEmpty)
-        XCTAssertEqual(restarted.syncStatus, .actionRequired)
+        XCTAssertEqual(restarted.syncStatus, .heldChanges)
     }
 
     func testOpAddedDuringFlushSurvivesAndIsDrained() async throws {
@@ -73,9 +73,9 @@ final class WatchRuntimePathTests: XCTestCase {
         XCTAssertTrue(runtime.engine.logSet())
         runtime.persist()
         _ = await first
-        _ = await runtime.flush()
+        XCTAssertEqual(backend.sent.count, 4)
+        XCTAssertEqual(Set(backend.sent.map { "\($0.setNum):\($0.field)" }), ["1:reps", "1:weight", "2:reps", "2:weight"])
         XCTAssertTrue(runtime.sync.queue.ops.isEmpty)
-        XCTAssertGreaterThanOrEqual(backend.sent.count, 2)
     }
 
     func testStaleAckDoesNotDropANewerEdit() async {
@@ -135,10 +135,10 @@ final class WatchRuntimePathTests: XCTestCase {
         runtime.applyRemoteStart(programId: "p", dayId: "box", attemptId: "attempt-box", senderClientId: "client-a")
         XCTAssertEqual(runtime.boxing?.clock.roundSeconds, 90)
         XCTAssertEqual(health.starts.last?.1, .boxing)
-        health.end(attemptId: "attempt-box")
-        health.end(attemptId: "attempt-box")
+        runtime.health.end(attemptId: "attempt-box")
+        runtime.health.end(attemptId: "attempt-box")
         XCTAssertEqual(health.recordedAttemptIds, ["attempt-box"])
-        health.recover()
+        runtime.health.recover()
         XCTAssertEqual(health.recoveries, 1)
     }
 
