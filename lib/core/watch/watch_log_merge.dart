@@ -92,33 +92,59 @@ bool _blank(LoggedSet set) =>
 
 DateTime? _at(String? raw) => raw == null || raw.isEmpty ? null : DateTime.tryParse(raw)?.toUtc();
 
+bool _cleared(LoggedSet set, String field) => set.clearedFields.contains(field);
+
+DateTime? _fieldAt(LoggedSet set, String? stamp) => _at(stamp) ?? _at(set.setLoggedAt);
+
+bool _newer(DateTime? incoming, DateTime? stored) =>
+    incoming != null && (stored == null || !incoming.isBefore(stored));
+
 LoggedSet _mergeSet(LoggedSet? older, LoggedSet newer) {
   if (older == null) return newer;
-  final oldAt = _at(older.setLoggedAt);
-  final newAt = _at(newer.setLoggedAt);
-  // A blank set with no stamp was not edited. A blank set with a newer stamp
-  // is an intentional clear.
-  if (_blank(newer) && newAt == null) return older;
-  if (newAt != null && (oldAt == null || !newAt.isBefore(oldAt))) return newer;
-  if (oldAt != null && (newAt == null || oldAt.isAfter(newAt))) {
-    return LoggedSet(
-      setNum: older.setNum,
-      targetReps: older.targetReps,
-      completedReps: older.completedReps ?? newer.completedReps,
-      completedWeight: older.completedWeight ?? newer.completedWeight,
-      completedTime: older.completedTime ?? newer.completedTime,
-      completedDistance: older.completedDistance ?? newer.completedDistance,
-      completed: older.completed || newer.completed,
-      setLoggedAt: older.setLoggedAt ?? newer.setLoggedAt,
-      firstSideReps: older.firstSideReps ?? newer.firstSideReps,
-      otherSideReps: older.otherSideReps ?? newer.otherSideReps,
-      firstSideWeight: older.firstSideWeight ?? newer.firstSideWeight,
-      otherSideWeight: older.otherSideWeight ?? newer.otherSideWeight,
-      firstSideTime: older.firstSideTime ?? newer.firstSideTime,
-      otherSideTime: older.otherSideTime ?? newer.otherSideTime,
-    );
+  if (_blank(newer) && _at(newer.setLoggedAt) == null && newer.clearedFields.isEmpty) return older;
+
+  T? pick<T>(String field, T? oldValue, T? newValue, String? oldStamp, String? newStamp) {
+    final oldCleared = _cleared(older, field);
+    final newCleared = _cleared(newer, field);
+    final oldAt = _fieldAt(older, oldStamp);
+    final newAt = _fieldAt(newer, newStamp);
+    if (newCleared && _newer(newAt, oldAt)) return null;
+    if (oldCleared && !_newer(newAt, oldAt)) return null;
+    if (newValue != null && _newer(newAt ?? _at(newer.setLoggedAt), oldAt)) return newValue;
+    return oldValue ?? newValue;
   }
-  return newer;
+
+  final cleared = <String>{...older.clearedFields, ...newer.clearedFields};
+  final reps = pick("completedReps", older.completedReps, newer.completedReps, older.repsAt, newer.repsAt);
+  final weight = pick("completedWeight", older.completedWeight, newer.completedWeight, older.weightAt, newer.weightAt);
+  final time = pick("completedTime", older.completedTime, newer.completedTime, older.timeAt, newer.timeAt);
+  final distance = pick("completedDistance", older.completedDistance, newer.completedDistance, older.distanceAt, newer.distanceAt);
+  if (reps != null) cleared.remove("completedReps");
+  if (weight != null) cleared.remove("completedWeight");
+  if ((time ?? "").trim().isNotEmpty) cleared.remove("completedTime");
+  if ((distance ?? "").trim().isNotEmpty) cleared.remove("completedDistance");
+
+  return LoggedSet(
+    setNum: newer.setNum,
+    targetReps: newer.targetReps,
+    completedReps: reps,
+    completedWeight: weight,
+    completedTime: time,
+    completedDistance: distance,
+    completed: reps != null || weight != null || (time ?? "").trim().isNotEmpty || (distance ?? "").trim().isNotEmpty,
+    setLoggedAt: newer.setLoggedAt ?? older.setLoggedAt,
+    firstSideReps: newer.firstSideReps ?? older.firstSideReps,
+    otherSideReps: newer.otherSideReps ?? older.otherSideReps,
+    firstSideWeight: newer.firstSideWeight ?? older.firstSideWeight,
+    otherSideWeight: newer.otherSideWeight ?? older.otherSideWeight,
+    firstSideTime: newer.firstSideTime ?? older.firstSideTime,
+    otherSideTime: newer.otherSideTime ?? older.otherSideTime,
+    repsAt: newer.repsAt ?? older.repsAt,
+    weightAt: newer.weightAt ?? older.weightAt,
+    timeAt: newer.timeAt ?? older.timeAt,
+    distanceAt: newer.distanceAt ?? older.distanceAt,
+    clearedFields: cleared.toList(),
+  );
 }
 
 /// Watch finish must not replace a confirmed watch log with a partial phone log.

@@ -298,6 +298,81 @@ begin
 end;
 $$;
 
+-- The coach running this session: the open session run's trainer, otherwise
+-- the booking's trainer, otherwise the coach or owner who started the live run.
+-- A covering coach is the session_runs.trainer_id even when the booking names
+-- a different trainer. Owner is not returned here; owner access is separate.
+create or replace function public.watch_session_coach(p_client uuid, p_date date, p_day text)
+returns uuid
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  zone text;
+  local_now timestamp;
+  coach uuid;
+begin
+  if to_regclass('public.bookings') is null then
+    return null;
+  end if;
+  zone := public.watch_business_timezone();
+  local_now := now() at time zone zone;
+  if to_regclass('public.session_runs') is not null then
+    execute $q$
+      select r.trainer_id
+        from public.session_runs r
+        join public.bookings b
+          on b.date = r.date and b.slot_min = r.slot_min
+       where b.client_id = $1
+         and public.watch_booking_counts(b.cancelled_at, b.attendance_status)
+         and r.ended_at is null
+         and r.date = $2::date
+         and r.started_at >= now() - make_interval(mins => coalesce(r.duration_min, 60) + 60)
+       order by r.started_at desc
+       limit 1
+    $q$ into coach using p_client, local_now;
+    if coach is not null then
+      return coach;
+    end if;
+  end if;
+  execute $q$
+    select b.trainer_id
+      from public.bookings b
+     where b.client_id = $1
+       and public.watch_booking_counts(b.cancelled_at, b.attendance_status)
+       and $2 >= ((b.date + make_interval(mins => b.slot_min)) - interval '15 minutes')
+       and $2 < ((b.date + make_interval(mins => b.slot_min + coalesce(b.duration_min, 60))) + interval '15 minutes')
+     order by b.slot_min
+     limit 1
+  $q$ into coach using p_client, local_now;
+  if coach is not null then
+    return coach;
+  end if;
+  select coalesce(trainer_id, started_by) into coach
+    from public.live_day_runs
+   where client_id = p_client and log_date = p_date and day_id = p_day
+     and ended_at is null and started_role in ('coach', 'owner')
+     and log_date = local_now::date
+     and started_at >= now() - interval '4 hours'
+   order by started_at desc
+   limit 1;
+  return coach;
+end;
+$$;
+
+create or replace function public.watch_coach_authorized(p_client uuid, p_date date, p_day text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select public.watch_session_active(p_client, p_date, p_day)
+     and public.watch_session_coach(p_client, p_date, p_day) is not distinct from auth.uid();
+$$;
+
 create or replace function public.merge_workout_set(p_old jsonb, p_new jsonb)
 returns jsonb
 language plpgsql
@@ -347,6 +422,12 @@ begin
       continue;
     end if;
 
+    -- A stored clear stays cleared until a newer edit of this same field.
+    if public.watch_field_cleared(p_old, field)
+       and (new_at is null or old_at is null or new_at <= old_at) then
+      continue;
+    end if;
+
     if public.watch_field_absent(p_old, field)
        or old_at is null
        or new_at is null
@@ -355,6 +436,16 @@ begin
       if p_new ? stamp_key then
         merged := jsonb_set(merged, array[stamp_key], p_new->stamp_key, true);
       end if;
+      merged := jsonb_set(
+        merged,
+        '{clearedFields}',
+        coalesce((
+          select jsonb_agg(value)
+            from jsonb_array_elements_text(coalesce(merged->'clearedFields', '[]'::jsonb)) value
+           where value <> field
+        ), '[]'::jsonb),
+        true
+      );
     end if;
   end loop;
 
@@ -369,7 +460,19 @@ begin
     merged := jsonb_set(merged, '{completed}', 'false'::jsonb, true);
   end if;
   if p_new ? 'clearedFields' then
-    merged := jsonb_set(merged, '{clearedFields}', p_new->'clearedFields', true);
+    merged := jsonb_set(
+      merged,
+      '{clearedFields}',
+      (
+        select coalesce(jsonb_agg(distinct value), '[]'::jsonb)
+          from (
+            select jsonb_array_elements_text(coalesce(merged->'clearedFields', '[]'::jsonb)) as value
+            union
+            select jsonb_array_elements_text(coalesce(p_new->'clearedFields', '[]'::jsonb))
+          ) fields
+      ),
+      true
+    );
   end if;
   return merged;
 end;
@@ -460,11 +563,13 @@ begin
 end;
 $$;
 
--- Open attempt wins. A finished attempt matches only for a short window,
--- and only when no newer attempt has started, so a second workout is not
--- folded into the first. Coaches match a finished attempt only when it was
--- visible during the session.
-create or replace function public.watch_match_attempt(p_client uuid, p_date date, p_day text, p_coach boolean)
+drop function if exists public.watch_match_attempt(uuid, date, text, boolean);
+
+-- Workout identity is the shared attempt id. A two-hour window can accept a
+-- delayed finish of that same id. It never treats a different id as the same workout.
+create or replace function public.watch_match_attempt(
+  p_client uuid, p_date date, p_day text, p_coach boolean, p_attempt text default null
+)
 returns text
 language plpgsql
 stable
@@ -474,30 +579,30 @@ as $$
 declare
   found text;
 begin
-  found := public.watch_open_attempt_id(p_client, p_date, p_day);
-  if found is not null then
-    if p_coach and not public.watch_session_active(p_client, p_date, p_day) then
-      return null;
-    end if;
-    return found;
+  if coalesce(p_attempt, '') = '' then
+    return null;
   end if;
   select attempt_id into found
-    from public.watch_attempts a
-   where a.client_id = p_client
-     and a.log_date = p_date
-     and a.day_id = p_day
-     and a.status = 'finished'
-     and a.finished_at >= now() - interval '2 hours'
-     and (not p_coach or a.coach_visible)
+    from public.watch_attempts
+   where attempt_id = p_attempt
+     and client_id = p_client
+     and log_date = p_date
+     and day_id = p_day
+     and (
+       status = 'open'
+       or (status = 'finished' and finished_at >= now() - interval '2 hours')
+     );
+  if found is null then
+    return null;
+  end if;
+  if p_coach and not public.watch_coach_authorized(p_client, p_date, p_day)
      and not exists (
-       select 1 from public.watch_attempts newer
-        where newer.client_id = a.client_id
-          and newer.log_date = a.log_date
-          and newer.day_id = a.day_id
-          and newer.opened_at > a.opened_at
-     )
-   order by a.finished_at desc nulls last
-   limit 1;
+       select 1 from public.watch_attempts
+        where attempt_id = found and coach_visible and status = 'finished'
+          and finished_at >= now() - interval '2 hours'
+     ) then
+    return null;
+  end if;
   return found;
 end;
 $$;
@@ -574,14 +679,15 @@ begin
        auth.uid() = p_client
        or public.watch_session_active(p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId')
        or public.watch_match_attempt(
-         p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId', true
+         p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId', true, p_entry->>'id'
        ) is not null
      ) then
     open_attempt := public.watch_match_attempt(
       p_client,
       public.watch_parse_date(p_entry->>'date'),
       p_entry->>'dayId',
-      auth.uid() is distinct from p_client
+      auth.uid() is distinct from p_client,
+      p_entry->>'id'
     );
     if open_attempt is not null
        and p_entry->>'id' is distinct from open_attempt
@@ -699,11 +805,21 @@ begin
   if auth.uid() is null
      or (auth.uid() is distinct from p_client
          and not coalesce(public.is_owner(), false)
-         and not coalesce(public.coach_works_with_client(p_client), false)) then
+         and not public.watch_coach_authorized(p_client, p_date, p_day)) then
     raise exception 'Not allowed.';
   end if;
   if coalesce(p_attempt, '') = '' then
     raise exception 'A watch attempt is required.';
+  end if;
+  if exists (
+    select 1 from public.watch_attempts
+     where attempt_id = p_attempt
+       and (client_id is distinct from p_client
+            or log_date is distinct from p_date
+            or day_id is distinct from p_day
+            or (program_id is not null and p_program is not null and program_id is distinct from p_program))
+  ) then
+    raise exception 'Not allowed.';
   end if;
   if p_field not in ('reps', 'weight', 'time', 'distance') then
     raise exception 'unknown field %', p_field;
@@ -898,14 +1014,15 @@ begin
   -- The client can always see their own open attempt. A coach sees it only
   -- during an active coaching session.
   if auth.uid() is distinct from p_client
-     and not public.watch_session_active(p_client, p_date, p_day) then
+     and not coalesce(public.is_owner(), false)
+     and not public.watch_coach_authorized(p_client, p_date, p_day) then
     return null;
   end if;
   open_attempt := public.watch_open_attempt_id(p_client, p_date, p_day);
   -- A booking that opens mid-workout must publish sets logged before the window.
   if open_attempt is not null
      and auth.uid() is distinct from p_client
-     and public.watch_session_active(p_client, p_date, p_day) then
+     and (coalesce(public.is_owner(), false) or public.watch_coach_authorized(p_client, p_date, p_day)) then
     perform public.watch_publish_attempt(open_attempt);
   end if;
   return open_attempt;
@@ -1002,14 +1119,15 @@ begin
          p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId'
        )
        or public.watch_match_attempt(
-         p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId', true
+         p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId', true, p_entry->>'id'
        ) is not null
      ) then
     open_attempt := public.watch_match_attempt(
       p_client,
       public.watch_parse_date(p_entry->>'date'),
       p_entry->>'dayId',
-      auth.uid() is distinct from p_client
+      auth.uid() is distinct from p_client,
+      p_entry->>'id'
     );
     if open_attempt is not null then
       perform public.watch_lock(p_client);
@@ -1063,29 +1181,52 @@ begin
   end if;
   if p_day is null then
     update public.live_set_logs set ended_at = now()
-     where client_id = p_client and log_date = p_date and ended_at is null;
+     where client_id = p_client and log_date = p_date and ended_at is null
+       and (attempt_id is null or not public.watch_attempt_known(attempt_id)
+            or auth.uid() = p_client or coalesce(public.is_owner(), false)
+            or public.watch_coach_authorized(client_id, log_date, day_id));
     update public.live_day_runs set ended_at = now()
      where client_id = p_client and log_date = p_date and ended_at is null;
-    update public.watch_live_sets set ended_at = now()
-     where client_id = p_client and log_date = p_date and ended_at is null;
-    update public.watch_attempt_runs set ended_at = now(), updated_at = now()
-     where client_id = p_client and log_date = p_date and ended_at is null;
-    update public.watch_attempts
-       set status = 'finished', finished_at = coalesce(finished_at, now()), coach_visible = false
-     where client_id = p_client and log_date = p_date and status = 'open';
+    -- A coach closing ordinary live rows must not finish a private watch attempt.
+    if auth.uid() = p_client or coalesce(public.is_owner(), false) then
+      update public.watch_live_sets set ended_at = now()
+       where client_id = p_client and log_date = p_date and ended_at is null;
+      update public.watch_attempt_runs set ended_at = now(), updated_at = now()
+       where client_id = p_client and log_date = p_date and ended_at is null;
+      update public.watch_attempts
+         set status = 'finished', finished_at = coalesce(finished_at, now()), coach_visible = false
+       where client_id = p_client and log_date = p_date and status = 'open';
+    else
+      update public.watch_live_sets set ended_at = now()
+       where client_id = p_client and log_date = p_date and ended_at is null
+         and public.watch_coach_authorized(client_id, log_date, day_id);
+      update public.watch_attempt_runs set ended_at = now(), updated_at = now()
+       where client_id = p_client and log_date = p_date and ended_at is null
+         and public.watch_coach_authorized(client_id, log_date, day_id);
+      update public.watch_attempts
+         set status = 'finished', finished_at = coalesce(finished_at, now()), coach_visible = false
+       where client_id = p_client and log_date = p_date and status = 'open'
+         and public.watch_coach_authorized(client_id, log_date, day_id);
+    end if;
     return;
   end if;
   update public.live_set_logs set ended_at = now()
-   where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null;
+   where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null
+     and (attempt_id is null or not public.watch_attempt_known(attempt_id)
+          or auth.uid() = p_client or coalesce(public.is_owner(), false)
+          or public.watch_coach_authorized(client_id, log_date, day_id));
   update public.live_day_runs set ended_at = now()
    where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null;
-  update public.watch_live_sets set ended_at = now()
-   where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null;
+  if auth.uid() = p_client or coalesce(public.is_owner(), false)
+     or public.watch_coach_authorized(p_client, p_date, p_day) then
+    update public.watch_live_sets set ended_at = now()
+     where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null;
     update public.watch_attempt_runs set ended_at = now(), updated_at = now()
      where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null;
     update public.watch_attempts
        set status = 'finished', finished_at = coalesce(finished_at, now()), coach_visible = false
      where client_id = p_client and log_date = p_date and day_id = p_day and status = 'open';
+  end if;
 end;
 $$;
 
@@ -1102,11 +1243,19 @@ declare
   marker text;
   open_attempt text;
   rec record;
+  derived_role text;
 begin
   if auth.uid() is null then
     raise exception 'Not allowed.';
   end if;
-  if p_role not in ('client', 'coach', 'owner') then
+  -- Role and trainer come from the signed-in account, not the caller.
+  if auth.uid() = p_client then
+    derived_role := 'client';
+  elsif coalesce(public.is_owner(), false) then
+    derived_role := 'owner';
+  elsif coalesce(public.current_user_role(), '') = 'coach' then
+    derived_role := 'coach';
+  else
     raise exception 'Not allowed.';
   end if;
   if auth.uid() is distinct from p_client
@@ -1114,9 +1263,8 @@ begin
      and not coalesce(public.coach_works_with_client(p_client), false) then
     raise exception 'Not allowed.';
   end if;
-  if p_role = 'client' and auth.uid() is distinct from p_client and not coalesce(public.is_owner(), false) then
-    raise exception 'Not allowed.';
-  end if;
+  p_role := derived_role;
+  p_trainer := case when derived_role = 'client' then null else auth.uid() end;
 
   update public.live_day_runs
      set ended_at = now()
@@ -1162,7 +1310,9 @@ begin
   end if;
 
   open_attempt := public.watch_open_attempt_id(p_client, p_date, p_day);
-  if open_attempt is not null and public.watch_session_active(p_client, p_date, p_day) then
+  if open_attempt is not null
+     and (auth.uid() = p_client or coalesce(public.is_owner(), false) or public.watch_coach_authorized(p_client, p_date, p_day))
+     and public.watch_session_active(p_client, p_date, p_day) then
     perform public.watch_lock(p_client);
     update public.watch_attempts set coach_visible = true where attempt_id = open_attempt and status = 'open';
     for rec in
@@ -1205,7 +1355,7 @@ create policy live_set_logs_rw on public.live_set_logs
       and (
         attempt_id is null
         or not public.watch_attempt_known(attempt_id)
-        or public.watch_session_active(client_id, log_date, day_id)
+        or public.watch_coach_authorized(client_id, log_date, day_id)
       )
     )
   )
@@ -1222,7 +1372,7 @@ create policy watch_attempts_read on public.watch_attempts
     or (select public.is_owner())
     or (
       public.coach_works_with_client(client_id)
-      and public.watch_session_active(client_id, log_date, day_id)
+      and public.watch_coach_authorized(client_id, log_date, day_id)
     )
   );
 
@@ -1233,7 +1383,7 @@ create policy watch_attempt_runs_read on public.watch_attempt_runs
     or (select public.is_owner())
     or (
       public.coach_works_with_client(client_id)
-      and public.watch_session_active(client_id, log_date, day_id)
+      and public.watch_coach_authorized(client_id, log_date, day_id)
     )
   );
 
@@ -1244,7 +1394,7 @@ create policy watch_live_sets_rw on public.watch_live_sets
     or (select public.is_owner())
     or (
       public.coach_works_with_client(client_id)
-      and public.watch_session_active(client_id, log_date, day_id)
+      and public.watch_coach_authorized(client_id, log_date, day_id)
     )
   )
   with check (
@@ -1256,31 +1406,29 @@ create policy watch_live_sets_rw on public.watch_live_sets
 revoke all on function public.watch_lock(uuid) from public, anon, authenticated;
 grant execute on function public.watch_lock(uuid) to service_role;
 revoke all on function public.watch_booking_counts(timestamptz, text) from public, anon;
-revoke all on function public.watch_match_attempt(uuid, date, text, boolean) from public, anon;
-revoke all on function public.watch_publish_attempt(text) from public, anon;
-revoke all on function public.watch_business_timezone() from public, anon;
+revoke all on function public.watch_match_attempt(uuid, date, text, boolean, text) from public, anon, authenticated;
+revoke all on function public.watch_publish_attempt(text) from public, anon, authenticated;
+revoke all on function public.watch_business_timezone() from public, anon, authenticated;
+revoke all on function public.watch_booking_counts(timestamptz, text) from public, anon, authenticated;
+revoke all on function public.watch_session_coach(uuid, date, text) from public, anon, authenticated;
+revoke all on function public.watch_coach_authorized(uuid, date, text) from public, anon;
+grant execute on function public.watch_coach_authorized(uuid, date, text) to authenticated, service_role;
+revoke all on function public.watch_parse_date(text) from public, anon, authenticated;
+revoke all on function public.watch_parse_ts(text) from public, anon, authenticated;
+revoke all on function public.watch_field_absent(jsonb, text) from public, anon, authenticated;
+revoke all on function public.watch_field_stamp_key(text) from public, anon, authenticated;
+revoke all on function public.watch_field_cleared(jsonb, text) from public, anon, authenticated;
+revoke all on function public.merge_workout_set(jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.merge_workout_log(jsonb, jsonb) from public, anon, authenticated;
+revoke all on function public.watch_open_attempt_id(uuid, date, text) from public, anon, authenticated;
+revoke all on function public.watch_mirror_legacy_set(uuid, date, text, text, text, integer, text, numeric, timestamptz) from public, anon, authenticated;
+revoke all on function public.upsert_watch_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon, authenticated;
 revoke all on function public.watch_session_active(uuid, date, text) from public, anon;
 grant execute on function public.watch_session_active(uuid, date, text) to authenticated, service_role;
 revoke all on function public.watch_sync_capability() from public, anon;
 grant execute on function public.watch_sync_capability() to authenticated, service_role;
-revoke all on function public.watch_parse_ts(text) from public, anon;
-grant execute on function public.watch_parse_ts(text) to authenticated, service_role;
-revoke all on function public.watch_field_absent(jsonb, text) from public, anon;
-grant execute on function public.watch_field_absent(jsonb, text) to authenticated, service_role;
-revoke all on function public.watch_field_stamp_key(text) from public, anon;
-grant execute on function public.watch_field_stamp_key(text) to authenticated, service_role;
-revoke all on function public.watch_field_cleared(jsonb, text) from public, anon;
-grant execute on function public.watch_field_cleared(jsonb, text) to authenticated, service_role;
-revoke all on function public.merge_workout_set(jsonb, jsonb) from public, anon;
-grant execute on function public.merge_workout_set(jsonb, jsonb) to authenticated, service_role;
-revoke all on function public.merge_workout_log(jsonb, jsonb) from public, anon;
-grant execute on function public.merge_workout_log(jsonb, jsonb) to authenticated, service_role;
-revoke all on function public.watch_open_attempt_id(uuid, date, text) from public, anon;
-revoke all on function public.watch_mirror_legacy_set(uuid, date, text, text, text, integer, text, numeric, timestamptz) from public, anon;
 revoke all on function public.append_watch_workout_log(uuid, jsonb) from public, anon;
 grant execute on function public.append_watch_workout_log(uuid, jsonb) to authenticated, service_role;
-revoke all on function public.upsert_watch_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon;
-grant execute on function public.upsert_watch_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) to authenticated, service_role;
 revoke all on function public.watch_upsert_own_set(date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon;
 grant execute on function public.watch_upsert_own_set(date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) to authenticated, service_role;
 revoke all on function public.watch_append_own_log(jsonb) from public, anon;

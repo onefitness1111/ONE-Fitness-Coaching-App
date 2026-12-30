@@ -869,7 +869,7 @@ public final class SessionEngine: @unchecked Sendable {
                 return LoggedSet(setNum: number, targetReps: exercise.reps, completed: false)
             }
             let boxing = kind == .boxing
-            let roundsDone = sets.filter(\.completed).count
+            let roundsDone = sets.compactMap(\.completedReps).max() ?? 0
             return LoggedExercise(
                 name: exercise.name,
                 exerciseId: exercise.exerciseId,

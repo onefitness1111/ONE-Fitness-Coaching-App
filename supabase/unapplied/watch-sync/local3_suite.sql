@@ -118,7 +118,7 @@ BEGIN
 
   PERFORM pg_temp.as_user(coach1);
   PERFORM public.append_workout_log(c1, jsonb_build_object(
-    'id', 'coach-n4a', 'date', cur_date::text, 'dayId', 'day-n4a',
+    'id', 'att-n4a', 'date', cur_date::text, 'dayId', 'day-n4a', 'watchShared', true,
     'exercises', jsonb_build_array(jsonb_build_object('name', 'Squat', 'sets', jsonb_build_array(
       jsonb_build_object('setNum', 2, 'completedReps', 6, 'repsAt', now()::text)
     )))
@@ -146,7 +146,7 @@ BEGIN
 
   PERFORM pg_temp.as_user(coach1);
   PERFORM public.append_workout_log(c1, jsonb_build_object(
-    'id', 'coach-n4b', 'date', cur_date::text, 'dayId', 'day-n4b',
+    'id', 'att-n4b', 'date', cur_date::text, 'dayId', 'day-n4b', 'watchShared', true,
     'exercises', jsonb_build_array(jsonb_build_object('name', 'Deadlift', 'sets', jsonb_build_array(
       jsonb_build_object('setNum', 2, 'completedReps', 5, 'repsAt', now()::text)
     )))
@@ -507,7 +507,7 @@ BEGIN
     )))
   ));
   PERFORM public.append_watch_workout_log(c1, jsonb_build_object(
-    'id', 'iphone-sb7', 'date', current_date::text, 'dayId', 'day-sb7', 'watchShared', true,
+    'id', 'att-sb7', 'date', current_date::text, 'dayId', 'day-sb7', 'watchShared', true,
     'exercises', jsonb_build_array(jsonb_build_object('name', 'Pullup', 'sets', jsonb_build_array(
       jsonb_build_object('setNum', 2, 'completedReps', 8, 'repsAt', now()::text)
     )))

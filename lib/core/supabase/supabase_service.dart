@@ -3926,7 +3926,8 @@ class SupabaseService {
         });
       }
     } catch (_) {
-      // A watch-shared finish must not fall back to a replacing write.
+      // A shared or conflict-prone save must not fall back to rewriting the
+      // whole workout list. Ordinary no-watch saves keep the legacy fallback.
       if (entry.watchShared) rethrow;
       final current = await loadClientRecord(profileId);
       final next = [...current.workoutLogs.where((l) => l.id != entry.id), entry];

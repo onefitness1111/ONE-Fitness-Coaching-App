@@ -38,6 +38,7 @@ public enum HTTPOutcome: String, Equatable, Sendable {
         if (200..<300).contains(status) { return .success }
         if status == 401 { return .unauthorized }
         if status == 403 { return .forbidden }
+        if status == 429 { return .server }
         if status == 404 || body.contains("PGRST202") || body.contains("Could not find the function") {
             return .missingFunction
         }

@@ -146,10 +146,24 @@ grant execute on function public.append_workout_log(uuid, jsonb) to authenticate
 revoke all on function public.end_live_logs(uuid, date, text) from public, anon;
 grant execute on function public.end_live_logs(uuid, date, text) to authenticated, service_role;
 
+-- Keep watch mirrors hidden from coaches after rollback. Phone-only rows stay readable.
 drop policy if exists live_set_logs_rw on public.live_set_logs;
 create policy live_set_logs_rw on public.live_set_logs
-  for all using ((client_id = (select auth.uid())) or (select is_owner()) or coach_works_with_client(client_id))
+  for all using (
+    client_id = (select auth.uid())
+    or (select public.is_owner())
+    or (
+      coach_works_with_client(client_id)
+      and (attempt_id is null or not public.watch_attempt_known(attempt_id))
+    )
+  )
   with check ((client_id = (select auth.uid())) or (select is_owner()) or coach_works_with_client(client_id));
+
+revoke all on function public.watch_publish_attempt(text) from public, anon, authenticated;
+revoke all on function public.watch_mirror_legacy_set(uuid, date, text, text, text, integer, text, numeric, timestamptz) from public, anon, authenticated;
+revoke all on function public.watch_open_attempt_id(uuid, date, text) from public, anon, authenticated;
+revoke all on function public.watch_match_attempt(uuid, date, text, boolean, text) from public, anon, authenticated;
+revoke all on function public.watch_lock(uuid) from public, anon, authenticated;
 
 -- Restore the live start_live_day body. Watch tables stay in place.
 CREATE OR REPLACE FUNCTION public.start_live_day(p_client uuid, p_date date, p_day text, p_program text, p_role text, p_trainer uuid)

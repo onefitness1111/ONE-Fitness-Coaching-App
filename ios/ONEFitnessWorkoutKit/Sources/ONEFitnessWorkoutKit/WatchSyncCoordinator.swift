@@ -69,8 +69,10 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
             && (started.attemptId.isEmpty || current.attemptId.isEmpty || started.attemptId == current.attemptId)
     }
 
-    public func bind(clientId: String, generation: Int, attemptId: String) {
-        if account.clientId != clientId || account.generation != generation {
+    public func bind(clientId: String, generation: Int, attemptId: String, restored: OutboxQueue? = nil) {
+        if let restored, restored.clientId == clientId {
+            queue = restored
+        } else if account.clientId != clientId {
             queue = OutboxQueue(clientId: clientId)
         }
         account = WatchAccount(clientId: clientId, generation: generation, attemptId: attemptId)
@@ -96,7 +98,7 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
     public func flush(accessToken: String, backend: WatchBackend, includeAttempt: Bool) async -> FlushReport {
         let started = account
         let snapshot = queue
-        let (_, report) = await flusher.flush(
+        let (flushed, report) = await flusher.flush(
             queue: snapshot,
             accessToken: accessToken,
             backend: backend,
@@ -108,6 +110,10 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
         queue.markOpsSent(report.sentOps)
         for id in report.sentFinishes {
             queue.markFinishSent(id)
+        }
+        for letter in flushed.deadLetters where !queue.deadLetters.contains(letter) {
+            if let op = letter.op { queue.quarantine(op: op, reason: letter.reason) }
+            if let finish = letter.finish { queue.quarantine(finish: finish, reason: letter.reason) }
         }
         return report
     }

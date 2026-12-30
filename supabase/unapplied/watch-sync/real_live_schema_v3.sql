@@ -1,4 +1,9 @@
 -- Built directly from live Supabase rivhgutksyddeckieknc catalog (PostgreSQL 17.6)
+-- Production default privileges grant EXECUTE on new public functions, and
+-- table rights, to anon and authenticated. The migration must revoke those.
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+
 do $$ begin create role anon nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role service_role nologin; exception when duplicate_object then null; end $$;

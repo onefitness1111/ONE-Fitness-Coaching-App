@@ -30,7 +30,16 @@ void main() {
       exercises: [
         const LoggedExercise(
           name: "Bench",
-          sets: [LoggedSet(setNum: 1, completed: false, setLoggedAt: "2026-12-30T12:05:00Z")],
+          sets: [
+            LoggedSet(
+              setNum: 1,
+              completed: false,
+              setLoggedAt: "2026-12-30T12:05:00Z",
+              repsAt: "2026-12-30T12:05:00Z",
+              weightAt: "2026-12-30T12:05:00Z",
+              clearedFields: ["completedReps", "completedWeight"],
+            ),
+          ],
         ),
       ],
     );
