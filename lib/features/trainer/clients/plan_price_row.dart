@@ -49,7 +49,8 @@ class _PlanPriceRowState extends State<PlanPriceRow> {
             e,
       ];
       await SupabaseService.updateClientPlans(widget.info.id, next);
-      widget.onChanged(next);
+      final fresh = await SupabaseService.loadClientById(widget.info.id);
+      widget.onChanged(fresh?.plans ?? next);
       if (mounted) {
         final shown = resolveMembershipPrice(
           listPriceCents: widget.plan.priceCents,

@@ -46,6 +46,12 @@ The hourly session scan also dismisses an open Renew now or discount card when t
 
 `session_alert_skip_repeat_low_email()` returns true. On the first runs, a package at 1 or 2 left does not send the extra low-session email when that purchase already has a `package_full` or `package_discount` notice. Change the function to `select false` to send that email.
 
+## Renewal notices after a corrected balance
+
+`package-renewal-alerts` treats any existing notice of the same kind and start date as already sent, including a dismissed one. A notice for an earlier purchase has a different start date and does not block the current purchase.
+
+A dismissed notice is removed only when that purchase now has more sessions left than the notice claimed. That is the corrected-balance case. A client who dismissed a real reminder stays dismissed while the count is still at or below the number in that notice. The deployed function needs this same check. Do not deploy main's pricing change to get it.
+
 ## Package counts after a rebuy
 
 Live `sessions_consumed` and `sessions_toward_booking_limit` count every booking on the client and plan id. After an earlier package ends or is cancelled, those sessions still reduce the new package. `client_plan_allowance` returns the allowance; it does not count bookings. The app paths `_planBookings` and `_assignBookings`, and `package-renewal-alerts`, use the same plan-wide count.
@@ -64,9 +70,22 @@ Do not rewrite a current override to "correct" a rebuy. The owner decides that s
 4. Apply `20261230220000_session_low_and_package_end.sql`. The first hourly run at :07 queues the day-one messages and starts the 48-hour clocks.
 5. Check `session_alert_outbox`, `client_notices`, and `package_end_schedules` after that run.
 
+## Primary switch
+
+`20261230194500_primary_follows_sessions.sql` moves primary to an open purchase that still has sessions. It counts package sessions from `package_booking_entries` when that table exists, and it does not write `bookedIds`. A closed entry loses its `primary` flag. The self-grant guard lets that write through only when the change is the primary flag and the plan slot, and only from a trigger or a database-owner job.
+
+Apply the counting migration before turning the switch on if both will be used. Either job can run without the other:
+
+- Primary switch only: apply the switch migration. Leave `session-low-alerts` unscheduled.
+- 48-hour removal only: apply the alert and counting migrations. Do not apply the switch, or unschedule `sync-primary-membership`.
+- Both: apply counting, then the switch, then the alert migration. The hourly jobs stay separate (`sync-primary-membership` at :27, `session-low-alerts` at :07).
+
+This pull request supersedes #267. #267 is left open.
+
 ## Turn it off
 
-- Pause the job: `select cron.unschedule('session-low-alerts');`
+- Pause the 48-hour job only: `select cron.unschedule('session-low-alerts');`
+- Pause the primary switch only: `select cron.unschedule('sync-primary-membership');`
 - Put back the saved `package-renewal-alerts` if it was patched.
 - A package already marked ended stays in `plans` with status ended. Set it back to active and restore `membership_plan_id` if the slot was cleared.
 - The new tables can stay. The live allowance functions are not replaced by this migration, so they do not need to be restored.

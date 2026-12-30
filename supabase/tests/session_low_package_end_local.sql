@@ -268,24 +268,71 @@ begin
   end if;
 end $$;
 
--- A later purchase of the same package does not inherit the earlier sessions.
+-- Rebuy while the old purchase still has room: the next session stays on the old one.
 insert into public.profiles (id, role, name) values
-  ('00000000-0000-0000-0000-0000000000c7', 'client', 'Rebuy Client');
+  ('00000000-0000-0000-0000-0000000000c7', 'client', 'Rebuy Client'),
+  ('00000000-0000-0000-0000-0000000000c8', 'client', 'Ended Rebuy');
 insert into public.membership_plans (id, data) values
   ('pack8', '{"kind":"package","name":"8 pack","maxSessions":8}')
 on conflict (id) do nothing;
 insert into public.clients (profile_id, membership_plan_id, plans) values
   ('00000000-0000-0000-0000-0000000000c7', 'pack8',
-   '[{"planId":"pack8","status":"ended","startDate":"2026-11-08","startedAt":"2026-11-08T00:00:00Z","maxSessionsOverride":8},{"planId":"pack8","status":"active","startDate":"2026-12-07","startedAt":"2026-12-07T20:40:00Z","maxSessionsOverride":8}]');
-insert into public.bookings (client_id, date, slot_min, plan_id, attendance_status, created_at) values
-  ('00000000-0000-0000-0000-0000000000c7', '2026-11-09', 600, 'pack8', 'checked-in', '2026-11-09T18:00:00Z'),
-  ('00000000-0000-0000-0000-0000000000c7', '2026-12-07', 600, 'pack8', 'checked-in', '2026-12-07T18:10:00Z'),
-  ('00000000-0000-0000-0000-0000000000c7', '2026-12-14', 600, 'pack8', 'checked-in', '2026-12-14T18:00:00Z');
+   '[{"planId":"pack8","status":"active","startDate":"2026-11-08","entryId":"old8","primary":true,"maxSessionsOverride":8}]');
+insert into public.bookings (client_id, date, slot_min, plan_id, attendance_status) values
+  ('00000000-0000-0000-0000-0000000000c7', '2026-11-09', 600, 'pack8', 'checked-in'),
+  ('00000000-0000-0000-0000-0000000000c7', '2026-11-11', 600, 'pack8', 'checked-in'),
+  ('00000000-0000-0000-0000-0000000000c7', '2026-11-16', 600, 'pack8', 'checked-in'),
+  ('00000000-0000-0000-0000-0000000000c7', '2026-11-23', 600, 'pack8', 'checked-in'),
+  ('00000000-0000-0000-0000-0000000000c7', '2026-11-30', 600, 'pack8', 'checked-in'),
+  ('00000000-0000-0000-0000-0000000000c7', '2026-12-07', 600, 'pack8', 'checked-in');
+update public.clients
+   set plans = '[{"planId":"pack8","status":"active","startDate":"2026-11-08","entryId":"old8","primary":true,"maxSessionsOverride":8},{"planId":"pack8","status":"active","startDate":"2026-12-07","entryId":"new8","maxSessionsOverride":8}]'
+ where profile_id = '00000000-0000-0000-0000-0000000000c7';
+insert into public.bookings (id, client_id, date, slot_min, plan_id, attendance_status)
+values ('10000000-0000-0000-0000-0000000000c7', '00000000-0000-0000-0000-0000000000c7', '2026-12-20', 600, 'pack8', 'checked-in');
+do $$
+declare
+  old_used int;
+  new_used int;
+begin
+  select count(*) into old_used from public.package_booking_entries
+   where client_id = '00000000-0000-0000-0000-0000000000c7' and entry_key = 'old8';
+  select count(*) into new_used from public.package_booking_entries
+   where client_id = '00000000-0000-0000-0000-0000000000c7' and entry_key = 'new8';
+  if old_used <> 7 or new_used <> 0 then
+    raise exception 'session after rebuy should stay on the old purchase, old % new %', old_used, new_used;
+  end if;
+  update public.bookings set attendance_status = null
+   where id = '10000000-0000-0000-0000-0000000000c7';
+  if (select entry_key from public.package_booking_entries where booking_id = '10000000-0000-0000-0000-0000000000c7') <> 'old8' then
+    raise exception 'undoing a check-in must leave the booking on the same purchase';
+  end if;
+end $$;
+
+-- After the old purchase ends, its bookings stay on it.
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('00000000-0000-0000-0000-0000000000c8', 'pack8',
+   '[{"planId":"pack8","status":"active","startDate":"2026-11-08","entryId":"gone8","maxSessionsOverride":8}]');
+insert into public.bookings (client_id, date, slot_min, plan_id, attendance_status) values
+  ('00000000-0000-0000-0000-0000000000c8', '2026-11-09', 600, 'pack8', 'checked-in'),
+  ('00000000-0000-0000-0000-0000000000c8', '2026-12-07', 600, 'pack8', 'checked-in');
+update public.clients
+   set plans = '[{"planId":"pack8","status":"ended","startDate":"2026-11-08","entryId":"gone8","maxSessionsOverride":8},{"planId":"pack8","status":"active","startDate":"2026-12-07","entryId":"fresh8","maxSessionsOverride":8}]'
+ where profile_id = '00000000-0000-0000-0000-0000000000c8';
+insert into public.bookings (client_id, date, slot_min, plan_id, attendance_status)
+values ('00000000-0000-0000-0000-0000000000c8', '2026-12-14', 600, 'pack8', 'checked-in');
 do $$
 begin
-  if public.sessions_consumed('00000000-0000-0000-0000-0000000000c7', 'pack8') <> 1 then
-    raise exception 'rebuy should count only the session after the new purchase, got %',
-      public.sessions_consumed('00000000-0000-0000-0000-0000000000c7', 'pack8');
+  if public.sessions_consumed('00000000-0000-0000-0000-0000000000c8', 'pack8') <> 1 then
+    raise exception 'ended purchase sessions must not count on the new one, got %',
+      public.sessions_consumed('00000000-0000-0000-0000-0000000000c8', 'pack8');
+  end if;
+  -- Dropping keys an old app does not know must not move the count.
+  update public.clients
+     set plans = '[{"planId":"pack8","status":"ended","startDate":"2026-11-08","entryId":"gone8"},{"planId":"pack8","status":"active","startDate":"2026-12-07","entryId":"fresh8","maxSessionsOverride":8}]'
+   where profile_id = '00000000-0000-0000-0000-0000000000c8';
+  if public.sessions_consumed('00000000-0000-0000-0000-0000000000c8', 'pack8') <> 1 then
+    raise exception 'rewriting plans must not move attributed sessions';
   end if;
 end $$;
 

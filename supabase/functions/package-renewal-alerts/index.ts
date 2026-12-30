@@ -124,7 +124,7 @@ serve(async (req) => {
 
     const { data: noticeRows, error: noticeErr } = await admin
       .from("client_notices")
-      .select("client_id, kind, plan_id, enrollment_start, forfeited, dismissed_at")
+      .select("id, client_id, kind, plan_id, enrollment_start, forfeited, dismissed_at, body")
       .in("client_id", ids)
       .in("kind", ["package_discount", "package_full"]);
     if (noticeErr) throw noticeErr;
@@ -149,16 +149,11 @@ serve(async (req) => {
           month: client.session_count_override_month ?? null,
           applies: client.membership_plan_id === held.planId,
         });
-        const legacy = held.enrollment?.legacyPlanCount === true || !held.enrollment?.startedAt;
-        const startedAt = legacy ? null : Date.parse(String(held.enrollment.startedAt));
-        let usedHere = 0;
-        for (const b of bookingRows || []) {
-          if (b.is_physical_assessment) continue;
-          if (String(b.client_id) !== clientId || String(b.plan_id || "") !== held.planId) continue;
-          if (startedAt && b.created_at && Date.parse(String(b.created_at)) < startedAt) continue;
-          usedHere += 1;
-        }
-        const remaining = Math.max(0, max - (legacy ? (used.get(`${clientId}|${held.planId}`) || 0) : usedHere));
+        const { data: usedNow, error: usedErr } = await admin.rpc("sessions_consumed", {
+          p_client: clientId,
+          p_plan: held.planId,
+        });
+        const remaining = Math.max(0, max - (usedErr || usedNow == null ? (used.get(`${clientId}|${held.planId}`) || 0) : Number(usedNow)));
         // At 0 the used-up notice (push, home card, and email) is sent by
         // session-low-alerts. This reminder stays the 1- and 2-left offer.
         if (remaining === 0) continue;
@@ -176,7 +171,19 @@ serve(async (req) => {
         if (offer === "none") continue;
 
         const kind = offer === "discount" ? "package_discount" : "package_full";
-        const existing = notices.find((n: { kind: string }) => n.kind === kind);
+        // A notice for an earlier purchase has a different start and does not
+        // count. A dismissed notice stops blocking only when this purchase now
+        // has more sessions left than that notice claimed, which is the balance
+        // correction case. A legitimate dismissal stays dismissed while the
+        // count is still at or below what the notice said.
+        let existing = notices.find((n: { kind: string }) => n.kind === kind) as
+          | { id?: string; kind: string; dismissed_at?: string | null; body?: string }
+          | undefined;
+        const stated = Number(String(existing?.body || "").match(/has (\d+) sessions? left/)?.[1] ?? "");
+        if (existing?.dismissed_at && Number.isFinite(stated) && remaining > stated && existing.id) {
+          await admin.from("client_notices").delete().eq("id", existing.id);
+          existing = undefined;
+        }
         const name = String(held.plan.name || "package");
         const percent = renewalConfig.percent;
         const off = offer === "discount" ? renewalDiscountCents(price, percent) : 0;

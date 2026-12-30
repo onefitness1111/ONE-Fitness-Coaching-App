@@ -359,11 +359,13 @@ List<ClientPlanEnrollment> withPlanAllowance(
   bool touchRollover = false,
   int? rolloverMaxOverride,
   bool clearRollover = false,
+  String? entryId,
 }) {
   var found = false;
   final next = <ClientPlanEnrollment>[];
   for (final e in plans) {
-    if (!found && e.planId == planId && e.status == "active") {
+    final sameEntry = entryId == null || entryId.isEmpty || e.entryId == entryId;
+    if (!found && sameEntry && e.planId == planId && e.status == "active") {
       found = true;
       var updated = e;
       if (touchSessions) {
