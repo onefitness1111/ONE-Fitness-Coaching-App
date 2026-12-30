@@ -44,6 +44,7 @@ public struct BoxingSession: Codable, Equatable, Sendable {
 
     /// Manual completion. A round still in progress can be marked finished.
     public mutating func completeCurrentRound(now: Date = Date()) {
+        if phase == "done" { return }
         guard phase == "work" || phase == "idle" else {
             advanceAfterBreak(now: now)
             return

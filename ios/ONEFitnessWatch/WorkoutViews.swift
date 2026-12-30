@@ -371,7 +371,7 @@ struct ExerciseView: View {
                 .foregroundStyle(WatchTheme.mute)
                 .padding(.bottom, WatchScale.gap(in: available))
             if store.boxingPhase == "done" {
-                WatchPrimaryButton(title: "Done") { store.logSet() }
+                WatchPrimaryButton(title: "Done") { store.finishBoxingDay() }
             } else if store.boxingTimerRunning {
                 WatchPrimaryButton(title: "Complete round") { store.completeBoxingRound() }
                 WatchGhostButton(title: "Skip") { store.skipBoxingPhase() }

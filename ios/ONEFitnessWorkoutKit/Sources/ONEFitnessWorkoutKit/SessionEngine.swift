@@ -648,6 +648,9 @@ public final class SessionEngine: @unchecked Sendable {
         )
         sets[1] = set
         logged[exerciseId] = sets
+        var draft = currentDraft()
+        draft.reps = rounds
+        drafts[draftKey(exerciseId, 1, nil)] = draft
         _ = planned
         syncStatus = .savedLocally
     }

@@ -122,7 +122,7 @@ LoggedSet mergeLoggedSet(LoggedSet? older, LoggedSet newer) {
     final newCleared = _cleared(newer, field);
     final oldAt = _fieldAt(older, oldStamp);
     final newAt = _fieldAt(newer, newStamp);
-    if (newCleared && _newer(newAt, oldAt)) return null;
+    if (newCleared && (newAt == null || oldAt == null || _newer(newAt, oldAt))) return null;
     if (oldCleared && !_newer(newAt, oldAt)) return oldValue;
     if ((newValue ?? "").trim().isNotEmpty && _newer(newAt ?? _at(newer.setLoggedAt), oldAt)) {
       return newValue;

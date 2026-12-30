@@ -423,6 +423,19 @@ final class WatchSessionStore: ObservableObject {
         completeBoxingRound()
     }
 
+    func finishBoxingDay() {
+        guard let session = boxingSession, session.finishedRounds > 0 else {
+            logSetHint = "Finish a round, then log it."
+            objectWillChange.send()
+            return
+        }
+        recordBoxingProgress(session)
+        _ = engine.logSet()
+        persist()
+        flushOutbox()
+        objectWillChange.send()
+    }
+
     func completeBoxingRound() {
         guard var session = boxingSession else { return }
         if session.phase == "done" { return }

@@ -249,7 +249,7 @@ begin
         select 1
           from public.session_runs r
           join public.bookings b
-            on b.date = r.date and b.slot_min = r.slot_min
+            on b.trainer_id = r.trainer_id and b.date = r.date and b.slot_min = r.slot_min
          where b.client_id = $1
            and public.watch_booking_counts(b.cancelled_at, b.attendance_status)
            and r.ended_at is null
@@ -333,7 +333,7 @@ begin
       select r.trainer_id
         from public.session_runs r
         join public.bookings b
-          on b.date = r.date and b.slot_min = r.slot_min
+          on b.trainer_id = r.trainer_id and b.date = r.date and b.slot_min = r.slot_min
        where b.client_id = $1
          and public.watch_booking_counts(b.cancelled_at, b.attendance_status)
          and r.ended_at is null
@@ -616,7 +616,9 @@ begin
   end if;
   -- A finished attempt stays mergeable for two hours only for the client,
   -- the owner, or the coach who is still authorized for that session.
-  if p_coach and not public.watch_coach_authorized(p_client, p_date, p_day) then
+  if p_coach
+     and not coalesce(public.is_owner(), false)
+     and not public.watch_coach_authorized(p_client, p_date, p_day) then
     return null;
   end if;
   return found;
@@ -1092,7 +1094,8 @@ begin
   open_attempt := public.watch_open_attempt_id(p_client, p_date, p_day);
   if open_attempt is not null
      and (auth.uid() = p_client
-          or public.watch_session_active(p_client, p_date, p_day)) then
+          or coalesce(public.is_owner(), false)
+          or public.watch_coach_authorized(p_client, p_date, p_day)) then
     perform public.upsert_watch_live_set(
       p_client, p_date, p_day, p_program, p_exercise, p_set, p_field, p_value, p_at, open_attempt, null, p_value is null
     );

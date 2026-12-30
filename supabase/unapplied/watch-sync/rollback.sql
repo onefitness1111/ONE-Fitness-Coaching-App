@@ -168,8 +168,12 @@ revoke all on function public.watch_mirror_legacy_set(uuid, date, text, text, te
 revoke all on function public.watch_open_attempt_id(uuid, date, text) from public, anon, authenticated;
 revoke all on function public.watch_match_attempt(uuid, date, text, boolean, text) from public, anon, authenticated;
 revoke all on function public.watch_lock(uuid) from public, anon, authenticated;
-revoke all on function public.watch_session_active(uuid, date, text) from public, anon, authenticated;
-revoke all on function public.watch_coach_authorized(uuid, date, text) from public, anon, authenticated;
+revoke all on function public.watch_session_active(uuid, date, text) from public, anon;
+grant execute on function public.watch_session_active(uuid, date, text) to authenticated, service_role;
+revoke all on function public.watch_coach_authorized(uuid, date, text) from public, anon;
+grant execute on function public.watch_coach_authorized(uuid, date, text) to authenticated, service_role;
+revoke all on function public.watch_attempt_known(text) from public, anon;
+grant execute on function public.watch_attempt_known(text) to authenticated, service_role;
 revoke all on function public.watch_sync_capability() from public, anon;
 grant execute on function public.watch_sync_capability() to authenticated, service_role;
 
