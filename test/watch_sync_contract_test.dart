@@ -59,6 +59,10 @@ void main() {
     );
     expect(WatchSyncRequests.watchSharedTransient(code: "429", message: "Too Many Requests"), true);
     expect(WatchSyncRequests.watchSharedTransient(code: "500", message: "upstream"), true);
+    expect(WatchSyncRequests.watchSharedTransient(code: "XX000", message: "internal"), true);
+    expect(WatchSyncRequests.watchSharedTransient(code: "57014", message: "canceling statement"), true);
+    expect(WatchSyncRequests.watchSharedTransient(code: "53300", message: "too many connections"), true);
+    expect(WatchSyncRequests.watchSharedTransient(code: "PGRST001", message: "could not connect"), true);
     expect(WatchSyncRequests.watchSharedTransient(code: "P0001", message: "Not allowed."), false);
     expect(
       WatchSyncRequests.watchSharedAuthRejected(code: "42501", message: "permission denied"),

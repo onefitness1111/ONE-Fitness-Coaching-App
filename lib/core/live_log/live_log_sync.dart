@@ -79,6 +79,29 @@ class LiveLogOutbox {
   static Timer? _retry;
   static final ValueNotifier<int> pending = ValueNotifier<int>(0);
 
+  /// After this many transient watch-shared failures, later ops may proceed
+  /// while the failing op stays queued.
+  static const watchSharedRetryBound = 3;
+
+  @visibleForTesting
+  static String? debugUserId;
+  @visibleForTesting
+  static Future<void> Function(Map<String, dynamic> op)? debugSend;
+  @visibleForTesting
+  static Duration? debugRetryDelay;
+
+  @visibleForTesting
+  static void resetForTest() {
+    _retry?.cancel();
+    _retry = null;
+    _ops = null;
+    _flushing = false;
+    debugUserId = null;
+    debugSend = null;
+    debugRetryDelay = null;
+    pending.value = 0;
+  }
+
   static Future<List<Map<String, dynamic>>> _load() async {
     final cached = _ops;
     if (cached != null) return cached;
@@ -138,12 +161,13 @@ class LiveLogOutbox {
 
   static Future<void> flush() async {
     if (_flushing) return;
-    if (!SupabaseService.isReady) return;
-    final me = SupabaseService.currentUser?.id;
+    if (debugSend == null && !SupabaseService.isReady) return;
+    final me = debugUserId ?? SupabaseService.currentUser?.id;
     if (me == null) return;
     _flushing = true;
     _retry?.cancel();
     var failed = false;
+    var retrySeconds = 6;
     try {
       final ops = await _load();
       var i = 0;
@@ -154,20 +178,36 @@ class LiveLogOutbox {
           continue;
         }
         try {
-          await _send(op);
+          await (debugSend ?? _send)(op);
           ops.removeAt(i);
           await _save();
         } catch (e) {
           final watchShared = op["t"] == "set" && (op["attempt"] ?? "").toString().isNotEmpty;
-          if (watchShared && e is PostgrestException && WatchSyncRequests.watchSharedAuthRejected(code: e.code, message: e.message)) {
+          if (watchShared) {
+            final code = e is PostgrestException ? e.code : null;
+            final message = e is PostgrestException ? e.message : e.toString();
+            final transient = e is! PostgrestException ||
+                WatchSyncRequests.watchSharedTransient(code: code, message: message);
+            if (transient) {
+              final tries = ((op["tries"] as num?)?.toInt() ?? 0) + 1;
+              ops[i] = {...op, "tries": tries};
+              await _save();
+              failed = true;
+              retrySeconds = _backoffSeconds(tries);
+              // Keep retrying, but do not let one server error block later
+              // ops forever, including phone-only sets and notes.
+              if (tries >= watchSharedRetryBound) {
+                i++;
+                continue;
+              }
+              break;
+            }
+            // Watch-shared ops are never dropped. Anything that is not a
+            // transient server failure is held aside.
             ops[i] = {...op, "held": true};
             await _save();
             i++;
             continue;
-          }
-          if (watchShared && e is PostgrestException && WatchSyncRequests.watchSharedTransient(code: e.code, message: e.message)) {
-            failed = true;
-            break;
           }
           if (_capabilityLost(e)) {
             final stillOn = await WatchSyncCapability.reprobe();
@@ -195,7 +235,16 @@ class LiveLogOutbox {
     } finally {
       _flushing = false;
     }
-    if (failed) _retry = Timer(const Duration(seconds: 6), () => unawaited(flush()));
+    if (failed) {
+      final delay = debugRetryDelay ?? Duration(seconds: retrySeconds);
+      _retry = Timer(delay, () => unawaited(flush()));
+    }
+  }
+
+  static int _backoffSeconds(int tries) {
+    final shift = tries < 1 ? 0 : tries - 1;
+    final seconds = 1 << (shift > 5 ? 5 : shift);
+    return seconds > 32 ? 32 : seconds;
   }
 
   static Future<void> _send(Map<String, dynamic> op) async {

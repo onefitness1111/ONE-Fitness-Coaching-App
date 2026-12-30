@@ -63,14 +63,20 @@ class WatchSyncRequests {
     return code == "P0001" || code == "42501" || text.contains("not allowed");
   }
 
-  /// 429 and 5xx stay queued. PostgREST puts the HTTP status in [code]
-  /// when the body has no SQLSTATE.
+  /// Transient watch-shared failures. PostgREST 2.9.1 puts the body SQLSTATE
+  /// in [code], so a 500 can arrive as XX000 or 57014 rather than "500".
   static bool watchSharedTransient({String? code, String? message}) {
-    final status = int.tryParse(code ?? "");
+    final raw = code ?? "";
+    final status = int.tryParse(raw);
     if (status == 429 || (status != null && status >= 500 && status <= 599)) {
       return true;
     }
-    final text = (message ?? "").toLowerCase();
-    return text.contains("too many requests") || text.contains("upstream");
+    return raw.startsWith("08") ||
+        raw.startsWith("40") ||
+        raw.startsWith("53") ||
+        raw.startsWith("57") ||
+        raw.startsWith("58") ||
+        raw.startsWith("XX") ||
+        raw.startsWith("PGRST00");
   }
 }
