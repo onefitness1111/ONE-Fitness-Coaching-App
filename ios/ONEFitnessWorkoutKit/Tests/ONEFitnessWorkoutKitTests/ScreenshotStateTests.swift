@@ -19,9 +19,8 @@ final class ScreenshotStateTests: XCTestCase {
             history: [],
             clientId: "c"
         )
-        XCTAssertEqual(engine.superSetCrownLabel, "SET A")
-        XCTAssertFalse(engine.superSetCrownLabel?.contains("\n") ?? true)
-        XCTAssertLessThanOrEqual(engine.superSetCrownLabel?.count ?? 99, 6)
+        XCTAssertEqual(engine.superSetCrownLabel, "SUPER\nSET")
+        XCTAssertEqual(engine.superSetCrownLabel?.split(separator: "\n").map(String.init), ["SUPER", "SET"])
     }
 
     func testUnilateralSideLabels() {

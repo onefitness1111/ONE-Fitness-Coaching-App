@@ -65,10 +65,10 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public var superSetCrownLabel: String? {
-        guard let pos = WorkoutRules.supersetPosition(exercises: exercises, index: exerciseIndex) else {
+        guard WorkoutRules.supersetPosition(exercises: exercises, index: exerciseIndex) != nil else {
             return nil
         }
-        return "SET \(pos.letter)"
+        return "SUPER\nSET"
     }
 
     public func start(

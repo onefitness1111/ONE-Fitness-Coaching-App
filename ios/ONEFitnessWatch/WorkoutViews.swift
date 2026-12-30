@@ -30,15 +30,20 @@ struct ExerciseView: View {
                     .font(WatchTheme.body(11))
                     .foregroundStyle(WatchTheme.accent)
             }
-            HStack(alignment: .center, spacing: 4) {
+            HStack(alignment: .top, spacing: 6) {
                 SyncChip(status: store.syncStatus)
-                Spacer(minLength: 4)
-                if let crown = engine.superSetCrownLabel {
-                    Text(crown)
-                        .font(WatchTheme.body(10))
-                        .foregroundStyle(WatchTheme.accent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                Spacer(minLength: 8)
+                if engine.superSetCrownLabel != nil {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text("SUPER")
+                        Text("SET")
+                    }
+                    .font(WatchTheme.body(8))
+                    .foregroundStyle(WatchTheme.accent)
+                    .fixedSize(horizontal: true, vertical: true)
+                    .padding(.trailing, 12)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("SUPER SET")
                 }
             }
             if let label = engine.supersetLabel {
@@ -84,9 +89,11 @@ struct ExerciseView: View {
                 timedAndBoxingControls
             }
         }
-        .padding(.horizontal, 2)
+        .padding(.leading, 2)
+        .padding(.trailing, 6)
         .padding(.bottom, 4)
         }
+        .scrollIndicators(.hidden)
         .focusable(store.editingField == nil && engine.partnerIndex != nil)
         .digitalCrownRotation(
             Binding(
@@ -279,15 +286,27 @@ struct RestBanner: View {
     @EnvironmentObject var store: WatchSessionStore
 
     var body: some View {
-        HStack {
+        VStack(alignment: .leading, spacing: 6) {
             Text("Rest \(WorkoutRules.formatRestClock(store.engine.restRemaining ?? 0))")
-                .font(WatchTheme.title(12))
+                .font(WatchTheme.title(13))
                 .foregroundStyle(WatchTheme.txt)
-            Spacer()
-            Button("Skip Rest") { store.skipRest() }
-                .font(WatchTheme.body(11))
-                .foregroundStyle(WatchTheme.txt)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                store.skipRest()
+            } label: {
+                Text("Skip Rest")
+                    .font(WatchTheme.body(11))
+                    .foregroundStyle(WatchTheme.txt)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 5)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(WatchTheme.line, lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.top, 2)
     }
 }
