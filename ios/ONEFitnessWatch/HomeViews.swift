@@ -18,6 +18,9 @@ struct HomeView: View {
                     WatchPrimaryButton(title: "Resume Workout") { store.resume() }
                 }
                 WatchPrimaryButton(title: "Start Next Workout") { store.startNextWorkout() }
+                Button("Help") { store.showHelp = true }
+                    .font(WatchTheme.body(12))
+                    .foregroundStyle(WatchTheme.mute)
                 Button {
                     store.chooseDay = true
                 } label: {

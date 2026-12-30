@@ -31,12 +31,21 @@ struct RootView: View {
                 WorkoutPager()
             } else if store.chooseDay {
                 ChooseDayView()
+            } else if store.showHelp {
+                HelpView()
             } else {
                 HomeView()
+            }
+            if let tip = store.tips.current {
+                TipOverlay(tip: tip)
             }
         }
         .animation(WatchTheme.luxury, value: store.engine.phase)
         .animation(WatchTheme.luxury, value: store.chooseDay)
+        .onChange(of: store.engine.phase) { _ in store.refreshTips() }
+        .onChange(of: store.editingField) { _ in store.refreshTips() }
+        .onChange(of: store.chooseDay) { _ in store.refreshTips() }
+        .onChange(of: store.showMetrics) { _ in store.refreshTips() }
     }
 }
 

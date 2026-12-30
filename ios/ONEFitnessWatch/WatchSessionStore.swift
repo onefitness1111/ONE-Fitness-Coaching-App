@@ -19,10 +19,17 @@ final class WatchSessionStore: ObservableObject {
     @Published var sampleData = false
     @Published var chooseDay = false
     @Published var statusMessage: String?
+    @Published var showHelp = false
+    @Published var tips = TipDirector()
+    @Published var exerciseTimerSeconds: Int?
+    @Published var exerciseTimerRunning = false
+    @Published var boxingRound = 1
+    @Published var offline = false
 
     private var timer: Timer?
     private let snapshotKey = "onefitness.watch.session.v1"
     private let programKey = "onefitness.watch.programs.v1"
+    private let tipKey = "onefitness.watch.tips.v1"
 
     var hasActiveWorkout: Bool {
         engine.attempt != nil && engine.day != nil && engine.phase != .summary
@@ -34,6 +41,7 @@ final class WatchSessionStore: ObservableObject {
 
     func bootstrap() {
         applyLaunchArguments()
+        restoreTips()
         restoreLocal()
         WatchConnectivityBridge.shared.store = self
         WatchConnectivityBridge.shared.activate()
@@ -45,6 +53,7 @@ final class WatchSessionStore: ObservableObject {
             Task { await refreshFromBackendIfPossible() }
         }
         startClock()
+        refreshTips()
     }
 
     func loadSample() {
@@ -78,6 +87,7 @@ final class WatchSessionStore: ObservableObject {
         HealthWorkoutController.shared.start()
         haptic(.click)
         objectWillChange.send()
+        refreshTips()
     }
 
     func resume() {
@@ -94,6 +104,7 @@ final class WatchSessionStore: ObservableObject {
             flushOutbox()
             WatchConnectivityBridge.shared.sendSession()
             objectWillChange.send()
+            refreshTips()
         } else {
             haptic(.retry)
         }
@@ -162,6 +173,7 @@ final class WatchSessionStore: ObservableObject {
             crownValue = 0
         }
         haptic(.click)
+        refreshTips()
     }
 
     func applyCrown() {
@@ -191,6 +203,7 @@ final class WatchSessionStore: ObservableObject {
         applyCrown()
         editingField = nil
         haptic(.click)
+        refreshTips()
     }
 
     func recall(_ field: String) {
@@ -204,6 +217,7 @@ final class WatchSessionStore: ObservableObject {
         engine.swipeBy(delta)
         persist()
         haptic(.click)
+        refreshTips()
     }
 
     func tick() {
@@ -212,7 +226,128 @@ final class WatchSessionStore: ObservableObject {
             haptic(.notification)
             engine.skipRest()
         }
+        if exerciseTimerRunning, var left = exerciseTimerSeconds {
+            left -= 1
+            exerciseTimerSeconds = max(0, left)
+            if left <= 0 { exerciseTimerRunning = false }
+        }
         objectWillChange.send()
+    }
+
+    func startExerciseTimer() {
+        let prescribed = WorkoutRules.parseRestSeconds(engine.currentExercise?.time) ?? 40
+        exerciseTimerSeconds = prescribed
+        exerciseTimerRunning = true
+        haptic(.click)
+        objectWillChange.send()
+    }
+
+    func refreshTips() {
+        if screenshotScene?.hasPrefix("tip-") == true { return }
+        if screenshotScene != nil && screenshotScene?.hasPrefix("tip-") != true {
+            return
+        }
+        tips.consider(currentMoment())
+        objectWillChange.send()
+    }
+
+    func dismissTip() {
+        tips.dismissCurrent()
+        persistTips()
+        haptic(.click)
+        tips.presentDeferred(currentMoment())
+        refreshTips()
+    }
+
+    func skipAllTips() {
+        tips.skipAllTips()
+        persistTips()
+        haptic(.click)
+        objectWillChange.send()
+    }
+
+    func replayTip(_ tip: WatchTip) {
+        showHelp = false
+        tips.replay(tip)
+        haptic(.click)
+        objectWillChange.send()
+    }
+
+    func resetTips() {
+        tips.resetAll()
+        persistTips()
+        refreshTips()
+    }
+
+    func currentMoment() -> TipMoment {
+        let exercise = engine.currentExercise
+        let kind = exercise.map(WorkoutRules.logKind)
+        let draft = engine.currentDraft()
+        let valid: Bool = {
+            guard let kind else { return false }
+            return WorkoutRules.setIsValidCompletion(
+                kind: kind,
+                reps: draft.reps,
+                weight: draft.weightLbs,
+                time: draft.time,
+                distance: draft.distance,
+                roundsCompleted: boxingRound
+            )
+        }()
+        let historyRecall = exercise.flatMap {
+            WorkoutRules.lastTimeFor(logs: history, exerciseName: $0.name, setNum: 1, exerciseId: $0.exerciseId)
+        } != nil
+        let previousRecall = (exercise != nil && engine.setNum > 1)
+            ? (engine.logged[exercise!.id]?[engine.setNum - 1]?.completed == true)
+            : false
+        let screen: String = {
+            if showHelp { return "help" }
+            if engine.phase == .summary { return "summary" }
+            if engine.phase == .finishing { return "finish" }
+            if engine.phase == .paused { return "pause" }
+            if showMetrics { return "metrics" }
+            if showingWorkout { return "exercise" }
+            if chooseDay { return "choose" }
+            return "home"
+        }()
+        return TipMoment(
+            screen: screen,
+            hasActiveWorkout: hasActiveWorkout,
+            editingField: editingField,
+            setNum: engine.setNum,
+            prescribedSets: exercise?.prescribedSets ?? 3,
+            hasHistoryRecall: historyRecall,
+            hasPreviousSetRecall: previousRecall,
+            draftLooksValid: valid,
+            restRunning: engine.restRunning,
+            isSuperset: engine.supersetLabel != nil,
+            isUnilateral: exercise?.isUnilateral == true,
+            logKind: kind,
+            hasDistance: !(exercise?.distance ?? "").isEmpty,
+            canUndo: engine.lastUndo != nil,
+            hasCompletedSet: exercise.flatMap { engine.logged[$0.id]?.values.contains(where: \.completed) } ?? false,
+            justFinishedWorkout: engine.phase == .summary,
+            offline: offline,
+            syncStatus: syncStatus,
+            timedExerciseRunning: exerciseTimerRunning,
+            boxingTimerRunning: false
+        )
+    }
+
+    private func persistTips() {
+        let memory = TipMemory(dismissed: tips.dismissed.map(\.rawValue), skipAll: tips.skipAll)
+        if let data = try? JSONEncoder().encode(memory) {
+            UserDefaults.standard.set(data, forKey: tipKey)
+        }
+    }
+
+    private func restoreTips() {
+        guard let data = UserDefaults.standard.data(forKey: tipKey),
+              let memory = try? JSONDecoder().decode(TipMemory.self, from: data) else { return }
+        tips = TipDirector(
+            dismissed: Set(memory.dismissed.compactMap(WatchTip.init(rawValue:))),
+            skipAll: memory.skipAll
+        )
     }
 
     func applyRemoteStart(programId: String, dayId: String, attemptId: String) {
@@ -408,6 +543,52 @@ final class WatchSessionStore: ObservableObject {
             syncStatus = .synced
         case "handoff":
             start(program: SampleData.program, day: SampleData.pushDay)
+        case "tip-home":
+            tips.resetAll()
+            tips.replay(.homeStart)
+        case "tip-swipe":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            tips.replay(.swipeExercises)
+        case "tip-crown":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            beginEdit("reps")
+            tips.replay(.crownReps)
+        case "tip-hold":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            tips.replay(.holdHistory)
+        case "tip-log":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            engine.editReps(10)
+            engine.editWeightLbs(35)
+            tips.replay(.logSet)
+        case "tip-rest":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            engine.editReps(10)
+            engine.editWeightLbs(35)
+            _ = engine.logSet()
+            tips.replay(.restAlert)
+        case "tip-superset":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            engine.swipeToExercise(1)
+            tips.replay(.supersetCrown)
+        case "tip-metrics":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            tips.replay(.metricsSwipe)
+        case "tip-offline":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            offline = true
+            syncStatus = .savedLocally
+            tips.replay(.offline)
+        case "tip-synced":
+            start(program: SampleData.program, day: SampleData.pushDay)
+            engine.editReps(10)
+            engine.editWeightLbs(35)
+            _ = engine.logSet()
+            confirmFinish(early: true)
+            syncStatus = .synced
+            tips.replay(.synced)
+        case "help":
+            showHelp = true
         default:
             break
         }

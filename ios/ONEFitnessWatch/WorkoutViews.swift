@@ -66,6 +66,8 @@ struct ExerciseView: View {
             if engine.restRunning || (engine.restRemaining ?? 0) > 0 {
                 RestBanner()
             }
+            completedSetSelector
+            timedAndBoxingControls
         }
         .padding(.horizontal, 2)
         .focusable(store.editingField == nil && engine.partnerIndex != nil)
@@ -159,6 +161,44 @@ struct ExerciseView: View {
         )
         .onTapGesture { store.beginEdit(field) }
         .onLongPressGesture { store.recall(field) }
+    }
+
+    @ViewBuilder
+    private var completedSetSelector: some View {
+        let engine = store.engine
+        if let exercise = engine.currentExercise {
+            let done = (1...exercise.prescribedSets).filter { engine.logged[exercise.id]?[$0]?.completed == true }
+            if !done.isEmpty {
+                HStack(spacing: 4) {
+                    ForEach(done, id: \.self) { number in
+                        Button("Set \(number)") { store.engine.openCompletedSet(number); store.objectWillChange.send() }
+                            .font(WatchTheme.body(10))
+                            .foregroundStyle(WatchTheme.mute)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var timedAndBoxingControls: some View {
+        let kind = store.engine.currentExercise.map(WorkoutRules.logKind)
+        if kind == .timed {
+            if store.exerciseTimerRunning {
+                Text("Timer \(WorkoutRules.formatRestClock(store.exerciseTimerSeconds ?? 0))")
+                    .font(WatchTheme.title(12))
+                    .foregroundStyle(WatchTheme.txt)
+            } else {
+                Button("Start timer") { store.startExerciseTimer() }
+                    .font(WatchTheme.body(12))
+                    .foregroundStyle(WatchTheme.txt)
+            }
+        }
+        if kind == .boxing {
+            Text("Round \(store.boxingRound) of \(store.engine.currentExercise?.rounds ?? store.engine.currentExercise?.prescribedSets ?? 1)")
+                .font(WatchTheme.body(11))
+                .foregroundStyle(WatchTheme.mute)
+        }
     }
 }
 
