@@ -46,21 +46,29 @@ struct ExerciseView: View {
                     .accessibilityLabel("SUPER SET")
                 }
             }
-            if let label = engine.supersetLabel {
-                Text(label)
-                    .font(WatchTheme.body(10))
-                    .tracking(0.4)
+            .frame(maxWidth: .infinity)
+            VStack(spacing: 2) {
+                if let label = engine.supersetLabel {
+                    Text(label)
+                        .font(WatchTheme.body(10))
+                        .tracking(0.4)
+                        .foregroundStyle(WatchTheme.mute)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                }
+                Text(exercise?.name ?? "")
+                    .font(WatchTheme.title(15))
+                    .foregroundStyle(WatchTheme.txt)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)")
+                    .font(WatchTheme.body(11))
                     .foregroundStyle(WatchTheme.mute)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text(exercise?.name ?? "")
-                .font(WatchTheme.title(15))
-                .foregroundStyle(WatchTheme.txt)
-                .lineLimit(2)
-            Text("Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)")
-                .font(WatchTheme.body(11))
-                .foregroundStyle(WatchTheme.mute)
+            .frame(maxWidth: .infinity)
             if let side = engine.sideLabel() {
                 Text(side)
                     .font(WatchTheme.title(12))
