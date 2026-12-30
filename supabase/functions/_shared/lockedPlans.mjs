@@ -1,0 +1,44 @@
+// Row-locked plan writes. The SQL functions change one purchase, or refuse
+// the write when the plans array changed after it was read.
+// When those functions are not installed yet, the caller keeps the previous
+// write so a function deploy before the migration still works.
+
+export async function replacePlansLocked(admin, clientId, expectedPlans, nextPlans, slot = null) {
+  const { error } = await admin.rpc("replace_client_plans_locked", {
+    p_client: clientId,
+    p_expected: expectedPlans,
+    p_next: nextPlans,
+    p_slot: slot,
+  });
+  if (!error) return { locked: true };
+  const missing = /replace_client_plans_locked|PGRST202|Could not find the function/i.test(error.message || "");
+  if (!missing) throw error;
+  const patch = { plans: nextPlans, ...(slot || {}) };
+  const { error: writeErr } = await admin.from("clients").update(patch).eq("profile_id", clientId);
+  if (writeErr) throw writeErr;
+  return { locked: false };
+}
+
+export async function patchPlanEntry(admin, clientId, key, patch, remove = []) {
+  const { data, error } = await admin.rpc("patch_plan_entry", {
+    p_client: clientId,
+    p_key: key,
+    p_patch: patch,
+    p_remove: remove,
+  });
+  if (!error) return data;
+  const missing = /patch_plan_entry|PGRST202|Could not find the function/i.test(error.message || "");
+  if (!missing) throw error;
+  return null;
+}
+
+export async function purchaseSubscriptionId(admin, clientId, key) {
+  const { data, error } = await admin.rpc("purchase_subscription_id", {
+    p_client: clientId,
+    p_key: key,
+  });
+  if (!error) return data || null;
+  const missing = /purchase_subscription_id|PGRST202|Could not find the function/i.test(error.message || "");
+  if (!missing) throw error;
+  return undefined;
+}

@@ -228,7 +228,18 @@ Map<String, _Count> _assignBookings({
     final stored = group.first.plan.kind == PlanKind.package
         ? info.packageEntryByBooking[booking.id]
         : null;
-    if (group.first.plan.kind == PlanKind.package && info.packageEntryByBooking.isNotEmpty) {
+    if (group.first.plan.kind == PlanKind.package &&
+        (info.packageEntryLoad == PackageEntryLoad.failed || info.packageEntryLoad == PackageEntryLoad.partial)) {
+      for (final row in group) {
+        final count = counts[row.key];
+        if (count == null) continue;
+        count.ids.add(booking.id);
+        count.occupying += 1;
+        if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
+      }
+      continue;
+    }
+    if (group.first.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.loaded) {
       final matched = stored == null ? null : _packageCountKey(group, stored);
       if (matched == null) continue;
       final count = counts[matched]!;

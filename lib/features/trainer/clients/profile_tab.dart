@@ -948,11 +948,14 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                         bookings: bookings,
                         showChangeNote: ref.watch(trainerAuthProvider) == "owner",
                         onSave: (total, month, clear) async {
-                          final enrollment = activeEnrollment(info, plan.id);
-                          final index = enrollment == null ? -1 : info.plans.indexOf(enrollment);
-                          final entryKey = enrollment == null || index < 0
-                              ? plan.id
-                              : membershipEntryKey(enrollment, index);
+                          HeldMembership? selected;
+                          for (final row in [if (board.primary != null) board.primary!, ...board.others]) {
+                            if (row.plan.id == plan.id) {
+                              selected = row;
+                              break;
+                            }
+                          }
+                          final entryKey = selected?.key ?? plan.id;
                           final used = sessionsUsedThisPeriod(info, plan, bookings);
                           final savedByRpc = await SupabaseService.setEntrySessionsRemaining(
                             clientId: info.id,
@@ -961,6 +964,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                           );
                           var next = info.plans;
                           if (!savedByRpc) {
+                            final enrollment = selected?.entry;
                             next = withPlanAllowance(
                               info.plans,
                               planId: plan.id,
@@ -969,7 +973,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                               clearSessions: clear,
                               maxSessionsOverride: total,
                               maxSessionsOverrideMonth: month,
-                              entryId: board.primary?.entry.entryId,
+                              entryId: enrollment?.entryId,
                             );
                             await SupabaseService.updateClientPlans(info.id, next);
                           }

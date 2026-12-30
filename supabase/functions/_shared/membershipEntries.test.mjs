@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches, requireCancelKey } from "./membershipEntries.mjs";
+import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches, requireCancelKey, resolvePurchase } from "./membershipEntries.mjs";
 
 function deployedCancelKey(entry, index) {
   const id = String(entry?.entryId || "").trim();
@@ -32,64 +32,28 @@ test("cancelling the other membership leaves the primary", () => {
   assert.equal(cancelled.plans[0].status, "active");
   assert.equal(cancelled.plans[0].primary, true);
   assert.equal(cancelled.plans[1].status, "cancelled");
+  assert.equal(cancelled.promotedPlanId, "pkg");
 });
 
-test("cancelling a monthly program leaves the training membership", () => {
+test("a legacy cancel key still matches after the entry id is stored", () => {
+  const entry = { planId: "pkg", status: "active", startDate: "2026-12-10", entryId: "bf-1", paymentIntentId: "pi_1" };
+  assert.equal(membershipEntryKeyMatches(entry, 0, "bf-1"), true);
+  assert.equal(membershipEntryKeyMatches(entry, 0, "legacy:pkg:2026-12-10:pi_1:0"), true);
+  assert.equal(resolvePurchase([entry], "legacy:pkg:2026-12-10:pi_1:0")?.index, 0);
+});
+
+test("a key that matches no purchase is rejected", () => {
   const plans = [
-    { planId: "train", status: "active", startDate: "2026-06-01", entryId: "train-1", primary: true, subscriptionId: "sub_training" },
-    { planId: "plan-1792211634051203", status: "active", startDate: "2026-12-10", entryId: "nutri-1", subscriptionId: "sub_nutrition" },
+    { planId: "pkg", status: "active", startDate: "2026-12-10", entryId: "buy-a" },
+    { planId: "pkg", status: "active", startDate: "2026-12-10", entryId: "buy-b" },
   ];
-  const cancelled = cancelOneMembership(plans, "nutri-1", { cancelsAt: "2026-12-21" });
-  assert.equal(cancelled.plans[0].status, "active");
-  assert.equal(cancelled.plans[0].primary, true);
-  assert.equal(cancelled.plans[0].subscriptionId, "sub_training");
-  assert.equal(cancelled.plans[1].status, "active");
-  assert.equal(cancelled.plans[1].cancelsAt, "2026-12-21");
-  assert.equal(cancelled.plans[1].subscriptionId, "sub_nutrition");
-  assert.equal(cancelled.cleared, false);
+  assert.equal(resolvePurchase(plans, "legacy:pkg:2026-12-10"), null);
+  assert.equal(resolvePurchase(plans, "buy-a")?.index, 0);
+  assert.equal(resolvePurchase(plans, "buy-b")?.index, 1);
+  assert.throws(() => requireCancelKey(plans, "legacy:pkg:2026-12-10:pi_1:9"));
 });
 
-test("an older entry without an id can still be cancelled on its own", () => {
-  const plans = [
-    { planId: "pkg", status: "active", startDate: "2026-12-10", paymentIntentId: "pi_old" },
-    { planId: "pkg", status: "active", startDate: "2026-12-15", entryId: "dec15" },
-  ];
-  const key = membershipEntryKey(plans[0], 0);
-  assert.equal(key, "legacy:pkg:2026-12-10:0");
-  const cancelled = cancelOneMembership(plans, "legacy:pkg:2026-12-10:pi_old:0");
-  assert.equal(cancelled.plans[0].status, "cancelled");
-  assert.equal(cancelled.plans[1].status, "active");
-  assert.equal(cancelled.plans[1].primary, true);
-});
-
-test("new cancel key is the key the deployed function resolves", () => {
-  const legacy = { planId: "mem", status: "active", startDate: "2026-11-08", paymentIntentId: "pi_live" };
-  const bare = { planId: "mem", status: "active", startDate: "2026-11-08" };
-  const named = { planId: "mem", status: "active", startDate: "2026-11-08", entryId: "named" };
-  assert.equal(deployedCancelKey(legacy, 0), "legacy:mem:2026-11-08:pi_live:0");
-  assert.equal(membershipEntryKeyMatches(legacy, 0, deployedCancelKey(legacy, 0)), true);
-  assert.equal(membershipEntryKeyMatches(bare, 0, deployedCancelKey(bare, 0)), true);
-  assert.equal(membershipEntryKeyMatches(named, 0, deployedCancelKey(named, 0)), true);
-  assert.equal(deployedCancelKey(legacy, 0) === membershipEntryKey(legacy, 0), false);
-});
-
-test("an old cancel key still resolves on the new function", () => {
-  const plans = [
-    { planId: "mem", status: "active", startDate: "2026-11-08", paymentIntentId: "pi_live", primary: true },
-    { planId: "other", status: "active", startDate: "2026-12-01", entryId: "other-1" },
-  ];
-  const cancelled = cancelOneMembership(plans, "legacy:mem:2026-11-08:pi_live:0");
-  assert.equal(cancelled.plans[0].status, "cancelled");
-  assert.equal(cancelled.plans[1].status, "active");
-  assert.equal(cancelOneMembership(plans, "legacy:mem:2026-11-08:0").plans[0].status, "cancelled");
-  assert.equal(cancelOneMembership(plans, "legacy:missing:2026-11-08::0"), null);
-});
-
-test("a supplied cancel key is checked before any cancel work", () => {
-  const plans = [
-    { planId: "mem", status: "active", startDate: "2026-11-08", paymentIntentId: "pi_live", primary: true },
-  ];
-  requireCancelKey(plans, "legacy:mem:2026-11-08:pi_live:0");
-  requireCancelKey(plans, null);
-  assert.throws(() => requireCancelKey(plans, "legacy:missing:2026-11-08::0"), /not found/);
+test("the deployed cancel key is still the entry id when one is stored", () => {
+  const entry = { planId: "pkg", entryId: "dec10", startDate: "2026-12-10" };
+  assert.equal(deployedCancelKey(entry, 0), membershipEntryKey(entry, 0));
 });

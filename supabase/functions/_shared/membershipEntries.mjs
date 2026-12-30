@@ -14,18 +14,34 @@ export function membershipEntryKey(entry, index) {
 export function requireCancelKey(plans, entryId) {
   if (typeof entryId !== "string" || entryId === "") return;
   const list = Array.isArray(plans) ? plans : [];
-  if (!list.some((entry, index) => membershipEntryKeyMatches(entry, index, entryId))) {
+  if (!resolvePurchase(list, entryId)) {
     throw new Error("That membership was not found.");
   }
 }
 
 /// Installed apps still send the older key that includes the payment id.
+/// After entryId is backfilled, that older key still matches the same row
+/// when the plan, start, payment, and index agree.
 export function membershipEntryKeyMatches(entry, index, key) {
   if (membershipEntryKey(entry, index) === key) return true;
-  if (String(entry?.entryId || "").trim()) return false;
+  if (String(entry?.entryId || "").trim() === key) return true;
   const payment = entry?.paymentIntentId || entry?.cashReceiptKey || "";
-  const previous = `legacy:${entry?.planId || ""}:${entry?.startDate || ""}:${payment}:${index}`;
-  return previous === key;
+  const start = String(entry?.startDate || "");
+  const previous = `legacy:${entry?.planId || ""}:${start}:${payment}:${index}`;
+  const previousDay = `legacy:${entry?.planId || ""}:${start.slice(0, 10)}:${payment}:${index}`;
+  return previous === key || previousDay === key;
+}
+
+/// Resolve a supplied key to exactly one entry. Ambiguous or missing keys
+/// return null so the caller can refuse before Stripe or a write.
+export function resolvePurchase(plans, key) {
+  const list = Array.isArray(plans) ? plans : [];
+  if (typeof key !== "string" || key === "") return null;
+  const hits = [];
+  list.forEach((entry, index) => {
+    if (membershipEntryKeyMatches(entry, index, key)) hits.push({ entry, index });
+  });
+  return hits.length === 1 ? hits[0] : null;
 }
 
 function activeEntries(plans) {

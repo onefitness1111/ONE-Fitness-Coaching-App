@@ -439,7 +439,7 @@ serve(async (req) => {
     }
     const { data: noticeRows, error: noticeErr } = await admin.from("client_notices").select("id, client_id, kind, plan_id, enrollment_start, entry_key, forfeited, dismissed_at").in("client_id", ids).in("kind", ["package_discount", "package_full"]);
     if (noticeErr) throw noticeErr;
-    const { data: paidRows, error: paidErr } = await admin.from("package_renewal_charges").select("client_id, plan_id, enrollment_start").in("client_id", ids).eq("status", "succeeded");
+    const { data: paidRows, error: paidErr } = await admin.from("package_renewal_charges").select("client_id, plan_id, enrollment_start, entry_key").in("client_id", ids).eq("status", "succeeded");
     if (paidErr) throw paidErr;
     const month = pacificMonth();
     let sent = 0;
@@ -469,7 +469,9 @@ serve(async (req) => {
         const forfeited = notices.some((n) => n.kind === "package_discount" && n.forfeited);
         const already = (paidRows || []).some(
           (p) => p.client_id === clientId && p.plan_id === held.planId && String(p.enrollment_start || "").slice(0, 10) === held.start
+            && (String(p.entry_key || "") === String(entryCount?.entry_key || entryKey || "") || (String(p.entry_key || "") === "" && sameStart === 1))
         );
+        if (entryCount?.entry && entryCount.entry.bankPaymentStatus === "processing") continue;
         const offer = renewalOffer(remaining, max, price, forfeited, already, renewalConfig);
         if (offer === "none") continue;
         const kind = offer === "discount" ? "package_discount" : "package_full";

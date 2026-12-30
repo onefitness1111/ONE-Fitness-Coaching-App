@@ -256,8 +256,13 @@ serve(async (req) => {
             if (anchorDay) patch.billing_anchor_day = anchorDay;
           }
         }
-        const { error: grantErr } = await admin.from("clients").update(patch).eq("profile_id", clientId);
-        if (grantErr) throw new Error(grantErr.message);
+        const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+        const { plans: nextPlans, ...slotPatch } = patch;
+        try {
+          await replacePlansLocked(admin, clientId, Array.isArray(clientRow?.plans) ? clientRow.plans : [], nextPlans, Object.keys(slotPatch).length ? slotPatch : null);
+        } catch (grantErr) {
+          throw new Error(grantErr instanceof Error ? grantErr.message : String(grantErr));
+        }
         await syncMeritBadgePoints(admin, clientId);
       }
       const { error: grantedErr } = await admin.from("cash_purchase_receipts")

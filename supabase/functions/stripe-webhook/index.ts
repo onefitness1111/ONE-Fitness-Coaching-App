@@ -140,8 +140,11 @@ async function applyPaidRenewal(admin: any, clientRow: any, subscriptionId: stri
     return;
   }
   const before = Array.isArray(clientRow.plans) ? clientRow.plans : [];
-  const prior = before.find((e: any) => e?.subscriptionId === subscriptionId && e?.status === "active")
-    ?? before.find((e: any) => e?.planId === clientRow.membership_plan_id && e?.status === "active");
+  const priorMatches = before.filter((e: any) => e?.subscriptionId === subscriptionId && e?.status === "active");
+  const slotMatches = before.filter((e: any) => e?.planId === clientRow.membership_plan_id && e?.status === "active" && !e?.subscriptionId);
+  const prior = priorMatches.length === 1
+    ? priorMatches[0]
+    : (priorMatches.length === 0 && slotMatches.length === 1 ? slotMatches[0] : null);
   const closed = prior
     ? resolveMembershipPeriod({
       today: dayBeforeIso(period.start),
@@ -167,8 +170,8 @@ async function applyPaidRenewal(admin: any, clientRow: any, subscriptionId: stri
     return;
   }
   if (applied.changed) {
-    const { error } = await admin.from("clients").update({ plans }).eq("profile_id", clientRow.profile_id);
-    if (error) throw error;
+    const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+    await replacePlansLocked(admin, clientRow.profile_id, before, plans, null);
     console.log(`stripe-webhook: opened billing period ${period.start}–${period.end} for ${clientRow.profile_id} (${subscriptionId})`);
   }
 
@@ -216,8 +219,8 @@ async function applyPaidRenewal(admin: any, clientRow: any, subscriptionId: stri
         ...(invoice.id ? { billingPeriodInvoiceId: invoice.id } : {}),
       }
       : e);
-    const { error } = await admin.from("clients").update({ plans: next }).eq("profile_id", clientRow.profile_id);
-    if (error) throw error;
+    const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+    await replacePlansLocked(admin, clientRow.profile_id, plans, next, null);
     console.log(`stripe-webhook: rolled over ${rolled.enrollment.rolloverSessions} session(s) on ${prior.planId} for ${clientRow.profile_id}`);
   } catch (e) {
     console.error("stripe-webhook: rollover failed:", e instanceof Error ? e.message : String(e));
@@ -386,6 +389,17 @@ async function applyPlanGrant(opts: {
     sessionCount: packageSessions,
   });
 
+  if (composed.patch) {
+    const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+    const composedFrom = Array.isArray(existing?.plans) ? existing.plans : [];
+    const { plans: grantedPlans, ...grantSlot } = composed.patch;
+    if (grantedPlans) {
+      await replacePlansLocked(admin, profileId, composedFrom, grantedPlans, Object.keys(grantSlot).length ? grantSlot : null);
+    } else {
+      const { error: grantErr } = await admin.from("clients").update(composed.patch).eq("profile_id", profileId);
+      if (grantErr) throw grantErr;
+    }
+  }
   if (!composed.alreadyGranted && paymentIntentId) {
     await rememberGrant({
       payment_intent_id: paymentIntentId,
@@ -396,10 +410,6 @@ async function applyPlanGrant(opts: {
       granted_at: new Date().toISOString(),
       ...(bankProcessing ? {} : { settled_at: new Date().toISOString() }),
     });
-  }
-  if (composed.patch) {
-    const { error: grantErr } = await admin.from("clients").update(composed.patch).eq("profile_id", profileId);
-    if (grantErr) throw grantErr;
   }
   if (!composed.alreadyGranted) {
     await syncMeritBadgePoints(admin, profileId);
@@ -449,8 +459,14 @@ async function revokeProcessingGrant(paymentIntentId: string): Promise<void> {
   if (clientErr) throw clientErr;
   const decision = revokePlanGrant(client, row);
   if (!decision.noop && decision.patch) {
-    const { error: upErr } = await admin.from("clients").update(decision.patch).eq("profile_id", row.profile_id);
-    if (upErr) throw upErr;
+    const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+    const { plans: revokedPlans, ...revokeSlot } = decision.patch;
+    if (revokedPlans) {
+      await replacePlansLocked(admin, row.profile_id, client?.plans ?? [], revokedPlans, Object.keys(revokeSlot).length ? revokeSlot : null);
+    } else {
+      const { error: upErr } = await admin.from("clients").update(decision.patch).eq("profile_id", row.profile_id);
+      if (upErr) throw upErr;
+    }
     await syncMeritBadgePoints(admin, row.profile_id);
     try {
       const { data: profile } = await admin.from("profiles").select("name, email").eq("id", row.profile_id).maybeSingle();
@@ -932,10 +948,13 @@ serve(async (req) => {
         const endedPlanId = isSlot
           ? endingClient.membership_plan_id
           : enrollments.find((e) => e?.subscriptionId === subscription.id)?.planId ?? null;
+        const matching = enrollments.filter((e) => e?.status === "active" && e?.subscriptionId === subscription.id);
+        const slotOnly = matching.length === 0 && isSlot
+          ? enrollments.filter((e) => e?.status === "active" && e?.planId === endedPlanId && !e?.subscriptionId)
+          : [];
+        const endIds = new Set((matching.length ? matching : slotOnly.length === 1 ? slotOnly : []).map((e) => e));
         const nextEnrollments = enrollments.map((e) =>
-          e?.status === "active" && (e?.subscriptionId === subscription.id || e?.planId === endedPlanId)
-            ? { ...e, status: "cancelled" }
-            : e,
+          endIds.has(e) ? { ...e, status: "cancelled" } : e,
         );
         let update: Record<string, unknown> = { plans: nextEnrollments };
         if (isSlot) {
@@ -952,8 +971,9 @@ serve(async (req) => {
             membership_cancels_at: next?.cancelsAt ?? null,
           };
         }
-        const { error } = await admin.from("clients").update(update).eq("profile_id", endingClient.profile_id);
-        if (error) throw error;
+        const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+        const { plans: endedPlans, ...endedSlot } = update;
+        await replacePlansLocked(admin, endingClient.profile_id, enrollments, endedPlans, Object.keys(endedSlot).length ? endedSlot : null);
         console.log(`stripe-webhook: subscription ${subscription.id} ended, plan ${endedPlanId} cancelled`);
         // If that was their last plan, the trigger has just revoked the ONE
         // Fitness badge; re-run the points calculation so a bonus they no

@@ -97,6 +97,22 @@ export function renewalIdempotencyKey(
   return attempt <= 1 ? base : `${base}-${attempt}`;
 }
 
+/// Same-day purchases must not share a renewal identity.
+export function renewalPurchaseIdempotencyKey(
+  clientId: string,
+  planId: string,
+  enrollmentStart: string,
+  entryKey: string,
+  offer: "discount" | "full",
+  attempt = 1,
+): string {
+  const purchase = String(entryKey || "").trim();
+  const base = purchase
+    ? `pkg-renew-${clientId}-${planId}-${enrollmentStart}-${purchase}-${offer}`
+    : renewalIdempotencyKey(clientId, planId, enrollmentStart, offer, 1);
+  return attempt <= 1 ? base : `${base}-${attempt}`;
+}
+
 /// The sessions still on one package. The override is the one stored on
 /// that package's own plan entry. A leftover client-wide override counts
 /// only when [legacy.applies] is set, which is the package currently in

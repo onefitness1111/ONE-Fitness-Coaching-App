@@ -40,6 +40,28 @@ revoke all on table public.session_feature_flags from public, anon, authenticate
 grant select on table public.session_feature_flags to authenticated;
 grant all on table public.session_feature_flags to service_role;
 
+create or replace function public.package_end_removal_is_on()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select false;
+$$;
+
+revoke all on function public.package_end_removal_is_on() from public, anon, authenticated;
+grant execute on function public.package_end_removal_is_on() to service_role;
+
+create or replace function public.session_alert_outbox_claimed(
+  p_client uuid, p_entry text, p_cycle text, p_threshold text
+) returns boolean
+language sql
+stable
+as $$
+  select false;
+$$;
+
 create or replace function public.session_low_alerts_are_on()
 returns boolean
 language sql
@@ -779,7 +801,8 @@ declare
 begin
   select c.plans, c.membership_plan_id into plans, slot
   from public.clients c
-  where c.profile_id = p_client;
+  where c.profile_id = p_client
+  for update;
   if plans is null or jsonb_typeof(plans) <> 'array' then
     return;
   end if;
@@ -855,7 +878,11 @@ begin
 
   update public.clients
      set plans = next,
-         membership_plan_id = next -> winner ->> 'planId'
+         membership_plan_id = case
+           when nullif(btrim(coalesce(stripe_subscription_id, '')), '') is null
+             then next -> winner ->> 'planId'
+           else membership_plan_id
+         end
    where profile_id = p_client;
 end;
 $$;
@@ -891,7 +918,11 @@ declare
   skip_email boolean;
   start_on date;
 begin
-  if not public.session_low_alerts_are_on() then
+  if not public.session_low_alerts_are_on()
+     and not (
+       to_regprocedure('public.package_end_removal_is_on()') is not null
+       and public.package_end_removal_is_on()
+     ) then
     return;
   end if;
   if to_regprocedure('public.repair_package_booking_entries()') is not null then
@@ -1008,6 +1039,10 @@ begin
       end if;
     end if;
 
+    if not public.session_low_alerts_are_on() then
+      continue;
+    end if;
+
     skip_alert := false;
     if rec.plan_kind = 'membership' then
       hf := null;
@@ -1057,13 +1092,21 @@ begin
     end if;
 
     if skip_alert or want is null then
-      delete from public.session_alert_outbox
-       where client_id = p_client and entry_key = rec.entry_key
-         and processed_at is null;
+      delete from public.session_alert_outbox o
+       where o.client_id = p_client and o.entry_key = rec.entry_key
+         and o.processed_at is null
+         and (
+           to_regprocedure('public.session_alert_outbox_claimed(uuid,text,text,text)') is null
+           or not public.session_alert_outbox_claimed(o.client_id, o.entry_key, o.cycle_key, o.threshold)
+         );
     else
-      delete from public.session_alert_outbox
-       where client_id = p_client and entry_key = rec.entry_key
-         and processed_at is null;
+      delete from public.session_alert_outbox o
+       where o.client_id = p_client and o.entry_key = rec.entry_key
+         and o.processed_at is null
+         and (
+           to_regprocedure('public.session_alert_outbox_claimed(uuid,text,text,text)') is null
+           or not public.session_alert_outbox_claimed(o.client_id, o.entry_key, o.cycle_key, o.threshold)
+         );
       renewal_label := case
         when rec.plan_kind = 'membership' then public.membership_refill_label(anchor, start_on, today)
         else null
@@ -1162,7 +1205,11 @@ declare
   next_plans jsonb;
   entry jsonb;
 begin
-  if not public.session_low_alerts_are_on() then
+  if to_regprocedure('public.package_end_removal_is_on()') is not null then
+    if not public.package_end_removal_is_on() then
+      return 0;
+    end if;
+  elsif not public.session_low_alerts_are_on() then
     return 0;
   end if;
   for s in
@@ -1236,7 +1283,11 @@ declare
   r record;
   ended integer;
 begin
-  if not public.session_low_alerts_are_on() then
+  if not public.session_low_alerts_are_on()
+     and not (
+       to_regprocedure('public.package_end_removal_is_on()') is not null
+       and public.package_end_removal_is_on()
+     ) then
     return 0;
   end if;
   if to_regprocedure('public.repair_package_booking_entries()') is not null then
@@ -1564,34 +1615,9 @@ begin
   end if;
 end $$;
 
-do $$
-declare
-  existing bigint;
-begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron')
-     and exists (select 1 from pg_extension where extname = 'pg_net') then
-    select jobid into existing from cron.job where jobname = 'session-low-alerts';
-    if existing is null then
-      perform cron.schedule(
-        'session-low-alerts',
-        '7 * * * *',
-        $cron$
-        select net.http_post(
-          url := 'https://rivhgutksyddeckieknc.supabase.co/functions/v1/session-low-alerts',
-          headers := jsonb_build_object(
-            'Content-Type', 'application/json',
-            'x-cron-secret', (select public.cron_vault_secret())
-          ),
-          body := '{}'::jsonb,
-          timeout_milliseconds := 120000
-        );
-        $cron$
-      );
-    end if;
-  else
-    raise notice 'pg_cron or pg_net is not enabled, so session-low-alerts was not scheduled.';
-  end if;
-end $$;
+-- The hourly call is scheduled by 20261231010000_package_purchase_identity.sql
+-- only after session_feature_flags.functions_base_url is set for this database.
+-- This file does not name a project URL.
 
 create or replace function public.trg_session_feature_flags()
 returns trigger

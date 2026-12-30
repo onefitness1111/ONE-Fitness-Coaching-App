@@ -5,17 +5,9 @@
 // Vault secret apply_requests_cron. The password is not stored in this file.
 //
 // The database decides who is due and writes it once. This function sends
-// that queue. A row is marked sent only after the send finishes. Running
-// it again does not send a second time: each channel is claimed first.
-//
-// Clients get a push and, unless they opted out of email, a branded email.
-// At 0 they also get a text when they have opted in. The owner gets a push.
-// The coach of the client's next session (or their most recent) gets a push.
-// Coaches are never texted. This does not read a saved trainer assignment,
-// and the coach message has no phone, email, or bank details.
-//
-// A client with no push token still gets the email. Nothing here calls
-// Stripe or charges a fee.
+// that queue. Each channel is claimed in session_alert_deliveries before
+// the send. A failed send is released for retry. The flag and the current
+// balance are checked again immediately before each send.
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { businessName, loadTemplate, renderEmail } from "../_shared/emailTemplates.ts";
@@ -69,6 +61,13 @@ serve(async (req) => {
       });
     }
 
+    const { data: flagRow } = await admin.from("session_feature_flags").select("session_low_alerts_enabled").eq("id", true).maybeSingle();
+    if (flagRow && flagRow.session_low_alerts_enabled !== true) {
+      return new Response(JSON.stringify({ ok: true, sent: 0, stopped: true }), {
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
+
     const { error: scanErr } = await admin.rpc("scan_session_alerts");
     if (scanErr) throw new Error("Couldn't check session counts.");
 
@@ -84,6 +83,19 @@ serve(async (req) => {
 
     for (const job of jobs) {
       try {
+        const stillOn = await admin.from("session_feature_flags").select("session_low_alerts_enabled").eq("id", true).maybeSingle();
+        if (stillOn.data && stillOn.data.session_low_alerts_enabled !== true) break;
+        const counts = await admin.rpc("session_entry_counts", { p_client: job.client_id });
+        if (counts.error) throw new Error("Couldn't recheck the session count.");
+        const row = (counts.data || []).find((item: { entry_key?: string }) => item.entry_key === job.entry_key);
+        const left = row ? Number(row.sessions_left) : null;
+        const stillDue = job.threshold === "0" ? left === 0 : left === 1 || left === 2;
+        if (!stillDue) {
+          await admin.from("session_alert_outbox").update({ processed_at: new Date().toISOString() })
+            .eq("client_id", job.client_id).eq("entry_key", job.entry_key).eq("cycle_key", job.cycle_key).eq("threshold", job.threshold)
+            .is("processed_at", null);
+          continue;
+        }
         await deliver(admin, job, business);
         const { error: doneErr } = await admin
           .from("session_alert_outbox")
@@ -125,23 +137,69 @@ function coachIdOf(row: unknown): string {
 
 // deno-lint-ignore no-explicit-any
 async function claimChannel(admin: any, job: Job, recipientId: string, channel: string): Promise<boolean> {
-  const { error } = await admin.from("client_event_alerts").insert({
+  const row = {
+    client_id: job.client_id,
+    entry_key: job.entry_key,
+    cycle_key: job.cycle_key,
+    threshold: job.threshold,
+    channel,
+    recipient_id: recipientId,
+    status: "claimed",
+  };
+  const inserted = await admin.from("session_alert_deliveries").insert(row);
+  if (!inserted.error) return true;
+  if ((inserted.error as { code?: string }).code === "23505") {
+    const existing = await admin.from("session_alert_deliveries")
+      .select("status")
+      .eq("client_id", job.client_id)
+      .eq("entry_key", job.entry_key)
+      .eq("cycle_key", job.cycle_key)
+      .eq("threshold", job.threshold)
+      .eq("channel", channel)
+      .eq("recipient_id", recipientId)
+      .maybeSingle();
+    if (existing.error) throw new Error("Couldn't read the session alert claim.");
+    return existing.data?.status === "retry";
+  }
+  // The deliveries table is absent before the identity migration. Fall back
+  // to the previous claim, and do not send when that claim itself fails.
+  const legacy = await admin.from("client_event_alerts").insert({
     kind: job.threshold === "0" ? "sessions-0" : "sessions-2",
     ref: `${job.entry_key || job.plan_id}|${job.cycle_key}|${channel}`,
     recipient_id: recipientId,
     caller_id: job.client_id,
   });
-  if (!error) return true;
-  if ((error as { code?: string }).code === "23505") return false;
-  console.error("session alert dedupe failed");
-  return true;
+  if (!legacy.error) return true;
+  if ((legacy.error as { code?: string }).code === "23505") return false;
+  throw new Error("Couldn't claim the session alert.");
 }
 
 // deno-lint-ignore no-explicit-any
 async function releaseChannel(admin: any, job: Job, recipientId: string, channel: string): Promise<void> {
+  const updated = await admin.from("session_alert_deliveries")
+    .update({ status: "retry", last_error: "send failed" })
+    .eq("client_id", job.client_id)
+    .eq("entry_key", job.entry_key)
+    .eq("cycle_key", job.cycle_key)
+    .eq("threshold", job.threshold)
+    .eq("channel", channel)
+    .eq("recipient_id", recipientId);
+  if (!updated.error) return;
   await admin.from("client_event_alerts").delete()
     .eq("kind", job.threshold === "0" ? "sessions-0" : "sessions-2")
     .eq("ref", `${job.entry_key || job.plan_id}|${job.cycle_key}|${channel}`)
+    .eq("recipient_id", recipientId);
+}
+
+// deno-lint-ignore no-explicit-any
+async function markSent(admin: any, job: Job, recipientId: string, channel: string): Promise<void> {
+  await admin.from("session_alert_deliveries")
+    .update({ status: "sent", sent_at: new Date().toISOString() })
+    .eq("client_id", job.client_id)
+    .eq("entry_key", job.entry_key)
+    .eq("cycle_key", job.cycle_key)
+    .eq("threshold", job.threshold)
+    .eq("channel", channel)
     .eq("recipient_id", recipientId);
 }
 
@@ -160,12 +218,20 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
     threshold: job.threshold,
   };
 
-  // Packages at 2 already get a push and a home card from package-renewal-alerts.
-  // When another purchase still has sessions, the client is not told to renew.
   const notifyClient = job.notify_client !== false;
   const pushClient = notifyClient && !(job.plan_kind === "package" && job.threshold === "2");
   if (pushClient && await claimChannel(admin, job, job.client_id, "push")) {
-    await notifyProfile(admin, job.client_id, job.title, job.body, false, data);
+    try {
+      await notifyProfile(admin, job.client_id, job.title, job.body, false, data);
+      try {
+        await markSent(admin, job, job.client_id, "push");
+      } catch (_) {
+        // The push already went out. Leave the claim in place so a retry cannot send it again.
+      }
+    } catch (e) {
+      await releaseChannel(admin, job, job.client_id, "push");
+      throw e;
+    }
   }
 
   const sendEmail = notifyClient && !job.skip_client_email && !optedOut && email && await claimChannel(admin, job, job.client_id, "email");
@@ -200,6 +266,7 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
       });
       try {
         await sendHtmlEmailOrThrow(email, subject, html);
+        await markSent(admin, job, job.client_id, "email");
       } catch (e) {
         await releaseChannel(admin, job, job.client_id, "email");
         throw e;
@@ -210,6 +277,7 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
   if (notifyClient && job.threshold === "0" && await claimChannel(admin, job, job.client_id, "sms")) {
     try {
       await smsClientIfOptedIn(admin, job.client_id, `${job.title}. ${job.body}`, "sessions-low");
+      await markSent(admin, job, job.client_id, "sms");
     } catch (e) {
       await releaseChannel(admin, job, job.client_id, "sms");
       throw e;
@@ -230,16 +298,27 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
   for (const owner of owners || []) {
     const id = String(owner.id || "");
     if (!id || !await claimChannel(admin, job, id, "owner")) continue;
-    await notifyProfile(admin, id, staffTitle, staffBody, false, data);
+    try {
+      await notifyProfile(admin, id, staffTitle, staffBody, false, data);
+      await markSent(admin, job, id, "owner");
+    } catch (e) {
+      await releaseChannel(admin, job, id, "owner");
+      throw e;
+    }
   }
 
   const { data: coachIds, error: coachErr } = await admin.rpc("session_alert_coach_ids", { p_client: job.client_id });
-  if (coachErr) console.error("session alert coaches failed");
+  if (coachErr) throw new Error("Couldn't read the coaches for that alert.");
   const coaches = Array.isArray(coachIds) ? coachIds : [];
   for (const row of coaches) {
     const id = coachIdOf(row);
     if (!id || !await claimChannel(admin, job, id, "coach")) continue;
-    // Push only. Never a text.
-    await notifyProfile(admin, id, staffTitle, staffBody, false, data);
+    try {
+      await notifyProfile(admin, id, staffTitle, staffBody, false, data);
+      await markSent(admin, job, id, "coach");
+    } catch (e) {
+      await releaseChannel(admin, job, id, "coach");
+      throw e;
+    }
   }
 }

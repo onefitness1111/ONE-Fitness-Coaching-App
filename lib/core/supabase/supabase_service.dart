@@ -852,7 +852,8 @@ class SupabaseService {
     final clientRow = Map<String, dynamic>.from(c ?? const {});
     if (c != null) await _attachBilling([clientRow]);
     final info = _clientInfoFromRow(profile, clientRow);
-    return info.copyWith(packageEntryByBooking: await _packageEntriesFor(id));
+    final loaded = await _packageEntriesFor(id);
+    return info.copyWith(packageEntryByBooking: loaded.entries, packageEntryLoad: loaded.state);
   }
 
   static Future<List<ClientInfo>> loadRoster() async {
@@ -5906,19 +5907,25 @@ class SupabaseService {
         entryKey: entryKey,
       );
 
-  static Future<Map<String, String>> _packageEntriesFor(String clientId) async {
+  static Future<({Map<String, String> entries, PackageEntryLoad state})> _packageEntriesFor(String clientId) async {
     try {
       final rows = await client
           .from("package_booking_entries")
           .select("booking_id, entry_key")
           .eq("client_id", clientId);
-      return {
+      final entries = <String, String>{
         for (final row in rows)
           if (row["booking_id"] != null && row["entry_key"] != null)
             row["booking_id"].toString(): row["entry_key"].toString(),
       };
-    } catch (_) {
-      return const {};
+      final missingKey = rows.any((row) => row["booking_id"] == null || row["entry_key"] == null);
+      return (entries: entries, state: missingKey ? PackageEntryLoad.partial : PackageEntryLoad.loaded);
+    } catch (error) {
+      final text = error.toString();
+      if (text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"))) {
+        return (entries: const <String, String>{}, state: PackageEntryLoad.absent);
+      }
+      return (entries: const <String, String>{}, state: PackageEntryLoad.failed);
     }
   }
 

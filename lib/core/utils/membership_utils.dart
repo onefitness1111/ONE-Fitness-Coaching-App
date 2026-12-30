@@ -258,7 +258,11 @@ Iterable<Booking> _planBookings(ClientInfo info, MembershipPlan plan, List<Booki
       b.status != "cancelled" &&
       b.planId == plan.id &&
       !b.planId!.startsWith("single:"));
-  if (plan.kind == PlanKind.package && info.packageEntryByBooking.isNotEmpty) {
+  if (plan.kind == PlanKind.package &&
+      (info.packageEntryLoad == PackageEntryLoad.failed || info.packageEntryLoad == PackageEntryLoad.partial)) {
+    return mine;
+  }
+  if (plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.loaded) {
     final open = <({ClientPlanEnrollment entry, int index})>[
       for (var i = 0; i < info.plans.length; i++)
         if (info.plans[i].planId == plan.id && info.plans[i].status == "active")

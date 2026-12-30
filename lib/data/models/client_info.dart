@@ -42,6 +42,7 @@ class ClientInfo {
     this.bookingRestricted = false,
     this.bookingRestrictedReason,
     this.packageEntryByBooking = const {},
+    this.packageEntryLoad = PackageEntryLoad.absent,
   });
 
   final String id;
@@ -177,9 +178,11 @@ class ClientInfo {
   final String? bookingRestrictedReason;
 
   /// Booking id to purchase key, from `package_booking_entries`.
-  /// Empty until the server rows are loaded. Package counts use this map
-  /// when it is present.
+  /// Booking id to purchase key. Used only when [packageEntryLoad] is loaded.
   final Map<String, String> packageEntryByBooking;
+
+  /// Whether the assignment table was absent, loaded, partial, or failed.
+  final PackageEntryLoad packageEntryLoad;
 
   ClientInfo copyWith({
     String? name,
@@ -222,6 +225,7 @@ class ClientInfo {
     bool clearBookingRestrictedReason = false,
     List<ClientPlanEnrollment>? plans,
     Map<String, String>? packageEntryByBooking,
+    PackageEntryLoad? packageEntryLoad,
   }) =>
       ClientInfo(
         id: id,
@@ -261,8 +265,12 @@ class ClientInfo {
             ? null
             : (bookingRestrictedReason ?? this.bookingRestrictedReason),
         packageEntryByBooking: packageEntryByBooking ?? this.packageEntryByBooking,
+        packageEntryLoad: packageEntryLoad ?? this.packageEntryLoad,
       );
 }
+
+/// How the package assignment table was read for this client.
+enum PackageEntryLoad { absent, loaded, partial, failed }
 
 /// Stored in [ClientInfo.bookingLocation] when the client chose "Any
 /// location" — distinct from null, which means they never chose.

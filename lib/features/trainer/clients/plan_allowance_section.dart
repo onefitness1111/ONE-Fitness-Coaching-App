@@ -141,7 +141,7 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
             ? -1
             : widget.info.plans.indexWhere((entry) =>
                 identical(entry, enrollment) ||
-                (entry.entryId == enrollment.entryId && entry.planId == enrollment.planId && entry.startDate == enrollment.startDate));
+                (entry.entryId != null && entry.entryId == enrollment.entryId));
         final entryKey = enrollment == null || index < 0 ? widget.plan.id : membershipEntryKey(enrollment, index);
         savedByRpc = await SupabaseService.setEntrySessionsRemaining(
           clientId: widget.info.id,
@@ -161,8 +161,21 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
         clearRollover: !custom,
         rolloverMaxOverride: roll,
       );
-      if (!savedByRpc || custom || widget.plan.kind != PlanKind.package) {
+      if (!savedByRpc || widget.plan.kind != PlanKind.package) {
         await SupabaseService.updateClientPlans(widget.info.id, nextPlans);
+      } else if (custom) {
+        final freshPlans = (await SupabaseService.loadClientById(widget.info.id))?.plans ?? widget.info.plans;
+        final rolled = withPlanAllowance(
+          freshPlans,
+          planId: widget.plan.id,
+          today: isoTodayPacific(),
+          touchSessions: false,
+          touchRollover: true,
+          clearRollover: !custom,
+          rolloverMaxOverride: roll,
+          entryId: _enrollment?.entryId,
+        );
+        await SupabaseService.updateClientPlans(widget.info.id, rolled);
       }
       if (widget.info.sessionCountOverride != null) {
         await SupabaseService.updateClientRow(widget.info.id, clearSessionCountOverride: true);
