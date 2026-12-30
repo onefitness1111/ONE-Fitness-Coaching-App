@@ -35,7 +35,7 @@ struct SampleBanner: View {
             .tracking(0.8)
             .foregroundStyle(WatchTheme.warning)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 2)
+            .padding(.vertical, 1)
     }
 }
 
@@ -49,7 +49,7 @@ struct WatchPrimaryButton: View {
                 .font(WatchTheme.title(13))
                 .foregroundStyle(WatchTheme.onAccent)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 8)
+                .padding(.vertical, 6)
                 .background(WatchTheme.txt)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }

@@ -29,7 +29,7 @@ struct TipOverlay: View {
                 tipButtons
             }
             .padding(8)
-            .padding(.trailing, tip.usesCrownDemo ? 52 : 0)
+            .padding(.trailing, tip.usesCrownDemo ? 62 : 0)
             .background(WatchTheme.card)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
@@ -38,9 +38,10 @@ struct TipOverlay: View {
             .padding(.horizontal, 4)
             if tip.usesCrownDemo {
                 CrownDemoArt(reduceMotion: reduceMotion)
-                    .padding(.top, 28)
-                    .padding(.trailing, 14)
+                    .padding(.top, 16)
+                    .padding(.trailing, 1)
                     .accessibilityHidden(true)
+                    .allowsHitTesting(false)
             }
         }
         .accessibilityElement(children: .contain)
@@ -134,89 +135,131 @@ struct TipOverlay: View {
     }
 }
 
-/// Ridged crown on the right edge, turning with a curved arrow.
-/// Reduce Motion shows the same crown and arrow without rotation.
+/// Flat line-art Digital Crown on the right edge, beside the physical crown.
+/// Ridges roll upward in a seamless loop. Reduce Motion shows the same drawing still.
 struct CrownDemoArt: View {
     let reduceMotion: Bool
+    var compact: Bool = false
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
-            let turn = reduceMotion ? 0 : easedTurn(context.date.timeIntervalSinceReferenceDate)
-            let value = reduceMotion ? 8 : demoValue(context.date.timeIntervalSinceReferenceDate)
-            VStack(spacing: 2) {
-                ZStack {
-                    RidgedCrown()
-                        .fill(WatchTheme.accent)
-                        .frame(width: 16, height: 22)
-                        .rotationEffect(.degrees(turn))
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(WatchTheme.txt)
-                        .offset(x: 10, y: -9)
-                        .rotationEffect(.degrees(reduceMotion ? 0 : turn * 0.35))
-                }
-                .frame(width: 30, height: 34)
-                Text("\(value)")
-                    .font(WatchTheme.title(11))
+            let t = context.date.timeIntervalSinceReferenceDate
+            let ridgePhase = reduceMotion ? 0.0 : ridgeLoop(t)
+            let pulse = reduceMotion ? 1.0 : arrowPulse(t)
+            VStack(spacing: compact ? 1 : 2) {
+                CrownLineArt(ridgePhase: ridgePhase, pulse: pulse)
+                    .frame(width: compact ? 28 : 42, height: compact ? 32 : 48)
+                Text("TURN THE CROWN")
+                    .font(WatchTheme.body(compact ? 5 : 7))
+                    .tracking(0.3)
                     .foregroundStyle(WatchTheme.txt)
-                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
             }
         }
     }
 
-    /// One calm turn, ease-out, then the loop starts again. No bounce.
-    private func easedTurn(_ t: TimeInterval) -> Double {
-        let cycle = 1.6
-        let p = t.truncatingRemainder(dividingBy: cycle) / cycle
-        let eased = 1 - pow(1 - p, 3)
-        return eased * 46
+    /// Steady upward roll. One ridge spacing per cycle, then the loop repeats.
+    private func ridgeLoop(_ t: TimeInterval) -> Double {
+        let cycle = 1.35
+        return t.truncatingRemainder(dividingBy: cycle) / cycle
     }
 
-    private func demoValue(_ t: TimeInterval) -> Int {
-        let cycle = 1.6
+    /// Gentle gold pulse, ease-out, no bounce.
+    private func arrowPulse(_ t: TimeInterval) -> Double {
+        let cycle = 1.7
         let p = t.truncatingRemainder(dividingBy: cycle) / cycle
-        let eased = 1 - pow(1 - p, 3)
-        let wave = p < 0.5 ? eased : (1 - eased)
-        return 8 + Int((wave * 2).rounded())
+        let rise = p < 0.5 ? p * 2 : (1 - p) * 2
+        let eased = 1 - pow(1 - rise, 2)
+        return 0.62 + 0.38 * eased
     }
 }
 
-struct RidgedCrown: Shape {
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        let body = CGRect(
-            x: rect.midX - rect.width * 0.28,
-            y: rect.minY + rect.height * 0.12,
-            width: rect.width * 0.56,
-            height: rect.height * 0.76
-        )
-        path.addRoundedRect(in: body, cornerSize: CGSize(width: 3, height: 3))
-        let ridgeCount = 5
-        for index in 0..<ridgeCount {
-            let y = body.minY + CGFloat(index) * (body.height / CGFloat(ridgeCount))
-            path.addRect(CGRect(x: body.minX - 2, y: y + 1, width: body.width + 4, height: 1.2))
+struct CrownLineArt: View {
+    let ridgePhase: Double
+    let pulse: Double
+
+    var body: some View {
+        Canvas { context, size in
+            let gold = WatchTheme.warning.opacity(pulse)
+            let stroke = Color.white.opacity(0.92)
+            let barrelW = size.width * 0.42
+            let barrelH = size.height * 0.62
+            let barrel = CGRect(
+                x: size.width * 0.50 - barrelW / 2,
+                y: size.height * 0.16,
+                width: barrelW,
+                height: barrelH
+            )
+            let pill = Path(roundedRect: barrel, cornerSize: CGSize(width: barrelW / 2, height: barrelW / 2))
+
+            context.drawLayer { layer in
+                layer.clip(to: pill)
+                let ridgeCount = 7
+                let spacing = barrel.height / CGFloat(ridgeCount)
+                let shift = CGFloat(ridgePhase) * spacing
+                for index in -1...(ridgeCount + 1) {
+                    let y = barrel.minY + CGFloat(index) * spacing - shift
+                    var ridge = Path()
+                    ridge.move(to: CGPoint(x: barrel.minX + 2.2, y: y))
+                    ridge.addLine(to: CGPoint(x: barrel.maxX - 2.2, y: y))
+                    layer.stroke(ridge, with: .color(stroke), style: StrokeStyle(lineWidth: 1.05, lineCap: .round))
+                }
+            }
+            context.stroke(pill, with: .color(stroke), style: StrokeStyle(lineWidth: 1.35, lineCap: .round))
+
+            let orbit = barrel.insetBy(dx: -7.2, dy: -5.4)
+            let ellipse = Path(ellipseIn: orbit)
+            context.stroke(ellipse, with: .color(stroke), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
+            context.stroke(
+                ellipse.trimmedPath(from: 0.52, to: 0.78),
+                with: .color(gold),
+                style: StrokeStyle(lineWidth: 1.45, lineCap: .round)
+            )
+
+            let tip = CGPoint(x: orbit.minX + 0.4, y: orbit.midY - 1.5)
+            var arrow = Path()
+            arrow.move(to: CGPoint(x: tip.x - 3.1, y: tip.y + 4.4))
+            arrow.addLine(to: tip)
+            arrow.addLine(to: CGPoint(x: tip.x + 3.1, y: tip.y + 4.4))
+            context.stroke(arrow, with: .color(gold), style: StrokeStyle(lineWidth: 1.45, lineCap: .round, lineJoin: .round))
         }
-        return path
     }
 }
 
 struct HintBanner: View {
     @EnvironmentObject var store: WatchSessionStore
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let tip: WatchTip
 
     var body: some View {
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .center, spacing: 6) {
             Text(tip.sentence)
                 .font(WatchTheme.body(10))
                 .foregroundStyle(WatchTheme.txt)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            Button("OK") { store.dismissHint() }
-                .font(WatchTheme.body(10))
-                .foregroundStyle(WatchTheme.mute)
+            if tip.gesture == .crown {
+                CrownDemoArt(reduceMotion: reduceMotion, compact: true)
+                    .accessibilityHidden(true)
+            }
+            Button {
+                store.dismissHint()
+            } label: {
+                Text("OK")
+                    .font(WatchTheme.body(10))
+                    .foregroundStyle(WatchTheme.txt)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(WatchTheme.line, lineWidth: 1)
+                    )
+            }
+            .buttonStyle(.plain)
         }
         .padding(.horizontal, 6)
-        .padding(.vertical, 4)
+        .padding(.vertical, 3)
         .background(WatchTheme.card)
         .overlay(
             RoundedRectangle(cornerRadius: 8)

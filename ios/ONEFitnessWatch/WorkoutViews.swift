@@ -23,7 +23,7 @@ struct ExerciseView: View {
         let engine = store.engine
         let exercise = engine.displayedExercise
         ScrollView {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 3) {
             if let label = store.bannerLabel { SampleBanner(label: label) }
             if store.handoffFromPhone {
                 Text("Started on iPhone")
@@ -186,7 +186,7 @@ struct ExerciseView: View {
                 .foregroundStyle(WatchTheme.mute)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 8)
+        .padding(.vertical, 5)
         .overlay(
             RoundedRectangle(cornerRadius: 8)
                 .stroke(WatchTheme.line, lineWidth: 1)
@@ -254,12 +254,12 @@ struct FieldEditor: View {
     @EnvironmentObject var store: WatchSessionStore
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 3) {
             Text(store.editingField == "weight" ? "Weight" : (store.editingField ?? "").capitalized)
                 .font(WatchTheme.body(11))
                 .foregroundStyle(WatchTheme.mute)
             Text(display)
-                .font(WatchTheme.display(28))
+                .font(WatchTheme.display(24))
                 .foregroundStyle(WatchTheme.txt)
             Text("Turn the Digital Crown")
                 .font(WatchTheme.body(10))
@@ -294,7 +294,7 @@ struct RestBanner: View {
     @EnvironmentObject var store: WatchSessionStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 4) {
             Text("Rest \(WorkoutRules.formatRestClock(store.engine.restRemaining ?? 0))")
                 .font(WatchTheme.title(13))
                 .foregroundStyle(WatchTheme.txt)
@@ -306,7 +306,7 @@ struct RestBanner: View {
                     .font(WatchTheme.body(11))
                     .foregroundStyle(WatchTheme.txt)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 5)
+                    .padding(.vertical, 4)
                     .overlay(
                         RoundedRectangle(cornerRadius: 10)
                             .stroke(WatchTheme.line, lineWidth: 1)
