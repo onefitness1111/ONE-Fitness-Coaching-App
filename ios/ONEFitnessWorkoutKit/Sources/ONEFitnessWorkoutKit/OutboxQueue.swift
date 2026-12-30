@@ -14,6 +14,16 @@ public struct DeadLetter: Codable, Equatable, Sendable {
     }
 }
 
+public struct FinishAck: Equatable, Sendable {
+    public var id: String
+    public var revision: Int
+
+    public init(id: String, revision: Int) {
+        self.id = id
+        self.revision = revision
+    }
+}
+
 /// Durable per-account queue. Several finished workouts can wait at once.
 /// A permanently rejected operation is quarantined and does not block later work.
 public struct OutboxQueue: Codable, Equatable, Sendable {
@@ -41,25 +51,39 @@ public struct OutboxQueue: Codable, Equatable, Sendable {
     }
 
     public mutating func enqueueFinish(_ entry: WorkoutLogEntry) {
+        var next = entry
+        if let previous = finishes.first(where: { $0.id == entry.id }) {
+            next.revision = max(previous.revision, entry.revision) + 1
+        } else if next.revision < 1 {
+            next.revision = 1
+        }
         finishes.removeAll { $0.id == entry.id }
-        finishes.append(entry)
+        finishes.append(next)
     }
 
     public mutating func markOpsSent(_ sent: [OutboxOp]) {
-        ops.removeAll { sent.contains($0) }
+        ops.removeAll { current in
+            sent.contains { $0.opId == current.opId && $0.revision == current.revision }
+        }
+    }
+
+    public mutating func markFinishSent(_ id: String, revision: Int) {
+        finishes.removeAll { $0.id == id && $0.revision == revision }
     }
 
     public mutating func markFinishSent(_ id: String) {
-        finishes.removeAll { $0.id == id }
+        if let current = finishes.first(where: { $0.id == id }) {
+            markFinishSent(id, revision: current.revision)
+        }
     }
 
     public mutating func quarantine(op: OutboxOp, reason: String) {
-        ops.removeAll { $0 == op }
+        ops.removeAll { $0.opId == op.opId && $0.revision == op.revision }
         deadLetters.append(DeadLetter(op: op, reason: reason))
     }
 
     public mutating func quarantine(finish: WorkoutLogEntry, reason: String) {
-        finishes.removeAll { $0.id == finish.id }
+        finishes.removeAll { $0.id == finish.id && $0.revision == finish.revision }
         deadLetters.append(DeadLetter(finish: finish, reason: reason))
     }
 }
@@ -67,25 +91,31 @@ public struct OutboxQueue: Codable, Equatable, Sendable {
 public struct FlushReport: Equatable, Sendable {
     public var sentOps: [OutboxOp]
     public var sentFinishes: [String]
+    public var sentFinishAcks: [FinishAck]
     public var quarantined: Int
     public var stoppedForRetry: Bool
     public var unauthorized: Bool
     public var lastOutcome: HTTPOutcome?
+    public var retryAfterSeconds: Double
 
     public init(
         sentOps: [OutboxOp] = [],
         sentFinishes: [String] = [],
+        sentFinishAcks: [FinishAck] = [],
         quarantined: Int = 0,
         stoppedForRetry: Bool = false,
         unauthorized: Bool = false,
-        lastOutcome: HTTPOutcome? = nil
+        lastOutcome: HTTPOutcome? = nil,
+        retryAfterSeconds: Double = 0
     ) {
         self.sentOps = sentOps
         self.sentFinishes = sentFinishes
+        self.sentFinishAcks = sentFinishAcks
         self.quarantined = quarantined
         self.stoppedForRetry = stoppedForRetry
         self.unauthorized = unauthorized
         self.lastOutcome = lastOutcome
+        self.retryAfterSeconds = retryAfterSeconds
     }
 }
 
@@ -94,16 +124,30 @@ public protocol WatchBackend: Sendable {
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws
 }
 
-/// Single-flight flush. Overlapping callers wait for the in-flight pass
-/// instead of sending the same operations twice or clearing edits added
-/// during transmission.
+/// Single-flight flush per account. Overlapping callers wait, then the
+/// coordinator merges acknowledgements into the current queue. A waiter
+/// never receives another account's report as its own result.
 public actor OutboxFlusher {
-    private var inFlight = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var inFlightClient: String?
+    private var waiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+    private var lastClient: String?
     private var lastQueue: OutboxQueue?
     private var lastReport: FlushReport?
+    public var retryAttempt = 0
+    public var sleep: @Sendable (Double) async -> Void = { seconds in
+        let nanos = UInt64(max(0, seconds) * 1_000_000_000)
+        if nanos > 0 { try? await Task.sleep(nanoseconds: nanos) }
+    }
 
     public init() {}
+
+    public func setSleep(_ sleep: @escaping @Sendable (Double) async -> Void) {
+        self.sleep = sleep
+    }
+
+    public static func backoffSeconds(attempt: Int) -> Double {
+        min(32, pow(2.0, Double(max(0, attempt))))
+    }
 
     public func flush(
         queue: OutboxQueue,
@@ -111,18 +155,23 @@ public actor OutboxFlusher {
         backend: WatchBackend,
         includeAttempt: Bool
     ) async -> (OutboxQueue, FlushReport) {
-        if inFlight {
-            await withCheckedContinuation { waiters.append($0) }
-            if let lastQueue, let lastReport {
+        let client = queue.clientId
+        if inFlightClient != nil {
+            await withCheckedContinuation { continuation in
+                waiters[client, default: []].append(continuation)
+            }
+            if lastClient == client, let lastQueue, let lastReport {
                 return (lastQueue, lastReport)
             }
         }
-        inFlight = true
+        inFlightClient = client
         defer {
-            inFlight = false
-            let pending = waiters
-            waiters.removeAll()
+            inFlightClient = nil
+            let pending = waiters.removeValue(forKey: client) ?? []
             pending.forEach { $0.resume() }
+            if let nextClient = waiters.keys.first, let nextWaiters = waiters.removeValue(forKey: nextClient) {
+                nextWaiters.forEach { $0.resume() }
+            }
         }
 
         var next = queue
@@ -134,6 +183,7 @@ public actor OutboxFlusher {
                 next.markOpsSent([op])
                 report.sentOps.append(op)
                 report.lastOutcome = .success
+                retryAttempt = 0
             } catch let failure as BackendFailure {
                 report.lastOutcome = failure.outcome
                 if failure.outcome.shouldQuarantine {
@@ -141,14 +191,24 @@ public actor OutboxFlusher {
                     report.quarantined += 1
                     continue
                 }
+                if failure.outcome != .unauthorized {
+                    retryAttempt += 1
+                    report.retryAfterSeconds = Self.backoffSeconds(attempt: retryAttempt)
+                    await sleep(report.retryAfterSeconds)
+                }
                 report.stoppedForRetry = true
                 report.unauthorized = failure.outcome == .unauthorized
+                lastClient = client
                 lastQueue = next
                 lastReport = report
                 return (next, report)
             } catch {
+                retryAttempt += 1
+                report.retryAfterSeconds = Self.backoffSeconds(attempt: retryAttempt)
+                await sleep(report.retryAfterSeconds)
                 report.stoppedForRetry = true
                 report.lastOutcome = .network
+                lastClient = client
                 lastQueue = next
                 lastReport = report
                 return (next, report)
@@ -159,9 +219,11 @@ public actor OutboxFlusher {
         for entry in finishes {
             do {
                 try await backend.appendWorkoutLog(clientId: queue.clientId, entry: entry, accessToken: accessToken)
-                next.markFinishSent(entry.id)
+                next.markFinishSent(entry.id, revision: entry.revision)
                 report.sentFinishes.append(entry.id)
+                report.sentFinishAcks.append(FinishAck(id: entry.id, revision: entry.revision))
                 report.lastOutcome = .success
+                retryAttempt = 0
             } catch let failure as BackendFailure {
                 report.lastOutcome = failure.outcome
                 if failure.outcome.shouldQuarantine {
@@ -169,19 +231,30 @@ public actor OutboxFlusher {
                     report.quarantined += 1
                     continue
                 }
+                if failure.outcome != .unauthorized {
+                    retryAttempt += 1
+                    report.retryAfterSeconds = Self.backoffSeconds(attempt: retryAttempt)
+                    await sleep(report.retryAfterSeconds)
+                }
                 report.stoppedForRetry = true
                 report.unauthorized = failure.outcome == .unauthorized
+                lastClient = client
                 lastQueue = next
                 lastReport = report
                 return (next, report)
             } catch {
+                retryAttempt += 1
+                report.retryAfterSeconds = Self.backoffSeconds(attempt: retryAttempt)
+                await sleep(report.retryAfterSeconds)
                 report.stoppedForRetry = true
                 report.lastOutcome = .network
+                lastClient = client
                 lastQueue = next
                 lastReport = report
                 return (next, report)
             }
         }
+        lastClient = client
         lastQueue = next
         lastReport = report
         return (next, report)

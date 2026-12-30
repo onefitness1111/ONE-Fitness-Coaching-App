@@ -452,11 +452,17 @@ Future<void> _syncWatchAuth(WidgetRef ref) async {
   }
   await WeightLoggingStore.instance.load();
   final prefs = WeightLoggingStore.instance.prefs;
+  final startedUser = session!.user.id;
+  final startedToken = session.accessToken;
   if (!await WatchBridge.isWatchAvailable()) return;
-  if (!await WatchSyncCapability.probe()) return;
+  final still = SupabaseService.client.auth.currentSession;
+  if (still == null || still.user.id != startedUser || still.accessToken != startedToken) return;
+  if (!await WatchSyncCapability.reprobe()) return;
+  final afterProbe = SupabaseService.client.auth.currentSession;
+  if (afterProbe == null || afterProbe.user.id != startedUser) return;
   await WatchBridge.authorizeWatch(
-    clientId: session!.user.id,
-    accessToken: session.accessToken,
+    clientId: startedUser,
+    accessToken: afterProbe.accessToken,
     prefs: {
       "unit": prefs.unit == WeightUnit.kg ? "kg" : "lbs",
       "barbell": prefs.barbell == BarbellLogMode.addedToBar ? "addedToBar" : "totalIncludingBar",

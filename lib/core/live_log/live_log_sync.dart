@@ -277,13 +277,15 @@ class LiveLogController {
     await LiveLogOutbox.init();
     sharedAttempt = attemptId;
     await WatchSyncCapability.loadCache();
-    // Do not probe on ordinary live logging. Only look up an open watch
-    // attempt after the capability check has already succeeded.
+    // Ordinary phone-only logging does not probe. Coach and watch sessions
+    // revalidate capability so a cached true cannot survive rollback.
     final me = SupabaseService.isReady ? (SupabaseService.currentUser?.id ?? "") : "";
     final coachView = me.isNotEmpty && me != clientId;
     final ownWatch = me.isNotEmpty && me == clientId && await WatchBridge.isWatchAvailable();
     if (sharedAttempt.isEmpty && (WatchSyncCapability.cached == true || coachView || ownWatch)) {
-      if (coachView || ownWatch) await WatchSyncCapability.probe();
+      if (coachView || ownWatch || WatchSyncCapability.cached == true) {
+        await WatchSyncCapability.reprobe();
+      }
       if (WatchSyncCapability.cached == true) {
         try {
           final found = await SupabaseService.client.rpc("watch_open_attempt", params: {

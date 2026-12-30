@@ -44,6 +44,7 @@ public enum SyncStatus: String, Codable, Sendable {
     case savedLocally
     case pendingSync
     case synced
+    case actionRequired
 }
 
 public enum WorkoutPhase: String, Codable, Sendable {
@@ -320,6 +321,8 @@ public struct WorkoutLogEntry: Codable, Equatable, Sendable {
     public var incomplete: Bool
     public var averageHeartRate: Int?
     public var estimatedCalories: Int?
+    /// Local finish revision. An older upload acknowledgement cannot drop a newer edit.
+    public var revision: Int
 
     public init(
         id: String,
@@ -334,7 +337,8 @@ public struct WorkoutLogEntry: Codable, Equatable, Sendable {
         durationMin: Int? = nil,
         incomplete: Bool = false,
         averageHeartRate: Int? = nil,
-        estimatedCalories: Int? = nil
+        estimatedCalories: Int? = nil,
+        revision: Int = 1
     ) {
         self.id = id
         self.date = date
@@ -349,6 +353,25 @@ public struct WorkoutLogEntry: Codable, Equatable, Sendable {
         self.incomplete = incomplete
         self.averageHeartRate = averageHeartRate
         self.estimatedCalories = estimatedCalories
+        self.revision = revision
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        date = try c.decode(String.self, forKey: .date)
+        programId = try c.decode(String.self, forKey: .programId)
+        programName = try c.decode(String.self, forKey: .programName)
+        dayId = try c.decode(String.self, forKey: .dayId)
+        dayTitle = try c.decode(String.self, forKey: .dayTitle)
+        exercises = try c.decode([LoggedExercise].self, forKey: .exercises)
+        loggedAt = try c.decodeIfPresent(String.self, forKey: .loggedAt)
+        loggedBy = try c.decodeIfPresent(String.self, forKey: .loggedBy) ?? "client"
+        durationMin = try c.decodeIfPresent(Int.self, forKey: .durationMin)
+        incomplete = try c.decodeIfPresent(Bool.self, forKey: .incomplete) ?? false
+        averageHeartRate = try c.decodeIfPresent(Int.self, forKey: .averageHeartRate)
+        estimatedCalories = try c.decodeIfPresent(Int.self, forKey: .estimatedCalories)
+        revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 1
     }
 }
 
@@ -425,6 +448,8 @@ public struct OutboxOp: Codable, Equatable, Sendable {
     public var at: Date
     public var attemptId: String
     public var text: String?
+    public var opId: String
+    public var revision: Int
 
     public init(
         kind: String = "set",
@@ -438,7 +463,9 @@ public struct OutboxOp: Codable, Equatable, Sendable {
         value: Double?,
         at: Date,
         attemptId: String,
-        text: String? = nil
+        text: String? = nil,
+        opId: String = UUID().uuidString,
+        revision: Int = 1
     ) {
         self.kind = kind
         self.clientId = clientId
@@ -452,6 +479,26 @@ public struct OutboxOp: Codable, Equatable, Sendable {
         self.at = at
         self.attemptId = attemptId
         self.text = text
+        self.opId = opId
+        self.revision = revision
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "set"
+        clientId = try c.decode(String.self, forKey: .clientId)
+        date = try c.decode(String.self, forKey: .date)
+        dayId = try c.decode(String.self, forKey: .dayId)
+        programId = try c.decode(String.self, forKey: .programId)
+        exerciseId = try c.decode(String.self, forKey: .exerciseId)
+        setNum = try c.decode(Int.self, forKey: .setNum)
+        field = try c.decode(String.self, forKey: .field)
+        value = try c.decodeIfPresent(Double.self, forKey: .value)
+        at = try c.decode(Date.self, forKey: .at)
+        attemptId = try c.decode(String.self, forKey: .attemptId)
+        text = try c.decodeIfPresent(String.self, forKey: .text)
+        opId = try c.decodeIfPresent(String.self, forKey: .opId) ?? UUID().uuidString
+        revision = try c.decodeIfPresent(Int.self, forKey: .revision) ?? 1
     }
 }
 

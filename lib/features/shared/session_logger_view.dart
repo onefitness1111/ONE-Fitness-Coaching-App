@@ -1734,6 +1734,21 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
               WatchHandoff.instance.endedAttemptId == _attemptId));
 
   Future<void> _saveSession(SavedProgram prog, ProgramDay day) async {
+    if ((_live?.sharedAttempt ?? "").isEmpty && SupabaseService.isReady) {
+      await WatchSyncCapability.reprobe();
+      if (WatchSyncCapability.cached == true) {
+        try {
+          final found = await SupabaseService.client.rpc("watch_open_attempt", params: {
+            "p_client": widget.client.id,
+            "p_date": isoToday(),
+            "p_day": day.id,
+          });
+          final shared = (found ?? "").toString();
+          if (shared.isNotEmpty) _live?.sharedAttempt = shared;
+        } catch (_) {}
+      }
+    }
+    if (!mounted) return;
     final watchShared = _watchSharedAttempt;
     if (watchShared) {
       if (_saving) return;

@@ -57,6 +57,7 @@ create table if not exists public.watch_attempts (
 );
 
 alter table public.watch_attempts enable row level security;
+revoke all on public.watch_attempts from anon, authenticated;
 grant select on public.watch_attempts to authenticated, service_role;
 
 alter table public.watch_live_sets enable row level security;
@@ -64,6 +65,7 @@ alter table public.watch_attempt_runs enable row level security;
 
 -- The coach read policy is created after watch_session_active exists.
 
+revoke all on public.watch_live_sets, public.watch_attempt_runs from anon, authenticated;
 grant select on public.watch_live_sets, public.watch_attempt_runs to authenticated, service_role;
 
 do $$
@@ -221,8 +223,12 @@ declare
 begin
   zone := public.watch_business_timezone();
   local_now := now() at time zone zone;
+  -- A live coaching window applies only to today's workout date.
+  if p_date is distinct from local_now::date then
+    return false;
+  end if;
 
-  if exists (
+  if public.watch_coach_start_unlocks_sets() and exists (
     select 1 from public.live_day_runs
      where client_id = p_client and log_date = p_date and day_id = p_day
        and ended_at is null and started_role in ('coach', 'owner')
@@ -319,6 +325,9 @@ begin
   end if;
   zone := public.watch_business_timezone();
   local_now := now() at time zone zone;
+  if p_date is distinct from local_now::date then
+    return null;
+  end if;
   if to_regclass('public.session_runs') is not null then
     execute $q$
       select r.trainer_id
@@ -350,17 +359,28 @@ begin
   if coach is not null then
     return coach;
   end if;
-  select coalesce(trainer_id, started_by) into coach
-    from public.live_day_runs
-   where client_id = p_client and log_date = p_date and day_id = p_day
-     and ended_at is null and started_role in ('coach', 'owner')
-     and log_date = local_now::date
-     and started_at >= now() - interval '4 hours'
-   order by started_at desc
-   limit 1;
+  if public.watch_coach_start_unlocks_sets() then
+    select coalesce(trainer_id, started_by) into coach
+      from public.live_day_runs
+     where client_id = p_client and log_date = p_date and day_id = p_day
+       and ended_at is null and started_role in ('coach', 'owner')
+       and log_date = local_now::date
+       and started_at >= now() - interval '4 hours'
+     order by started_at desc
+     limit 1;
+  end if;
   return coach;
 end;
 $$;
+
+-- Owner decision, kept in this one place: a coach-started live run currently
+-- unlocks that client's watch sets for the coach who started it. Leave this
+-- true until the owner requires a booking or session run.
+create or replace function public.watch_coach_start_unlocks_sets()
+returns boolean
+language sql
+immutable
+as $$ select true $$;
 
 create or replace function public.watch_coach_authorized(p_client uuid, p_date date, p_day text)
 returns boolean
@@ -411,6 +431,19 @@ begin
         elsif p_new ? 'setLoggedAt' then
           merged := jsonb_set(merged, array[stamp_key], p_new->'setLoggedAt', true);
         end if;
+        merged := jsonb_set(
+          merged,
+          '{clearedFields}',
+          (
+            select coalesce(jsonb_agg(distinct value), '[]'::jsonb)
+              from (
+                select jsonb_array_elements_text(coalesce(merged->'clearedFields', '[]'::jsonb)) as value
+                union
+                select field
+              ) fields
+          ),
+          true
+        );
       end if;
       continue;
     end if;
@@ -459,21 +492,7 @@ begin
      and (old_set_at is null or new_set_at is null or new_set_at >= old_set_at) then
     merged := jsonb_set(merged, '{completed}', 'false'::jsonb, true);
   end if;
-  if p_new ? 'clearedFields' then
-    merged := jsonb_set(
-      merged,
-      '{clearedFields}',
-      (
-        select coalesce(jsonb_agg(distinct value), '[]'::jsonb)
-          from (
-            select jsonb_array_elements_text(coalesce(merged->'clearedFields', '[]'::jsonb)) as value
-            union
-            select jsonb_array_elements_text(coalesce(p_new->'clearedFields', '[]'::jsonb))
-          ) fields
-      ),
-      true
-    );
-  end if;
+  -- Per-field clears are already applied above. Do not union the whole list.
   return merged;
 end;
 $$;
@@ -1400,9 +1419,13 @@ create policy watch_live_sets_rw on public.watch_live_sets
   with check (
     client_id = (select auth.uid())
     or (select public.is_owner())
-    or public.coach_works_with_client(client_id)
+    or (
+      public.coach_works_with_client(client_id)
+      and public.watch_coach_authorized(client_id, log_date, day_id)
+    )
   );
 
+revoke all on function public.watch_coach_start_unlocks_sets() from public, anon, authenticated;
 revoke all on function public.watch_lock(uuid) from public, anon, authenticated;
 grant execute on function public.watch_lock(uuid) to service_role;
 revoke all on function public.watch_booking_counts(timestamptz, text) from public, anon;
@@ -1441,3 +1464,5 @@ revoke all on function public.append_workout_log(uuid, jsonb) from public, anon;
 grant execute on function public.append_workout_log(uuid, jsonb) to authenticated, service_role;
 revoke all on function public.end_live_logs(uuid, date, text) from public, anon;
 grant execute on function public.end_live_logs(uuid, date, text) to authenticated, service_role;
+revoke all on function public.start_live_day(uuid, date, text, text, text, uuid) from public, anon;
+grant execute on function public.start_live_day(uuid, date, text, text, text, uuid) to authenticated, service_role;

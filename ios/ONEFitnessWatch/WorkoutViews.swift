@@ -493,6 +493,7 @@ struct RestScreen: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Skip Rest")
             }
             .padding(.horizontal, WatchScale.sidePad(in: geo.size))
             .padding(.top, 2)
@@ -531,7 +532,9 @@ struct MetricsView: View {
             metric(store.calories.map { "\($0)" } ?? "—", unit: "KCAL")
             Spacer(minLength: 0)
             WatchPrimaryButton(title: "Pause") { store.pause() }
+                .accessibilityLabel("Pause workout")
             WatchGhostButton(title: "Finish") { store.requestFinish() }
+                .accessibilityLabel("Finish workout")
         }
         .padding(.horizontal, WatchScale.sidePad)
         .padding(.bottom, WatchScale.bottomPad)

@@ -1986,6 +1986,17 @@ class SupabaseService {
     otherSideWeight: (j["otherSideWeight"] as num?)?.toDouble(),
     firstSideTime: j["firstSideTime"] as String?,
     otherSideTime: j["otherSideTime"] as String?,
+    repsAt: j["repsAt"] as String?,
+    weightAt: j["weightAt"] as String?,
+    timeAt: j["timeAt"] as String?,
+    distanceAt: j["distanceAt"] as String?,
+    firstSideRepsAt: j["firstSideRepsAt"] as String?,
+    otherSideRepsAt: j["otherSideRepsAt"] as String?,
+    firstSideWeightAt: j["firstSideWeightAt"] as String?,
+    otherSideWeightAt: j["otherSideWeightAt"] as String?,
+    firstSideTimeAt: j["firstSideTimeAt"] as String?,
+    otherSideTimeAt: j["otherSideTimeAt"] as String?,
+    clearedFields: (j["clearedFields"] as List?)?.map((e) => e.toString()).toList() ?? const [],
   );
 
   static Future<List<MealDef>> loadCustomMeals() async {

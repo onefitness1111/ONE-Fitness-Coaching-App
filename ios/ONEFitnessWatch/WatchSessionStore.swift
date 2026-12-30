@@ -41,17 +41,21 @@ final class WatchSessionStore: ObservableObject {
     @Published var tips = TipDirector()
     @Published var exerciseTimerSeconds: Int?
     @Published var exerciseTimerRunning = false
+    private var exerciseTimerEndsAt: Date?
     @Published var boxingRound = 1
     @Published var boxingSecondsLeft: Int?
     @Published var boxingPhase: String = "idle"
     @Published var boxingTimerRunning = false
     @Published var offline = false
     @Published var handoffFromPhone = false
-    private var pendingStart: (String, String, String, String)?
     private let sync = WatchSyncCoordinator()
     private var outbox: OutboxQueue {
         get { sync.queue }
         set { sync.queue = newValue }
+    }
+    private var pendingStart: PendingStart? {
+        get { sync.pendingStart }
+        set { sync.pendingStart = newValue }
     }
     private var livePoll: Timer?
     private let vault = AccountVault(storage: UserDefaultsStorage())
@@ -82,6 +86,7 @@ final class WatchSessionStore: ObservableObject {
 
     func bootstrap() {
         Self.sharedForLaunch = self
+        sync.vault = vault
         applyLaunchArguments()
         restoreTips()
         if screenshotScene == nil {
@@ -212,6 +217,7 @@ final class WatchSessionStore: ObservableObject {
         if engine.logSet() {
             exerciseTimerSeconds = nil
             exerciseTimerRunning = false
+            exerciseTimerEndsAt = nil
             logSetHint = nil
             haptic(.success)
             persist()
@@ -263,6 +269,11 @@ final class WatchSessionStore: ObservableObject {
 
     func pause() {
         engine.pause()
+        boxingSession?.pauseClock()
+        if exerciseTimerRunning, let ends = exerciseTimerEndsAt {
+            exerciseTimerSeconds = max(0, Int(ceil(ends.timeIntervalSinceNow)))
+            exerciseTimerRunning = false
+        }
         HealthWorkoutController.shared.pause()
         persist()
         haptic(.click)
@@ -270,6 +281,11 @@ final class WatchSessionStore: ObservableObject {
 
     func resumeFromPause() {
         engine.resume()
+        boxingSession?.resumeClock()
+        if let left = exerciseTimerSeconds, left > 0, engine.phase == .active {
+            exerciseTimerRunning = true
+            exerciseTimerEndsAt = Date().addingTimeInterval(TimeInterval(left))
+        }
         HealthWorkoutController.shared.resume()
         persist()
         haptic(.click)
@@ -280,13 +296,19 @@ final class WatchSessionStore: ObservableObject {
     }
 
     private func finishAfterReconcile(early: Bool) async {
+        let started = WatchAccount(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
         await pullLiveSets()
+        guard WatchSyncCoordinator.acceptAsyncResult(
+            started: started,
+            current: WatchAccount(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
+        ) else { return }
+        guard stillCurrent(startedGeneration: authGeneration, startedClient: clientId, startedAttempt: engine.attempt?.id ?? "") else { return }
         if let entry = engine.finish(early: early, heartRate: heartRate, calories: calories) {
             history.removeAll { $0.id == entry.id }
             history.insert(entry, at: 0)
             persistPrograms()
             HealthWorkoutController.shared.end(attemptId: engine.attempt?.id ?? "")
-            sync.bind(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
+            sync.bind(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "", restored: outbox)
             sync.enqueuePending(engine.pendingOps)
             sync.enqueueFinish(entry)
             persist()
@@ -370,10 +392,13 @@ final class WatchSessionStore: ObservableObject {
             haptic(.notification)
             engine.skipRest()
         }
-        if exerciseTimerRunning, var left = exerciseTimerSeconds {
-            left -= 1
-            exerciseTimerSeconds = max(0, left)
-            if left <= 0 { exerciseTimerRunning = false }
+        if exerciseTimerRunning, let ends = exerciseTimerEndsAt {
+            let left = max(0, Int(ceil(ends.timeIntervalSinceNow)))
+            exerciseTimerSeconds = left
+            if left <= 0 {
+                exerciseTimerRunning = false
+                exerciseTimerEndsAt = nil
+            }
         }
         tickBoxing()
         objectWillChange.send()
@@ -441,6 +466,7 @@ final class WatchSessionStore: ObservableObject {
         let prescribed = WorkoutRules.parseRestSeconds(engine.currentExercise?.time) ?? 40
         exerciseTimerSeconds = prescribed
         exerciseTimerRunning = true
+        exerciseTimerEndsAt = Date().addingTimeInterval(TimeInterval(prescribed))
         haptic(.click)
         objectWillChange.send()
     }
@@ -580,7 +606,13 @@ final class WatchSessionStore: ObservableObject {
         guard WatchSyncCoordinator.acceptMessage(senderClientId: senderClientId, currentClientId: clientId) else { return }
         guard let program = programs.first(where: { $0.id == programId }),
               let day = program.programDays.first(where: { $0.id == dayId }) else {
-            pendingStart = (programId, dayId, attemptId, senderClientId)
+            sync.rememberPendingStart(PendingStart(
+                programId: programId,
+                dayId: dayId,
+                attemptId: attemptId,
+                clientId: senderClientId,
+                generation: authGeneration
+            ))
             return
         }
         if engine.attempt?.id == attemptId, engine.phase == .active || engine.phase == .paused { return }
@@ -601,6 +633,9 @@ final class WatchSessionStore: ObservableObject {
             sync.bind(clientId: clientId, generation: authGeneration, attemptId: attemptId, restored: outbox)
             sync.enqueuePending(engine.pendingOps)
             sync.enqueueFinish(entry)
+            history.removeAll { $0.id == entry.id }
+            history.insert(entry, at: 0)
+            persistPrograms()
         }
         HealthWorkoutController.shared.end(attemptId: attemptId)
         persist()
@@ -639,11 +674,8 @@ final class WatchSessionStore: ObservableObject {
         Task {
             await refreshFromBackendIfPossible()
             guard self.authGeneration == generation, self.clientId == clientId else { return }
-            if let pending = pendingStart, pending.3 == clientId {
-                pendingStart = nil
-                applyRemoteStart(programId: pending.0, dayId: pending.1, attemptId: pending.2, senderClientId: pending.3)
-            } else {
-                pendingStart = nil
+            if let pending = sync.takePendingStart(clientId: clientId, generation: authGeneration) {
+                applyRemoteStart(programId: pending.programId, dayId: pending.dayId, attemptId: pending.attemptId, senderClientId: pending.clientId)
             }
             flushOutbox()
         }
@@ -659,12 +691,12 @@ final class WatchSessionStore: ObservableObject {
         KeychainStore.delete(account: "access")
         KeychainStore.delete(account: "refresh")
         signedIn = false
-        pendingStart = nil
         clientId = ""
         programs = []
         history = []
         engine = SessionEngine()
-        outbox = OutboxQueue()
+        boxingSession = nil
+        sync.isolateForSignOut()
         vault.clearActiveClientMarker()
         HealthWorkoutController.shared.end(attemptId: "")
         livePoll?.invalidate()
@@ -774,11 +806,11 @@ final class WatchSessionStore: ObservableObject {
             programs = payload.programs
             history = payload.logs
             persistPrograms()
-            if outbox.isEmpty && engine.pendingOps.isEmpty && outbox.deadLetters.isEmpty {
-                syncStatus = .synced
-            } else {
-                syncStatus = .pendingSync
-            }
+            sync.refreshStatus(
+                pendingEngineOps: !engine.pendingOps.isEmpty,
+                capabilityOn: BackendClient.shared.migrationApplied
+            )
+            syncStatus = sync.syncStatus
         } catch {
             syncStatus = engine.pendingOps.isEmpty ? .savedLocally : .pendingSync
         }
@@ -820,12 +852,15 @@ final class WatchSessionStore: ObservableObject {
                 engine.markSynced(sent: report.sentOps)
             }
             if report.unauthorized {
-                syncStatus = .pendingSync
+                syncStatus = .actionRequired
                 statusMessage = "Reconnect iPhone"
-            } else if outbox.isEmpty && engine.pendingOps.isEmpty && outbox.deadLetters.isEmpty {
-                syncStatus = .synced
             } else {
-                syncStatus = .pendingSync
+                sync.refreshStatus(
+                    pendingEngineOps: !engine.pendingOps.isEmpty,
+                    capabilityOn: true,
+                    unauthorized: false
+                )
+                syncStatus = sync.syncStatus
             }
             persist()
             objectWillChange.send()
@@ -889,7 +924,14 @@ final class WatchSessionStore: ObservableObject {
 
     private func persist() {
         guard !clientId.isEmpty else { return }
-        vault.saveSnapshot(engine.snapshot(), clientId: clientId)
+        sync.bind(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "", restored: outbox)
+        var snap = engine.snapshot()
+        snap.boxing = boxingSession
+        snap.exerciseTimerSeconds = exerciseTimerSeconds
+        snap.exerciseTimerRunning = exerciseTimerRunning
+        snap.exerciseTimerEndsAt = exerciseTimerEndsAt
+        vault.saveSnapshot(snap, clientId: clientId)
+        sync.persistSnapshot(snap)
         outbox.clientId = clientId
         for op in engine.pendingOps { outbox.enqueue(op) }
         vault.saveOutbox(outbox)
@@ -906,6 +948,7 @@ final class WatchSessionStore: ObservableObject {
         history = vault.loadHistory(clientId: clientId)
         if let snap = vault.loadSnapshot(clientId: clientId), snap.clientId == clientId, snap.phase != .idle {
             engine.restore(snap)
+            restoreBoxing(from: snap)
         }
         outbox = vault.loadOutbox(clientId: clientId)
         if let prefs = vault.loadPrefs(clientId: clientId) {
@@ -913,18 +956,49 @@ final class WatchSessionStore: ObservableObject {
         }
     }
 
+    private func restoreBoxing(from snap: SessionSnapshot) {
+        boxingSession = snap.boxing
+        boxingSession?.tick()
+        exerciseTimerSeconds = snap.exerciseTimerSeconds
+        exerciseTimerRunning = snap.exerciseTimerRunning
+        exerciseTimerEndsAt = snap.exerciseTimerEndsAt
+        if exerciseTimerRunning, let ends = exerciseTimerEndsAt {
+            exerciseTimerSeconds = max(0, Int(ceil(ends.timeIntervalSinceNow)))
+            if exerciseTimerSeconds == 0 {
+                exerciseTimerRunning = false
+                exerciseTimerEndsAt = nil
+            }
+        }
+        syncBoxingPublished()
+    }
+
     private func restoreLocal() {
         // Signed out: do not show or upload another account's cached workout.
         guard KeychainStore.read(account: "access") != nil else { return }
-        clientId = vault.loadClientId()
+        sync.restore(vault: vault, generation: authGeneration)
+        clientId = sync.account.clientId
         guard !clientId.isEmpty else { return }
         signedIn = true
         restoreAccountData()
+        if let snap = sync.snapshot, snap.clientId == clientId, snap.phase != .idle {
+            engine.restore(snap)
+            restoreBoxing(from: snap)
+        }
+        outbox = sync.queue
         sync.bind(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "", restored: outbox)
+        sync.refreshStatus(pendingEngineOps: !engine.pendingOps.isEmpty)
+        syncStatus = sync.syncStatus
         if !outbox.isEmpty || !engine.pendingOps.isEmpty {
             syncStatus = .pendingSync
             flushOutbox()
         }
+    }
+
+    private func stillCurrent(startedGeneration: Int, startedClient: String, startedAttempt: String) -> Bool {
+        WatchSyncCoordinator.acceptAsyncResult(
+            started: WatchAccount(clientId: startedClient, generation: startedGeneration, attemptId: startedAttempt),
+            current: WatchAccount(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
+        )
     }
 
     private func applyLaunchArguments() {

@@ -1,0 +1,134 @@
+{
+  "cases": [
+    {
+      "name": "newer clear beats older value",
+      "older": {
+        "setNum": 1,
+        "completedReps": 8,
+        "completedWeight": 135,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:00:00Z",
+        "repsAt": "2026-12-30T12:00:00Z",
+        "weightAt": "2026-12-30T12:00:00Z"
+      },
+      "newer": {
+        "setNum": 1,
+        "completed": false,
+        "setLoggedAt": "2026-12-30T12:05:00Z",
+        "repsAt": "2026-12-30T12:05:00Z",
+        "weightAt": "2026-12-30T12:05:00Z",
+        "clearedFields": ["completedReps", "completedWeight"]
+      },
+      "expect": {
+        "completedReps": null,
+        "completedWeight": null,
+        "clearedFields": ["completedReps", "completedWeight"]
+      }
+    },
+    {
+      "name": "older value cannot resurrect a newer clear",
+      "older": {
+        "setNum": 1,
+        "completed": false,
+        "setLoggedAt": "2026-12-30T12:05:00Z",
+        "repsAt": "2026-12-30T12:05:00Z",
+        "clearedFields": ["completedReps"]
+      },
+      "newer": {
+        "setNum": 1,
+        "completedReps": 8,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:00:00Z",
+        "repsAt": "2026-12-30T12:00:00Z"
+      },
+      "expect": {
+        "completedReps": null,
+        "clearedFields": ["completedReps"]
+      }
+    },
+    {
+      "name": "newer edit of the same field replaces its clear",
+      "older": {
+        "setNum": 1,
+        "completed": false,
+        "setLoggedAt": "2026-12-30T12:05:00Z",
+        "repsAt": "2026-12-30T12:05:00Z",
+        "clearedFields": ["completedReps"]
+      },
+      "newer": {
+        "setNum": 1,
+        "completedReps": 10,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:06:00Z",
+        "repsAt": "2026-12-30T12:06:00Z"
+      },
+      "expect": {
+        "completedReps": 10,
+        "clearedFields": []
+      }
+    },
+    {
+      "name": "concurrent edits to different fields both survive",
+      "older": {
+        "setNum": 1,
+        "completedReps": 8,
+        "completedWeight": 135,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:00:00Z",
+        "repsAt": "2026-12-30T12:04:00Z",
+        "weightAt": "2026-12-30T12:00:00Z"
+      },
+      "newer": {
+        "setNum": 1,
+        "completedReps": 8,
+        "completedWeight": 145,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:03:00Z",
+        "repsAt": "2026-12-30T12:00:00Z",
+        "weightAt": "2026-12-30T12:03:00Z"
+      },
+      "expect": {
+        "completedReps": 8,
+        "completedWeight": 145
+      }
+    },
+    {
+      "name": "unstamped blank placeholder does not clear",
+      "older": {
+        "setNum": 1,
+        "completedReps": 8,
+        "completed": true,
+        "setLoggedAt": "2026-12-30T12:00:00Z"
+      },
+      "newer": {
+        "setNum": 1
+      },
+      "expect": {
+        "completedReps": 8
+      }
+    },
+    {
+      "name": "unilateral sides merge independently",
+      "older": {
+        "setNum": 1,
+        "firstSideReps": 8,
+        "otherSideReps": 7,
+        "setLoggedAt": "2026-12-30T12:00:00Z",
+        "firstSideRepsAt": "2026-12-30T12:00:00Z",
+        "otherSideRepsAt": "2026-12-30T12:00:00Z"
+      },
+      "newer": {
+        "setNum": 1,
+        "firstSideReps": 8,
+        "otherSideReps": 9,
+        "setLoggedAt": "2026-12-30T12:02:00Z",
+        "firstSideRepsAt": "2026-12-30T12:00:00Z",
+        "otherSideRepsAt": "2026-12-30T12:02:00Z"
+      },
+      "expect": {
+        "firstSideReps": 8,
+        "otherSideReps": 9
+      }
+    }
+  ]
+}

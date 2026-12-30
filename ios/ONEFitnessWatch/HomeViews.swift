@@ -83,7 +83,7 @@ struct SyncChip: View {
     }
 
     private var label: String {
-        if reconnect { return "Reconnect iPhone" }
+        if reconnect || status == .actionRequired { return "Reconnect iPhone" }
         if status == .synced { return "Synced" }
         if status == .pendingSync { return "Waiting to sync" }
         if offline { return "Saved on Watch" }
@@ -91,7 +91,7 @@ struct SyncChip: View {
     }
 
     private var icon: String {
-        if reconnect { return "iphone.slash" }
+        if reconnect || status == .actionRequired { return "iphone.slash" }
         if status == .synced { return "checkmark" }
         if status == .pendingSync { return "arrow.triangle.2.circlepath" }
         return "internaldrive"

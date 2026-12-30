@@ -61,6 +61,8 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
             migrationApplied = false
             capabilityChecked = true
         } catch {
+            // Uncertain capability fails closed. Keep local work queued.
+            migrationApplied = false
             capabilityChecked = false
         }
     }

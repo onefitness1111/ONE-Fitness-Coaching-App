@@ -15,6 +15,12 @@ do $$ begin create role anon nologin; exception when duplicate_object then null;
 do $$ begin create role authenticated nologin; exception when duplicate_object then null; end $$;
 do $$ begin create role service_role nologin; exception when duplicate_object then null; end $$;
 
+-- Production rivhgutksyddeckieknc default privileges, read-only catalog 2026-12-30.
+-- New public functions and tables grant anon, authenticated, and service_role.
+alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
+
 create extension if not exists pgcrypto;
 create schema if not exists auth;
 
@@ -368,6 +374,43 @@ revoke all on function public.close_stale_live_days(interval) from public, anon,
 grant execute on function public.close_stale_live_days(interval) to service_role;
 revoke all on function public.patch_client_record(uuid, jsonb) from public, anon;
 grant execute on function public.patch_client_record(uuid, jsonb) to authenticated, service_role;
+
+-- Session tables used by watch authorization. Catalog copied from live.
+create table if not exists public.bookings (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null,
+  trainer_id uuid not null,
+  date date not null,
+  slot_min integer not null,
+  session_type text not null default 'semi-private',
+  cancelled_at timestamptz,
+  attendance_status text,
+  duration_min integer
+);
+alter table public.bookings enable row level security;
+grant select, insert, update, delete on public.bookings to authenticated, service_role;
+
+create table if not exists public.session_runs (
+  id uuid primary key default gen_random_uuid(),
+  trainer_id uuid not null,
+  date date not null,
+  slot_min integer not null,
+  session_type text not null default 'semi-private',
+  started_at timestamptz not null default now(),
+  ended_at timestamptz,
+  duration_min integer not null default 60
+);
+alter table public.session_runs enable row level security;
+grant select, insert, update on public.session_runs to authenticated, service_role;
+
+create table if not exists public.platform_settings (
+  id text primary key,
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+insert into public.platform_settings(id, data)
+values ('default', '{"businessTimeZone":"America/Los_Angeles"}')
+on conflict (id) do update set data = excluded.data;
 
 grant usage on schema public to anon, authenticated, service_role;
 grant usage on schema auth to anon, authenticated, service_role;

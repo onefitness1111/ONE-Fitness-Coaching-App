@@ -31,6 +31,7 @@ public struct AccountVault {
     public let outboxKey = "onefitness.watch.outbox.v1"
     public let prefsKey = "onefitness.watch.prefs.v1"
     public let clientKey = "onefitness.watch.client"
+    public let pendingStartKey = "onefitness.watch.pendingStart.v1"
 
     public init(storage: WatchStorage) {
         self.storage = storage
@@ -99,6 +100,20 @@ public struct AccountVault {
     public func loadPrefs(clientId: String) -> WeightLoggingPrefs? {
         guard let data = storage.data(forKey: scoped(prefsKey, clientId: clientId)) else { return nil }
         return try? JSONDecoder().decode(WeightLoggingPrefs.self, from: data)
+    }
+
+    public func savePendingStart(_ start: PendingStart) {
+        guard !start.clientId.isEmpty, let data = try? JSONEncoder().encode(start) else { return }
+        storage.set(data, forKey: scoped(pendingStartKey, clientId: start.clientId))
+    }
+
+    public func loadPendingStart(clientId: String) -> PendingStart? {
+        guard let data = storage.data(forKey: scoped(pendingStartKey, clientId: clientId)) else { return nil }
+        return try? JSONDecoder().decode(PendingStart.self, from: data)
+    }
+
+    public func clearPendingStart(clientId: String) {
+        storage.remove(forKey: scoped(pendingStartKey, clientId: clientId))
     }
 
     /// Sign-out hides this account. Disk copies stay bound to the client id.

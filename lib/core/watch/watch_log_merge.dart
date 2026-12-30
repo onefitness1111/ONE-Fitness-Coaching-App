@@ -1,3 +1,5 @@
+import "dart:convert";
+
 import "../../data/models/workout_log.dart";
 
 /// Merges two finishes of one watch-shared attempt. Empty placeholders and
@@ -62,7 +64,7 @@ LoggedExercise _mergeExercise(LoggedExercise older, LoggedExercise newer) {
   final seen = <int>{};
   for (final set in newer.sets) {
     seen.add(set.setNum);
-    sets.add(_mergeSet(byNum[set.setNum], set));
+    sets.add(mergeLoggedSet(byNum[set.setNum], set));
   }
   for (final set in older.sets) {
     if (!seen.contains(set.setNum)) sets.add(set);
@@ -99,7 +101,8 @@ DateTime? _fieldAt(LoggedSet set, String? stamp) => _at(stamp) ?? _at(set.setLog
 bool _newer(DateTime? incoming, DateTime? stored) =>
     incoming != null && (stored == null || !incoming.isBefore(stored));
 
-LoggedSet _mergeSet(LoggedSet? older, LoggedSet newer) {
+/// Shared merge used by the phone logger and the vector tests.
+LoggedSet mergeLoggedSet(LoggedSet? older, LoggedSet newer) {
   if (older == null) return newer;
   if (_blank(newer) && _at(newer.setLoggedAt) == null && newer.clearedFields.isEmpty) return older;
 
@@ -114,15 +117,41 @@ LoggedSet _mergeSet(LoggedSet? older, LoggedSet newer) {
     return oldValue ?? newValue;
   }
 
-  final cleared = <String>{...older.clearedFields, ...newer.clearedFields};
+  String? pickText(String field, String? oldValue, String? newValue, String? oldStamp, String? newStamp) {
+    final oldCleared = _cleared(older, field);
+    final newCleared = _cleared(newer, field);
+    final oldAt = _fieldAt(older, oldStamp);
+    final newAt = _fieldAt(newer, newStamp);
+    if (newCleared && _newer(newAt, oldAt)) return null;
+    if (oldCleared && !_newer(newAt, oldAt)) return oldValue;
+    if ((newValue ?? "").trim().isNotEmpty && _newer(newAt ?? _at(newer.setLoggedAt), oldAt)) {
+      return newValue;
+    }
+    return (oldValue ?? "").trim().isNotEmpty ? oldValue : newValue;
+  }
+
   final reps = pick("completedReps", older.completedReps, newer.completedReps, older.repsAt, newer.repsAt);
   final weight = pick("completedWeight", older.completedWeight, newer.completedWeight, older.weightAt, newer.weightAt);
-  final time = pick("completedTime", older.completedTime, newer.completedTime, older.timeAt, newer.timeAt);
-  final distance = pick("completedDistance", older.completedDistance, newer.completedDistance, older.distanceAt, newer.distanceAt);
-  if (reps != null) cleared.remove("completedReps");
-  if (weight != null) cleared.remove("completedWeight");
-  if ((time ?? "").trim().isNotEmpty) cleared.remove("completedTime");
-  if ((distance ?? "").trim().isNotEmpty) cleared.remove("completedDistance");
+  final time = pickText("completedTime", older.completedTime, newer.completedTime, older.timeAt, newer.timeAt);
+  final distance = pickText("completedDistance", older.completedDistance, newer.completedDistance, older.distanceAt, newer.distanceAt);
+  final firstReps = pick("firstSideReps", older.firstSideReps, newer.firstSideReps, older.firstSideRepsAt, newer.firstSideRepsAt);
+  final otherReps = pick("otherSideReps", older.otherSideReps, newer.otherSideReps, older.otherSideRepsAt, newer.otherSideRepsAt);
+  final firstWeight = pick("firstSideWeight", older.firstSideWeight, newer.firstSideWeight, older.firstSideWeightAt, newer.firstSideWeightAt);
+  final otherWeight = pick("otherSideWeight", older.otherSideWeight, newer.otherSideWeight, older.otherSideWeightAt, newer.otherSideWeightAt);
+  final firstTime = pickText("firstSideTime", older.firstSideTime, newer.firstSideTime, older.firstSideTimeAt, newer.firstSideTimeAt);
+  final otherTime = pickText("otherSideTime", older.otherSideTime, newer.otherSideTime, older.otherSideTimeAt, newer.otherSideTimeAt);
+
+  final cleared = <String>{};
+  void keepClear(String field, bool empty) {
+    if (!empty) return;
+    if (_cleared(older, field) || _cleared(newer, field)) cleared.add(field);
+  }
+  keepClear("completedReps", reps == null);
+  keepClear("completedWeight", weight == null);
+  keepClear("completedTime", (time ?? "").trim().isEmpty);
+  keepClear("completedDistance", (distance ?? "").trim().isEmpty);
+  keepClear("firstSideReps", firstReps == null);
+  keepClear("otherSideReps", otherReps == null);
 
   return LoggedSet(
     setNum: newer.setNum,
@@ -133,19 +162,52 @@ LoggedSet _mergeSet(LoggedSet? older, LoggedSet newer) {
     completedDistance: distance,
     completed: reps != null || weight != null || (time ?? "").trim().isNotEmpty || (distance ?? "").trim().isNotEmpty,
     setLoggedAt: newer.setLoggedAt ?? older.setLoggedAt,
-    firstSideReps: newer.firstSideReps ?? older.firstSideReps,
-    otherSideReps: newer.otherSideReps ?? older.otherSideReps,
-    firstSideWeight: newer.firstSideWeight ?? older.firstSideWeight,
-    otherSideWeight: newer.otherSideWeight ?? older.otherSideWeight,
-    firstSideTime: newer.firstSideTime ?? older.firstSideTime,
-    otherSideTime: newer.otherSideTime ?? older.otherSideTime,
+    firstSideReps: firstReps,
+    otherSideReps: otherReps,
+    firstSideWeight: firstWeight,
+    otherSideWeight: otherWeight,
+    firstSideTime: firstTime,
+    otherSideTime: otherTime,
     repsAt: newer.repsAt ?? older.repsAt,
     weightAt: newer.weightAt ?? older.weightAt,
     timeAt: newer.timeAt ?? older.timeAt,
     distanceAt: newer.distanceAt ?? older.distanceAt,
+    firstSideRepsAt: newer.firstSideRepsAt ?? older.firstSideRepsAt,
+    otherSideRepsAt: newer.otherSideRepsAt ?? older.otherSideRepsAt,
+    firstSideWeightAt: newer.firstSideWeightAt ?? older.firstSideWeightAt,
+    otherSideWeightAt: newer.otherSideWeightAt ?? older.otherSideWeightAt,
+    firstSideTimeAt: newer.firstSideTimeAt ?? older.firstSideTimeAt,
+    otherSideTimeAt: newer.otherSideTimeAt ?? older.otherSideTimeAt,
     clearedFields: cleared.toList(),
   );
 }
+
+LoggedSet loggedSetFromVector(Map<String, dynamic> raw) => LoggedSet(
+      setNum: (raw["setNum"] as num?)?.toInt() ?? 0,
+      targetReps: (raw["targetReps"] as num?)?.toInt() ?? 0,
+      completedReps: (raw["completedReps"] as num?)?.toInt(),
+      completedWeight: (raw["completedWeight"] as num?)?.toDouble(),
+      completedTime: raw["completedTime"] as String?,
+      completedDistance: raw["completedDistance"] as String?,
+      completed: raw["completed"] as bool? ?? false,
+      setLoggedAt: raw["setLoggedAt"] as String?,
+      firstSideReps: (raw["firstSideReps"] as num?)?.toInt(),
+      otherSideReps: (raw["otherSideReps"] as num?)?.toInt(),
+      firstSideWeight: (raw["firstSideWeight"] as num?)?.toDouble(),
+      otherSideWeight: (raw["otherSideWeight"] as num?)?.toDouble(),
+      firstSideTime: raw["firstSideTime"] as String?,
+      otherSideTime: raw["otherSideTime"] as String?,
+      repsAt: raw["repsAt"] as String?,
+      weightAt: raw["weightAt"] as String?,
+      timeAt: raw["timeAt"] as String?,
+      distanceAt: raw["distanceAt"] as String?,
+      firstSideRepsAt: raw["firstSideRepsAt"] as String?,
+      otherSideRepsAt: raw["otherSideRepsAt"] as String?,
+      clearedFields: (raw["clearedFields"] as List?)?.map((e) => e.toString()).toList() ?? const [],
+    );
+
+Map<String, dynamic> decodeMergeVectors(String source) =>
+    jsonDecode(source) as Map<String, dynamic>;
 
 /// Watch finish must not replace a confirmed watch log with a partial phone log.
 WorkoutLogEntry watchFinishEntry({

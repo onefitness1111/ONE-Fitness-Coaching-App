@@ -132,14 +132,21 @@ BEGIN
     ))
   ));
 
-  -- Coach finishes 5 seconds later on legacy app with Coach's own log id
+  -- Current coach clients finish with the shared attempt id. A different id
+  -- is a different workout and must not be rewritten onto the watch attempt.
   RESET ROLE;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', coach1, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
   PERFORM public.append_workout_log(c1, jsonb_build_object(
+    'id', 'att-adv2', 'date', d::text, 'dayId', 'day-adv2', 'watchShared', true,
+    'exercises', jsonb_build_array(jsonb_build_object(
+      'name', 'Bench', 'sets', jsonb_build_array(jsonb_build_object('setNum', 2, 'completedReps', 8, 'completedWeight', 155, 'setLoggedAt', now()))
+    ))
+  ));
+  PERFORM public.append_workout_log(c1, jsonb_build_object(
     'id', 'coach-adv2', 'date', d::text, 'dayId', 'day-adv2',
     'exercises', jsonb_build_array(jsonb_build_object(
-      'name', 'Bench', 'sets', jsonb_build_array(jsonb_build_object('setNum', 2, 'completedReps', 8, 'completedWeight', 155))
+      'name', 'Bench', 'sets', jsonb_build_array(jsonb_build_object('setNum', 3, 'completedReps', 6))
     ))
   ));
 
@@ -151,12 +158,12 @@ BEGIN
     FROM public.client_records cr, jsonb_array_elements(cr.data->'workoutLogs') l
    WHERE cr.profile_id = c1 AND l->>'id' = 'att-adv2';
 
-  IF cnt = 1 AND att_sets = 2 THEN
+  IF cnt = 2 AND att_sets = 2 THEN
     INSERT INTO _adv_results(category, status, test_name, detail)
-    VALUES ('watch-first-coach-second', 'PASS', 'Legacy coach finish after watch finish merged cleanly', format('logs=%s sets=%s', cnt, att_sets));
+    VALUES ('watch-first-coach-second', 'PASS', 'Shared attempt id merged; a different coach id stayed separate', format('logs=%s sets=%s', cnt, att_sets));
   ELSE
     INSERT INTO _adv_results(category, status, test_name, detail)
-    VALUES ('watch-first-coach-second', 'FAIL', 'Legacy coach finish after watch finish created duplicate unmerged log', format('logs=%s (expected 1), att-adv2 sets=%s (expected 2)', cnt, att_sets));
+    VALUES ('watch-first-coach-second', 'FAIL', 'Shared attempt merge or separate-id rule failed', format('logs=%s (expected 2), att-adv2 sets=%s (expected 2)', cnt, att_sets));
   END IF;
 END $$;
 

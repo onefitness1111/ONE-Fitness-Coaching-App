@@ -15,7 +15,9 @@ public final class SessionEngine: @unchecked Sendable {
     public private(set) var restRemaining: Int?
     public private(set) var restTotal: Int?
     public private(set) var restRunning: Bool = false
+    public private(set) var restEndsAt: Date?
     public private(set) var elapsedSeconds: Int = 0
+    public private(set) var elapsedAnchor: Date?
     public private(set) var pausedAccumulated: Int = 0
     public private(set) var lastUndo: UndoSnapshot?
     public private(set) var syncStatus: SyncStatus = .savedLocally
@@ -88,9 +90,11 @@ public final class SessionEngine: @unchecked Sendable {
         self.logged = [:]
         self.drafts = [:]
         self.elapsedSeconds = 0
+        self.elapsedAnchor = Date()
         self.pausedAccumulated = 0
         self.restRemaining = nil
         self.restRunning = false
+        self.restEndsAt = nil
         self.lastUndo = nil
         self.finishedEntry = nil
         self.phase = .active
@@ -126,9 +130,12 @@ public final class SessionEngine: @unchecked Sendable {
         setNum = snapshot.setNum
         side = snapshot.side
         elapsedSeconds = snapshot.elapsedSeconds
+        elapsedAnchor = snapshot.elapsedAnchor
         restRemaining = snapshot.restRemaining
         restTotal = snapshot.restTotal
         restRunning = snapshot.restRunning
+        restEndsAt = snapshot.restEndsAt
+        catchUpTimers(now: Date())
         pendingOps = snapshot.pendingOps
         remoteStamps = snapshot.remoteStamps ?? [:]
         localStamps = snapshot.localStamps ?? [:]
@@ -154,9 +161,11 @@ public final class SessionEngine: @unchecked Sendable {
             setNum: setNum,
             side: side,
             elapsedSeconds: elapsedSeconds,
+            elapsedAnchor: elapsedAnchor,
             restRemaining: restRemaining,
             restTotal: restTotal,
             restRunning: restRunning,
+            restEndsAt: restEndsAt,
             pendingOps: pendingOps,
             remoteStamps: remoteStamps,
             localStamps: localStamps,
@@ -443,31 +452,59 @@ public final class SessionEngine: @unchecked Sendable {
     public func skipRest() {
         restRemaining = nil
         restRunning = false
+        restEndsAt = nil
     }
 
-    /// Rest continues if the client navigates elsewhere.
-    public func tick(seconds: Int = 1) {
-        if phase == .active {
-            elapsedSeconds += seconds
+    /// Rest and elapsed time follow the wall clock so wrist-down and a
+    /// suspended app do not freeze the countdown.
+    public func tick(seconds: Int = 1, now: Date = Date()) {
+        if seconds != 1 {
+            if phase == .active { elapsedSeconds += seconds }
+            guard restRunning, var remaining = restRemaining else { return }
+            remaining -= seconds
+            if remaining <= 0 {
+                restRemaining = 0
+                restRunning = false
+                restEndsAt = nil
+            } else {
+                restRemaining = remaining
+                restEndsAt = now.addingTimeInterval(TimeInterval(remaining))
+            }
+            return
         }
-        guard restRunning, var remaining = restRemaining else { return }
-        remaining -= seconds
+        catchUpTimers(now: now)
+    }
+
+    public func catchUpTimers(now: Date = Date()) {
+        if phase == .active {
+            if elapsedAnchor == nil { elapsedAnchor = now.addingTimeInterval(TimeInterval(-elapsedSeconds)) }
+            if let elapsedAnchor {
+                elapsedSeconds = max(elapsedSeconds, Int(now.timeIntervalSince(elapsedAnchor)))
+            }
+        }
+        guard restRunning, let restEndsAt else { return }
+        let remaining = Int(ceil(restEndsAt.timeIntervalSince(now)))
         if remaining <= 0 {
             restRemaining = 0
             restRunning = false
+            self.restEndsAt = nil
         } else {
             restRemaining = remaining
         }
     }
 
-    public func pause() {
+    public func pause(now: Date = Date()) {
         guard phase == .active else { return }
+        catchUpTimers(now: now)
         phase = .paused
+        elapsedAnchor = nil
     }
 
-    public func resume() {
+    public func resume(now: Date = Date()) {
         guard phase == .paused else { return }
         phase = .active
+        elapsedAnchor = now.addingTimeInterval(TimeInterval(-elapsedSeconds))
+        catchUpTimers(now: now)
     }
 
     public func requestFinish() {
@@ -740,6 +777,7 @@ public final class SessionEngine: @unchecked Sendable {
         guard let seconds = WorkoutRules.parseRestSeconds(exercise.rest) else { return }
         restTotal = seconds
         restRemaining = seconds
+        restEndsAt = Date().addingTimeInterval(TimeInterval(seconds))
         restRunning = true
     }
 
@@ -924,9 +962,15 @@ public struct SessionSnapshot: Codable, Sendable {
     public var setNum: Int
     public var side: Side
     public var elapsedSeconds: Int
+    public var elapsedAnchor: Date? = nil
     public var restRemaining: Int?
     public var restTotal: Int?
     public var restRunning: Bool
+    public var restEndsAt: Date? = nil
+    public var boxing: BoxingSession? = nil
+    public var exerciseTimerSeconds: Int? = nil
+    public var exerciseTimerRunning: Bool = false
+    public var exerciseTimerEndsAt: Date? = nil
     public var pendingOps: [OutboxOp]
     public var remoteStamps: [String: Date]?
     public var localStamps: [String: Date]?

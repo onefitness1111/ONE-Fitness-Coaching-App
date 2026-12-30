@@ -24,7 +24,7 @@ class WatchSyncCapability {
 
   static Future<bool> reprobe() async {
     _probedThisLaunch = true;
-    if (!SupabaseService.isReady) return _ready == true;
+    if (!SupabaseService.isReady) return false;
     try {
       final value = await SupabaseService.client.rpc("watch_sync_capability");
       _ready = value == true;
@@ -40,7 +40,8 @@ class WatchSyncCapability {
         await prefs.setBool(_key, false);
         return false;
       }
-      return _ready == true;
+      // Uncertain capability fails closed. A cached true must not keep writes open.
+      return false;
     }
     return _ready!;
   }

@@ -20,6 +20,12 @@ class LoggedSet {
     this.weightAt,
     this.timeAt,
     this.distanceAt,
+    this.firstSideRepsAt,
+    this.otherSideRepsAt,
+    this.firstSideWeightAt,
+    this.otherSideWeightAt,
+    this.firstSideTimeAt,
+    this.otherSideTimeAt,
     this.clearedFields = const [],
   });
 
@@ -46,6 +52,12 @@ class LoggedSet {
   final String? weightAt;
   final String? timeAt;
   final String? distanceAt;
+  final String? firstSideRepsAt;
+  final String? otherSideRepsAt;
+  final String? firstSideWeightAt;
+  final String? otherSideWeightAt;
+  final String? firstSideTimeAt;
+  final String? otherSideTimeAt;
   final List<String> clearedFields;
 }
 

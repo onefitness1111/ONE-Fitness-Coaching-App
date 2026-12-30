@@ -142,4 +142,63 @@ final class CoordinatorTests: XCTestCase {
         again.applyRemote(exerciseId: "bench", setNum: 1, field: "reps", value: 8, at: Date().addingTimeInterval(-30))
         XCTAssertNil(again.logged["bench"]?[1]?.completedReps)
     }
+
+    func testRestoreBindsAccountBeforeLoadingTheDurableQueue() {
+        let storage = MemoryStorage()
+        let vault = AccountVault(storage: storage)
+        var queue = OutboxQueue(clientId: "client-a")
+        queue.enqueueFinish(log("finish-1"))
+        queue.enqueueFinish(log("finish-2"))
+        vault.saveOutbox(queue)
+        vault.saveClientId("client-a")
+        let sync = WatchSyncCoordinator()
+        sync.restore(vault: vault, generation: 1)
+        XCTAssertEqual(sync.account.clientId, "client-a")
+        XCTAssertEqual(sync.queue.finishes.map(\.id), ["finish-1", "finish-2"])
+        XCTAssertEqual(sync.syncStatus, .pendingSync)
+    }
+
+    func testOlderFinishAckDoesNotDropANewerRevision() async {
+        let backend = ScriptedBackend()
+        backend.delay = 40_000_000
+        let sync = WatchSyncCoordinator()
+        sync.bind(clientId: "client-a", generation: 1, attemptId: "attempt-a")
+        sync.enqueueFinish(log("finish-a"))
+        backend.onUpload = {
+            sync.enqueueFinish(self.log("finish-a"))
+        }
+        _ = await sync.flush(accessToken: "t", backend: backend, includeAttempt: true)
+        XCTAssertEqual(sync.queue.finishes.map(\.id), ["finish-a"])
+        XCTAssertEqual(sync.queue.finishes.first?.revision, 2)
+    }
+
+    func testRestartKeepsTwoUnsentFinishes() {
+        let storage = MemoryStorage()
+        let vault = AccountVault(storage: storage)
+        let first = WatchSyncCoordinator()
+        first.restore(vault: vault, generation: 1)
+        first.bind(clientId: "client-a", generation: 1, attemptId: "a1")
+        vault.saveClientId("client-a")
+        first.enqueueFinish(log("one"))
+        first.enqueueFinish(log("two"))
+        let second = WatchSyncCoordinator()
+        second.restore(vault: vault, generation: 2)
+        XCTAssertEqual(Set(second.queue.finishes.map(\.id)), Set(["one", "two"]))
+    }
+
+    func testPendingStartIsBoundToAccountAndGeneration() {
+        let sync = WatchSyncCoordinator()
+        sync.bind(clientId: "client-a", generation: 3, attemptId: "")
+        sync.rememberPendingStart(PendingStart(programId: "p", dayId: "d", attemptId: "att", clientId: "client-a", generation: 3))
+        XCTAssertNil(sync.takePendingStart(clientId: "client-b", generation: 3))
+        let taken = sync.takePendingStart(clientId: "client-a", generation: 3)
+        XCTAssertEqual(taken?.attemptId, "att")
+    }
+
+    func testBackoffGrowsForRateLimits() {
+        XCTAssertEqual(OutboxFlusher.backoffSeconds(attempt: 1), 2)
+        XCTAssertEqual(OutboxFlusher.backoffSeconds(attempt: 3), 8)
+        XCTAssertEqual(HTTPOutcome.classify(status: 429, body: "slow down"), .server)
+        XCTAssertTrue(HTTPOutcome.classify(status: 429, body: "").shouldRetry)
+    }
 }

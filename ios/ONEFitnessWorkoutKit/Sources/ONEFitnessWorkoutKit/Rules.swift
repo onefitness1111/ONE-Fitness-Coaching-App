@@ -299,7 +299,22 @@ public enum WorkoutRules {
 
     public static func queueLiveLogOp(_ waiting: [OutboxOp], _ op: OutboxOp) -> [OutboxOp] {
         var next = waiting
+        var queued = op
+        if queued.opId.isEmpty { queued.opId = UUID().uuidString }
         if op.kind == "set" {
+            if let previous = next.first(where: {
+                $0.kind == "set"
+                    && $0.clientId == op.clientId
+                    && $0.date == op.date
+                    && $0.dayId == op.dayId
+                    && $0.exerciseId == op.exerciseId
+                    && $0.setNum == op.setNum
+                    && $0.field == op.field
+                    && $0.programId == op.programId
+                    && $0.attemptId == op.attemptId
+            }) {
+                queued.revision = previous.revision + 1
+            }
             next.removeAll {
                 $0.kind == "set"
                     && $0.clientId == op.clientId
@@ -312,7 +327,7 @@ public enum WorkoutRules {
                     && $0.attemptId == op.attemptId
             }
         }
-        next.append(op)
+        next.append(queued)
         return next
     }
 
