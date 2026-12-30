@@ -149,7 +149,8 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
       if (widget.info.sessionCountOverride != null) {
         await SupabaseService.updateClientRow(widget.info.id, clearSessionCountOverride: true);
       }
-      widget.onChanged(widget.info.copyWith(plans: nextPlans, clearSessionCountOverride: true));
+      final fresh = await SupabaseService.loadClientById(widget.info.id);
+      widget.onChanged(fresh ?? widget.info.copyWith(plans: nextPlans, clearSessionCountOverride: true));
     } catch (_) {
       if (mounted) setState(() => _error = "Couldn't save — check your connection and try again.");
     } finally {

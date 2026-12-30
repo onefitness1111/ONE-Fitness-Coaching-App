@@ -39,7 +39,39 @@
 -- (20261211120000_session_low_and_package_end.sql) has been applied.
 -- That migration is not required, and this file does not create its tables.
 --
+-- A failure in this switch is logged and swallowed. It must not fail or
+-- roll back the check-in, purchase, webhook, or booking that caused it.
+--
+-- Sessions left means sessions not yet checked in or marked no-show.
+-- A session that is booked and not yet used still counts, so the primary
+-- does not move just because the last session is on the calendar.
+-- When the primary does move, each booking id already counted on an entry
+-- is stored on that entry, so a booking made on the old primary still
+-- draws from that entry.
+--
+-- A program or other plan with no session count is never made primary by
+-- this switch, and a program already in membership_plan_id is left there.
+--
+-- A client check-in runs as that client. The live guard
+-- prevent_membership_self_grant would otherwise put the old plans back.
+-- While this switch is writing, that guard leaves the row alone.
+--
 -- Safe to run more than once. Nothing is dropped.
+
+create table if not exists public.primary_switch_errors (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid,
+  source text not null,
+  error text not null,
+  created_at timestamptz not null default now()
+);
+
+comment on table public.primary_switch_errors is
+  'A primary-membership switch that failed. The check-in, purchase, or booking that caused it was kept.';
+
+alter table public.primary_switch_errors enable row level security;
+revoke all on table public.primary_switch_errors from public, anon, authenticated;
+grant all on table public.primary_switch_errors to service_role;
 
 create or replace function public.primary_access_open(p_entry jsonb, p_today date)
 returns boolean
@@ -531,9 +563,22 @@ begin
   end;
   primary_left := public.primary_entry_sessions_left(p_client, entry, coalesce((used ->> key)::int, 0));
   primary_unlimited := primary_left is null;
-  -- A primary that still has sessions stays primary.
+  -- A program in the membership slot is not a session plan. Leave it.
+  if slot is not null and exists (
+    select 1 from public.membership_plans mp
+    where mp.id = slot
+      and coalesce(mp.data->>'kind', '') in ('program', 'nutritionProgram')
+  ) then
+    return false;
+  end if;
+
+  -- A primary that still has sessions stays primary. Do not rewrite the
+  -- row just to stamp a missing flag: the app already treats the slot,
+  -- or the oldest open entry, as primary when no flag is stored.
   if primary_unlimited or coalesce(primary_left, 0) > 0 then
-    -- Still make sure the stored flags agree, without moving the primary.
+    if slot is not distinct from (plans -> primary_idx ->> 'planId') then
+      return false;
+    end if;
     winner_idx := primary_idx;
   else
     for idx in 0 .. n - 1 loop
@@ -593,6 +638,8 @@ begin
     select data into plan from public.membership_plans where id = entry->>'planId';
     kind := coalesce(plan->>'kind', '');
     if kind in ('package', 'membership') and public.primary_access_open(entry, today) then
+      -- Non-session entries are copied through unchanged, including any
+      -- primary flag an older row might carry.
       key := case
         when nullif(entry->>'entryId', '') is not null then entry->>'entryId'
         else 'legacy:' || coalesce(entry->>'planId', '') || ':' || coalesce(entry->>'startDate', '') || ':' || coalesce(entry->>'paymentIntentId', entry->>'cashReceiptKey', '') || ':' || idx::text
@@ -661,9 +708,15 @@ begin
       where coalesce(e->>'status', '') = 'active'
     ) > 1
   loop
-    if public.sync_primary_membership(client_id) then
-      n := n + 1;
-    end if;
+    begin
+      if public.sync_primary_membership(client_id) then
+        n := n + 1;
+      end if;
+    exception when others then
+      insert into public.primary_switch_errors (client_id, source, error)
+      values (client_id, 'hourly', SQLERRM);
+      raise warning 'primary switch failed for %: %', client_id, SQLERRM;
+    end;
   end loop;
   return n;
 end;
@@ -679,7 +732,17 @@ begin
   if current_setting('app.syncing_primary', true) = '1' then
     return new;
   end if;
-  perform public.sync_primary_membership(new.profile_id);
+  begin
+    perform public.sync_primary_membership(new.profile_id);
+  exception when others then
+    begin
+      insert into public.primary_switch_errors (client_id, source, error)
+      values (new.profile_id, 'clients', SQLERRM);
+    exception when others then
+      null;
+    end;
+    raise warning 'primary switch failed for %: %', new.profile_id, SQLERRM;
+  end;
   return new;
 end;
 $$;
@@ -698,10 +761,30 @@ begin
   end if;
   client_id := coalesce(new.client_id, old.client_id);
   if client_id is not null then
-    perform public.sync_primary_membership(client_id);
+    begin
+      perform public.sync_primary_membership(client_id);
+    exception when others then
+      begin
+        insert into public.primary_switch_errors (client_id, source, error)
+        values (client_id, 'bookings', SQLERRM);
+      exception when others then
+        null;
+      end;
+      raise warning 'primary switch failed for %: %', client_id, SQLERRM;
+    end;
   end if;
   if tg_op = 'UPDATE' and old.client_id is distinct from new.client_id and old.client_id is not null then
-    perform public.sync_primary_membership(old.client_id);
+    begin
+      perform public.sync_primary_membership(old.client_id);
+    exception when others then
+      begin
+        insert into public.primary_switch_errors (client_id, source, error)
+        values (old.client_id, 'bookings', SQLERRM);
+      exception when others then
+        null;
+      end;
+      raise warning 'primary switch failed for %: %', old.client_id, SQLERRM;
+    end;
   end if;
   return coalesce(new, old);
 end;
@@ -765,6 +848,66 @@ exception when others then
 end;
 $$;
 
+-- Keep the live self-grant guard, and let this switch write through it.
+create or replace function public.prevent_membership_self_grant()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+declare
+  new_plan_price integer;
+begin
+  if current_setting('app.syncing_primary', true) = '1' then
+    return new;
+  end if;
+
+  if auth.role() = 'service_role' or public.current_user_role() in ('coach', 'owner') then
+    return new;
+  end if;
+
+  if new.stripe_customer_id is distinct from old.stripe_customer_id then
+    new.stripe_customer_id := old.stripe_customer_id;
+  end if;
+  if new.stripe_subscription_id is distinct from old.stripe_subscription_id then
+    new.stripe_subscription_id := old.stripe_subscription_id;
+  end if;
+
+  if new.has_outstanding_balance is distinct from old.has_outstanding_balance then
+    new.has_outstanding_balance := old.has_outstanding_balance;
+  end if;
+  if new.outstanding_balance_cents is distinct from old.outstanding_balance_cents then
+    new.outstanding_balance_cents := old.outstanding_balance_cents;
+  end if;
+  if new.outstanding_invoice_id is distinct from old.outstanding_invoice_id then
+    new.outstanding_invoice_id := old.outstanding_invoice_id;
+  end if;
+  if new.outstanding_invoice_url is distinct from old.outstanding_invoice_url then
+    new.outstanding_invoice_url := old.outstanding_invoice_url;
+  end if;
+  if new.outstanding_since is distinct from old.outstanding_since then
+    new.outstanding_since := old.outstanding_since;
+  end if;
+
+  if new.plans is distinct from old.plans then
+    new.plans := old.plans;
+  end if;
+
+  if new.membership_plan_id is distinct from old.membership_plan_id then
+    select coalesce((data->>'priceCents')::integer, 0) into new_plan_price
+      from public.membership_plans where id = new.membership_plan_id;
+
+    if old.stripe_subscription_id is not null or coalesce(new_plan_price, 0) > 0 then
+      new.membership_plan_id := old.membership_plan_id;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+revoke all on function public.prevent_membership_self_grant() from public, anon, authenticated;
+
 revoke all on function public.primary_access_open(jsonb, date) from public, anon, authenticated;
 revoke all on function public.primary_access_frozen(jsonb, date) from public, anon, authenticated;
 revoke all on function public.primary_entry_sessions_left(uuid, jsonb, integer) from public, anon, authenticated;
@@ -774,9 +917,18 @@ revoke all on function public.sync_primary_memberships() from public, anon, auth
 revoke all on function public.trg_sync_primary_on_client() from public, anon, authenticated;
 revoke all on function public.trg_sync_primary_on_booking() from public, anon, authenticated;
 revoke all on function public.gym_membership_cancel_notice() from public, anon, authenticated;
+revoke all on table public.primary_switch_errors from public, anon, authenticated;
 
 grant execute on function public.sync_primary_membership(uuid) to service_role;
 grant execute on function public.sync_primary_memberships() to service_role;
+grant all on table public.primary_switch_errors to service_role;
+
+-- Production default privileges grant EXECUTE on new functions, and full
+-- table rights, to anon and authenticated. Revoke those explicitly.
+do $$ begin
+  execute 'revoke maintain on table public.primary_switch_errors from public, anon, authenticated';
+exception when syntax_error or feature_not_supported then null;
+end $$;
 
 drop trigger if exists trg_sync_primary_on_client on public.clients;
 create trigger trg_sync_primary_on_client

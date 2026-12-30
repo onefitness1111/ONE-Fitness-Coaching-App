@@ -184,6 +184,10 @@ async function applyPaidRenewal(admin: any, clientRow: any, subscriptionId: stri
       .lt("date", period.start);
     const frozenPeriod = monthTouchedByFreeze(closed.start.slice(0, 7), prior, clientRow)
       || monthTouchedByFreeze(dayBeforeIso(period.start).slice(0, 7), prior, clientRow);
+    // The period write above can move the primary. Read the row again so
+    // this rollover does not put back the plans from before that write.
+    const { data: freshRow } = await admin.from("clients").select("plans").eq("profile_id", clientRow.profile_id).maybeSingle();
+    if (Array.isArray(freshRow?.plans)) plans = freshRow.plans;
     const current = (plans as any[]).find((e) => e?.subscriptionId === subscriptionId && e?.status === "active")
       ?? (plans as any[]).find((e) => e?.planId === prior.planId && e?.status === "active");
     if (!current) return;
