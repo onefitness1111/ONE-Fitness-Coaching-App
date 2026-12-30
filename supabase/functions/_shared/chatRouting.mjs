@@ -30,12 +30,13 @@ export const WINDOW_MS = 6 * 60 * 60 * 1000;
 
 export const BUSINESS_NAME = OWNER_DISPLAY_NAME;
 
-// The App Store page is app_config.app_store_url (checked Nov 27, 2026:
-// "One Fitness Marketplace" on the App Store). The Android app is not on
-// Google Play yet, so app_config.play_store_url is empty and the text
-// points Android phones at the website instead. The inbound handler reads
-// both from app_config on every text; these are only the fallbacks.
-export const APP_STORE_URL = "https://apps.apple.com/app/one-fitness-marketplace/id6811959585";
+// The App Store page is app_config.app_store_url. The live row may still
+// hold the previous listing; this fallback is the Coaching App page.
+// The Android app is not on Google Play yet, so app_config.play_store_url
+// is empty and the text points Android phones at the website instead.
+// The inbound handler reads both from app_config on every text; these
+// are only the fallbacks.
+export const APP_STORE_URL = "https://apps.apple.com/us/app/one-fitness-coaching-app/id6811959585";
 export const PLAY_STORE_URL = "";
 export const WEBSITE_URL = "https://www.onefitnessworkout.com";
 
@@ -148,16 +149,112 @@ function firstToken(value) {
   return String(value || "").trim().split(/\s+/)[0].replace(/[^a-zA-Z'-]/g, "").toLowerCase();
 }
 
-/**
- * A coach or the owner naming a client. Full name is case-insensitive.
- * A first name or a shorter piece matches only when one client fits.
- * @returns {{id: string, name: string} | null}
- */
-export function matchClientTag(body, clients) {
-  const list = (clients || [])
+function clientNameRows(clients) {
+  return (clients || [])
     .filter((c) => c && c.role === "client")
     .map((c) => ({ id: c.id, name: personName(c), key: coachNameKey(personName(c)) }))
     .filter((c) => c.key);
+}
+
+function clientInitials(name) {
+  const parts = String(name || "").trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "";
+  if (parts.length === 1) return parts[0];
+  const last = parts[parts.length - 1];
+  return `${parts[0]} ${last[0].toUpperCase()}`;
+}
+
+/** Drop the leading @Name. The delivered text is only what follows. */
+export function stripStaffClientTag(body, clientName) {
+  const source = String(body || "").trim();
+  if (!source.startsWith("@")) return source;
+  const tokens = source.slice(1).trim().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return "";
+  const nameKey = coachNameKey(clientName);
+  if (!nameKey) return tokens.slice(1).join(" ");
+  let consumed = 0;
+  let built = "";
+  while (consumed < tokens.length) {
+    const next = coachNameKey(built + tokens[consumed]);
+    if (!next) {
+      consumed += 1;
+      continue;
+    }
+    const first = consumed === 0;
+    const prefixOk = first && (nameKey.startsWith(next) || firstToken(clientName).startsWith(firstToken(tokens[0])));
+    if (next === nameKey || nameKey.startsWith(next) || prefixOk) {
+      built = next;
+      consumed += 1;
+      if (built === nameKey) break;
+      if (consumed < tokens.length && !nameKey.startsWith(coachNameKey(built + tokens[consumed]))) break;
+      continue;
+    }
+    break;
+  }
+  if (consumed === 0) consumed = 1;
+  return tokens.slice(consumed).join(" ");
+}
+
+/**
+ * Staff SMS replies must start with @Name. Full name, first name, or a
+ * unique prefix, case-insensitive.
+ * @returns {{ status: "missing"|"ok"|"ambiguous"|"unknown", id?: string, name?: string, rest?: string, candidates?: {id: string, name: string, label: string}[], query?: string }}
+ */
+export function matchStaffClientTag(body, clients) {
+  const source = String(body || "").trim();
+  if (!source.startsWith("@")) return { status: "missing" };
+  const afterRaw = source.slice(1);
+  const afterKey = coachNameKey(afterRaw);
+  const query = afterRaw.trim().split(/\s+/)[0] || "";
+  if (!afterKey) return { status: "missing" };
+  const list = clientNameRows(clients);
+
+  const full = list
+    .filter((c) => afterKey.startsWith(c.key))
+    .sort((a, b) => b.key.length - a.key.length || a.key.localeCompare(b.key));
+  let hit = null;
+  if (full.length === 1) hit = full[0];
+  else if (full.length > 1 && full[0].key.length > full[1].key.length) hit = full[0];
+  else if (full.length > 1) {
+    return {
+      status: "ambiguous",
+      query,
+      candidates: full.map((c) => ({ id: c.id, name: c.name, label: clientInitials(c.name) })),
+    };
+  }
+
+  if (!hit) {
+    const firstKey = coachNameKey((afterRaw.trim().split(/\s+/)[0] || ""));
+    const prefix = list.filter((c) =>
+      (firstKey && (c.key.startsWith(firstKey) || firstToken(c.name).startsWith(firstToken(afterRaw))))
+    );
+    if (prefix.length === 1) hit = prefix[0];
+    else if (prefix.length > 1) {
+      return {
+        status: "ambiguous",
+        query,
+        candidates: prefix.map((c) => ({ id: c.id, name: c.name, label: clientInitials(c.name) })),
+      };
+    }
+  }
+
+  if (!hit) return { status: "unknown", query };
+  return {
+    status: "ok",
+    id: hit.id,
+    name: hit.name,
+    rest: stripStaffClientTag(source, hit.name),
+  };
+}
+
+/**
+ * A coach or the owner naming a client. Full name is case-insensitive.
+ * A first name or a shorter piece matches only when one client fits.
+ * Staff SMS uses matchStaffClientTag, which also requires the @ at the start.
+ * @returns {{id: string, name: string} | null}
+ */
+export function matchClientTag(body, clients) {
+  const list = clientNameRows(clients);
   const source = String(body || "");
   for (let i = 0; i < source.length; i++) {
     if (source[i] !== "@") continue;
@@ -213,10 +310,23 @@ export function quoteMatches(storedBody, quote) {
   return body.endsWith(q);
 }
 
+/** Last 10 digits, or null when there are not enough digits to match. */
+export function smsPhoneKey(raw) {
+  const digits = String(raw || "").replace(/\D/g, "");
+  if (digits.length < 7) return null;
+  return digits.slice(-Math.min(10, digits.length));
+}
+
+/** Coach and owner. Clients are not staff, and neither is any other role. */
+export function isStaffRole(role) {
+  return role === "coach" || role === "owner";
+}
+
 /**
  * Several profiles can share a last-10. One match is used.
  * Several matches with exactly one client: that client (a coach must not
  * share a number with a client; if they do, the client wins and we say so).
+ * Several staff profiles and no client: staff, preferring the owner.
  * Otherwise we do not guess.
  */
 export function pickProfileForSms(matches) {
@@ -225,7 +335,56 @@ export function pickProfileForSms(matches) {
   if (rows.length === 1) return rows[0];
   const clients = rows.filter((row) => row.role === "client");
   if (clients.length === 1) return clients[0];
+  const staff = rows.filter((row) => isStaffRole(row.role));
+  if (clients.length === 0 && staff.length > 0) {
+    return staff.find((row) => row.role === "owner") || staff[0];
+  }
   return null;
+}
+
+/**
+ * Who an inbound number belongs to.
+ * Exactly one client keeps client behavior. Any owner/coach phone with no
+ * unique client is staff, including a number saved on several staff profiles.
+ */
+export function classifySmsSender(matches) {
+  const rows = matches || [];
+  if (rows.length === 0) return { kind: "unknown", profile: null, matches: rows };
+  const clients = rows.filter((row) => row.role === "client");
+  if (clients.length === 1) return { kind: "client", profile: clients[0], matches: rows };
+  if (clients.length > 1) return { kind: "unknown", profile: null, matches: rows };
+  const staff = rows.filter((row) => isStaffRole(row.role));
+  if (staff.length > 0) {
+    const profile = staff.find((row) => row.role === "owner") || staff[0];
+    return { kind: "staff", profile, matches: rows, staff };
+  }
+  if (rows.length === 1) return { kind: "member", profile: rows[0], matches: rows };
+  return { kind: "unknown", profile: null, matches: rows };
+}
+
+export function staffNeedNamePrompt(recentFirstNames) {
+  const names = [...new Set((recentFirstNames || []).map((n) => String(n || "").trim()).filter(Boolean))];
+  const example = names[0] || "Matthew";
+  let text = `Start your reply with @Name so we know who it's for (e.g. @${example} …).`;
+  if (names.length > 1) text += ` Recent: ${names.join(", ")}.`;
+  return text;
+}
+
+export function staffAmbiguousNamePrompt(candidates) {
+  const labels = (candidates || []).map((c) => c.label || clientInitials(c.name)).filter(Boolean);
+  if (labels.length === 0) return "That name matches more than one client. Reply with a clearer @Name.";
+  return `That name matches more than one client. Reply with a clearer @Name: ${labels.join(", ")}.`;
+}
+
+export function staffUnknownNamePrompt(query) {
+  const name = String(query || "").replace(/^@/, "").trim();
+  return name ? `No client named ${name} was found.` : "No client with that name was found.";
+}
+
+export function staffSentConfirmation(clientName, asName) {
+  const client = String(clientName || "").trim() || "the client";
+  const who = String(asName || "").trim() || BUSINESS_NAME;
+  return `Sent to ${client} as ${who}`;
 }
 
 function pairKey(a, b) {
@@ -236,11 +395,6 @@ let _seq = 1;
 function nextId(prefix) {
   _seq += 1;
   return `${prefix}-${_seq}`;
-}
-
-/** Coach and owner. Clients are not staff, and neither is any other role. */
-export function isStaffRole(role) {
-  return role === "coach" || role === "owner";
 }
 
 /**
@@ -359,6 +513,9 @@ export class ThreadBook {
     this.likes = [];
     this.outbox = [];
     this.leads = [];
+    // Client messages texted to a staff phone. A later staff @Name reply
+    // uses the newest row for that phone and client to pick the thread.
+    this.forwards = [];
     // Owner @CoachName tags: clientId -> { coachId, openedAt }. For 6 hours
     // the client's untagged texts go to that coach (sms_reply_routes).
     this.replyRoutes = new Map();
@@ -412,7 +569,10 @@ export class ThreadBook {
    * Existing threads and saved messages, so a new text can see the window.
    * @param {{ conversations?: any[], messages?: any[], replyRoutes?: any[] }} [seedData]
    */
-  seed({ conversations = [], messages = [], replyRoutes = [] } = {}) {
+  seed({ conversations = [], messages = [], replyRoutes = [], forwards = [] } = {}) {
+    for (const row of forwards) {
+      if (row?.clientId) this.forwards.push(row);
+    }
     for (const route of replyRoutes) {
       if (route?.clientId && route?.coachId) {
         this.replyRoutes.set(route.clientId, { coachId: route.coachId, openedAt: route.openedAt });
@@ -558,6 +718,90 @@ export class ThreadBook {
       return;
     }
     if (includeSms || clientToStaff(from, to)) this.textPerson(to, message.body);
+    if (from.role === "client" && isStaffRole(to.role)) {
+      this.recordForward({
+        staffPhone: to.phone,
+        staffProfileId: to.id,
+        clientId: from.id,
+        conversationKind: message.routedTo === "business" ? "business" : "coach",
+        coachId: message.routedTo === "business" ? null : (to.role === "coach" ? to.id : null),
+        at: message.at,
+      });
+    }
+  }
+
+  recordForward(row) {
+    const staffPhone = smsPhoneKey(row.staffPhone);
+    if (!staffPhone || !row.clientId) return;
+    this.forwards.push({
+      staffPhone,
+      staffProfileId: row.staffProfileId || null,
+      clientId: row.clientId,
+      conversationId: row.conversationId || null,
+      conversationKind: row.conversationKind === "coach" ? "coach" : "business",
+      coachId: row.coachId || null,
+      twilioSid: row.twilioSid || null,
+      at: row.at ?? Date.now(),
+    });
+  }
+
+  peopleOnPhone(phone) {
+    const key = smsPhoneKey(phone);
+    if (!key) return [];
+    return [...this.people.values()].filter((p) => smsPhoneKey(p.phone) === key);
+  }
+
+  recentForwardNames(phone, now) {
+    const key = smsPhoneKey(phone);
+    if (!key) return [];
+    const seen = new Set();
+    const names = [];
+    const rows = this.forwards
+      .filter((row) => row.staffPhone === key && windowOpen(row.at, now))
+      .sort((a, b) => b.at - a.at);
+    for (const row of rows) {
+      if (seen.has(row.clientId)) continue;
+      seen.add(row.clientId);
+      const client = this.people.get(row.clientId);
+      const first = String(client?.displayName || client?.name || "").trim().split(/\s+/)[0];
+      if (first) names.push(first);
+    }
+    return names;
+  }
+
+  lastForwardFor(phone, clientId) {
+    const key = smsPhoneKey(phone);
+    if (!key || !clientId) return null;
+    const rows = this.forwards
+      .filter((row) => row.staffPhone === key && row.clientId === clientId)
+      .sort((a, b) => b.at - a.at);
+    return rows[0] || null;
+  }
+
+  /**
+   * Who the staff reply is posted as, and which thread it lands in.
+   * Last forward to this phone for that client wins. Otherwise a coach
+   * thread only when this phone belongs to exactly one coach and that
+   * thread already exists. Else Business Chat.
+   */
+  staffReplyIdentity({ phone, clientId, staffMatches }) {
+    const last = this.lastForwardFor(phone, clientId);
+    if (last?.conversationKind === "coach" && last.coachId && this.people.get(last.coachId)?.role === "coach") {
+      return { sender: this.person(last.coachId), kind: "coach" };
+    }
+    if (last?.conversationKind === "business") {
+      const owner = this.owner();
+      if (owner) return { sender: owner, kind: "business" };
+    }
+    const coaches = (staffMatches || []).filter((p) => p.role === "coach");
+    if (coaches.length === 1) {
+      const coach = this.people.get(coaches[0].id);
+      if (coach && this.convoBetween(clientId, coach.id)) {
+        return { sender: coach, kind: "coach" };
+      }
+    }
+    const owner = this.owner();
+    return owner ? { sender: owner, kind: "business" } : null;
   }
 
   likeApp({ userId, messageId, reaction, now }) {
@@ -596,16 +840,22 @@ export class ThreadBook {
    */
   receiveSms({ fromId, text, now, phone }) {
     const before = this.outbox.length;
+    const phoneMatches = phone ? this.peopleOnPhone(phone) : [];
+    const idMatch = fromId && this.people.has(fromId) ? [this.person(fromId)] : [];
+    const matches = phoneMatches.length > 0 ? phoneMatches : idMatch;
+    const classified = classifySmsSender(matches);
+    const resolvedId = classified.profile?.id || fromId || null;
+
     // STOP / HELP / START from a number we don't know: answer the keyword,
     // never the signup text. Twilio also blocks that number after STOP.
-    const unknownKeyword = fromId ? null : keywordKind(text);
+    const unknownKeyword = resolvedId ? null : keywordKind(text);
     if (unknownKeyword === "stop" || unknownKeyword === "start") {
       return { kind: unknownKeyword, twiml: null, sms: [], routedTo: null };
     }
     if (unknownKeyword === "help") {
       return { kind: "help", twiml: HELP_TEXT, sms: [], routedTo: null };
     }
-    if (!fromId) {
+    if (!resolvedId) {
       this.leads.push({
         phone: phone || "",
         body: text,
@@ -621,22 +871,38 @@ export class ThreadBook {
 
     const keyword = keywordKind(text);
     if (keyword === "stop") {
-      const person = this.person(fromId);
-      person.optedOut = true;
-      person.hasConsent = false;
+      for (const row of matches.length ? matches : [this.person(resolvedId)]) {
+        const person = this.people.get(row.id);
+        if (!person) continue;
+        person.optedOut = true;
+        person.hasConsent = false;
+      }
       return { kind: "stop", twiml: null, sms: [], routedTo: null };
     }
     if (keyword === "help") {
       return { kind: "help", twiml: HELP_TEXT, sms: [], routedTo: null };
     }
     if (keyword === "start") {
-      const person = this.person(fromId);
-      person.optedOut = false;
-      person.hasConsent = true;
+      for (const row of matches.length ? matches : [this.person(resolvedId)]) {
+        const person = this.people.get(row.id);
+        if (!person) continue;
+        person.optedOut = false;
+        person.hasConsent = true;
+      }
       return { kind: "start", twiml: null, sms: [], routedTo: null };
     }
 
-    const from = this.person(fromId);
+    if (classified.kind === "staff") {
+      return this._receiveStaffSms({
+        text,
+        now,
+        phone: phone || classified.profile.phone,
+        staffMatches: classified.staff || matches.filter((p) => isStaffRole(p.role)),
+        before,
+      });
+    }
+
+    const from = this.person(resolvedId);
     // YES accepts the invite. It is not a chat message. A client who already
     // agreed, or who never got an invite, is saying yes to a person.
     if (
@@ -690,26 +956,11 @@ export class ThreadBook {
     }
 
     const blockedCoach = from.role === "coach" && this.textingOff.has(from.id);
-    if (from.role === "coach" && !blockedCoach) {
-      const clientTag = matchClientTag(text, this.clients());
-      if (clientTag && clientTag.id !== from.id) {
-        return this._deliverInbound(from, this.person(clientTag.id), text, now, "tag", before);
-      }
-      const recentClient = this.lastMessagedClient(from.id, now);
-      if (recentClient) {
-        return this._deliverInbound(from, recentClient, text, now, "active", before);
-      }
-    } else if (from.role !== "coach") {
+    if (from.role !== "coach") {
       const tagged = matchCoachTag(text, this.coaches());
       if (tagged && tagged.id !== from.id) {
         const coach = this.person(tagged.id);
         return this._deliverInbound(from, coach, text, now, "tag", before);
-      }
-      if (from.role === "owner") {
-        const clientTag = matchClientTag(text, this.clients());
-        if (clientTag) {
-          return this._deliverInbound(from, this.person(clientTag.id), text, now, "tag", before);
-        }
       }
       if (from.role === "client") {
         const routed = this.taggedCoachFor(from.id, now);
@@ -763,6 +1014,16 @@ export class ThreadBook {
     } else {
       this.textPerson(to, message.body);
     }
+    if (from.role === "client" && isStaffRole(to.role)) {
+      this.recordForward({
+        staffPhone: to.phone,
+        staffProfileId: to.id,
+        clientId: from.id,
+        conversationKind: message.routedTo === "business" ? "business" : "coach",
+        coachId: message.routedTo === "business" ? null : (to.role === "coach" ? to.id : (from.role === "coach" ? from.id : null)),
+        at: now,
+      });
+    }
     return {
       kind: how,
       message,
@@ -771,6 +1032,77 @@ export class ThreadBook {
       routedTo: message.routedTo,
       conversationKey: convo.key,
     };
+  }
+
+  _staffPrompt(kind, twiml, before) {
+    return { kind, message: null, sms: this.outbox.slice(before), twiml, routedTo: null };
+  }
+
+  /**
+   * Staff SMS: never a lead, never the signup text, never an AI/booking
+   * reply. A client message is sent only when the text starts with @Name.
+   */
+  _receiveStaffSms({ text, now, phone, staffMatches, before }) {
+    const tap = parseTapback(text);
+    if (tap) {
+      for (const staff of staffMatches) {
+        const active = this.activeConvos(staff.id, now);
+        const convo = active[0];
+        const hit = convo ? this.newestMatch(convo.key, tap.quote) : null;
+        if (hit) {
+          const activity = convo.lastActivityAt;
+          this.likes.push({
+            messageId: hit.id,
+            userId: staff.id,
+            reaction: tap.reaction,
+            source: "sms_tapback",
+            at: now,
+            channel: "sms",
+            direction: "inbound",
+            routedTo: hit.routedTo,
+          });
+          return {
+            kind: "like",
+            like: this.likes.at(-1),
+            message: hit,
+            sms: [],
+            windowReset: convo.lastActivityAt !== activity,
+            lastActivityAt: convo.lastActivityAt,
+            routedTo: hit.routedTo,
+          };
+        }
+      }
+    }
+
+    const tagged = matchStaffClientTag(text, this.clients());
+    if (tagged.status === "missing") {
+      return this._staffPrompt("staff-need-name", staffNeedNamePrompt(this.recentForwardNames(phone, now)), before);
+    }
+    if (tagged.status === "ambiguous") {
+      return this._staffPrompt("staff-ambiguous", staffAmbiguousNamePrompt(tagged.candidates), before);
+    }
+    if (tagged.status !== "ok") {
+      return this._staffPrompt("staff-unknown", staffUnknownNamePrompt(tagged.query), before);
+    }
+    if (!tagged.rest) {
+      return this._staffPrompt("staff-need-name", staffNeedNamePrompt(this.recentForwardNames(phone, now)), before);
+    }
+
+    const identity = this.staffReplyIdentity({ phone, clientId: tagged.id, staffMatches });
+    if (!identity) {
+      return this._staffPrompt("staff-unknown", staffUnknownNamePrompt(tagged.query), before);
+    }
+    if (identity.sender.role === "coach" && this.textingOff.has(identity.sender.id)) {
+      return this._staffPrompt("staff-texting-off", COACH_TEXTING_OFF_TEXT, before);
+    }
+
+    const client = this.person(tagged.id);
+    const delivered = this._deliverInbound(identity.sender, client, tagged.rest, now, "staff-reply", before);
+    const asName = identity.kind === "coach" ? identity.sender.displayName : BUSINESS_NAME;
+    delivered.twiml = staffSentConfirmation(client.displayName, asName);
+    delivered.asName = asName;
+    delivered.clientName = client.displayName;
+    return delivered;
   }
 }
 

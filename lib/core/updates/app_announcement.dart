@@ -6,7 +6,7 @@ import "app_update.dart";
 
 /// Live App Store listing used when the owner has not saved a real link.
 const kDefaultAppStoreUrl =
-    "https://apps.apple.com/app/one-fitness-marketplace/id6811959585";
+    "https://apps.apple.com/us/app/one-fitness-coaching-app/id6811959585";
 
 const kAnnouncementSkipPrefix = "app_update_announcement_skipped_";
 

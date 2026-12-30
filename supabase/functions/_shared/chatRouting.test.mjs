@@ -9,8 +9,11 @@ import {
   leadReply,
   matchCoachTag,
   matchClientTag,
+  matchStaffClientTag,
   parseTapback,
   pickProfileForSms,
+  classifySmsSender,
+  stripStaffClientTag,
   canText,
   clientToStaff,
   hasSmsConsent,
@@ -97,11 +100,12 @@ test("5. back-and-forth resets the 6 hours from the latest message", () => {
   // It only stays with the coach because the reply restarted the window.
   const second = book.receiveSms({
     fromId: "chris",
-    text: "Gate's open",
+    text: "@Sam Gate's open",
     now: T0 + 5 * 60 * MIN + WINDOW_MS - MIN,
   });
-  assert.equal(second.kind, "active");
+  assert.equal(second.kind, "staff-reply");
   assert.equal(second.sms[0].toId, "sam");
+  assert.equal(second.message.raw, "Gate's open");
   const expired = book.receiveSms({
     fromId: "sam",
     text: "Hello?",
@@ -179,16 +183,15 @@ test("10. after STOP there is no text, but the app thread still works", () => {
   assert.equal(fromSam.sms[0].toId, "chris");
 });
 
-test("11. a coach's untagged text goes to their newest active conversation", () => {
+test("11. a coach's untagged text is not sent; they must start with @Name", () => {
   const book = gym();
   book.sendApp({ fromId: "chris", toId: "bob", text: "Bring shoes", now: T0 });
   book.sendApp({ fromId: "chris", toId: "sam", text: "See you at 6", now: T0 + 30 * MIN });
   const text = book.receiveSms({ fromId: "chris", text: "Running five late", now: T0 + 50 * MIN });
-  assert.equal(text.kind, "active");
-  assert.equal(text.message.senderId, "chris");
-  assert.equal(text.message.body, "Coach Chris: Running five late");
-  assert.equal(text.sms[0].toId, "sam");
-  assert.equal(text.routedTo, "conversation");
+  assert.equal(text.kind, "staff-need-name");
+  assert.equal(text.message, null);
+  assert.match(text.twiml, /Start your reply with @Name/);
+  assert.equal(text.sms.some((row) => row.toId === "sam" || row.toId === "bob"), false);
 });
 
 test("the window is closed at exactly 6 hours", () => {
@@ -235,7 +238,7 @@ test("an unknown number gets the signup text and the owner gets a notice", () =>
   const lead = book.receiveSms({ fromId: null, phone: "+15559990000", text: "Do you have openings?", now: T0 });
   assert.equal(lead.kind, "lead");
   assert.match(lead.twiml, /not a ONE Fitness | Coaching App client yet/);
-  assert.match(lead.twiml, /https:\/\/apps\.apple\.com\/app\/one-fitness-marketplace\/id6811959585/);
+  assert.match(lead.twiml, /https:\/\/apps\.apple\.com\/us\/app\/one-fitness-coaching-app\/id6811959585/);
   assert.equal(/APP_STORE_LINK|GOOGLE_PLAY_LINK/.test(lead.twiml), false);
   // Not on Google Play yet: Android phones get the website.
   assert.match(lead.twiml, /Android: https:\/\/www\.onefitnessworkout\.com/);
@@ -333,13 +336,13 @@ test("a coach with texting off cannot relay a text to a client through the busin
   const book = gym();
   book.textingOff.add("chris");
   book.sendApp({ fromId: "chris", toId: "sam", text: "See you at 6", now: T0, includeSms: false });
-  for (const text of ["@Sam running late", "running late"]) {
-    const sent = book.receiveSms({ fromId: "chris", text, now: T0 + 10 * MIN });
-    assert.ok(["fallthrough", "active"].includes(sent.kind), text);
-    assert.equal(sent.sms.some((row) => row.toId === "sam"), false, text);
-    assert.equal(sent.sms[0].toId, "owner");
-    assert.match(sent.twiml, /Texting clients is turned off/);
-  }
+  const untagged = book.receiveSms({ fromId: "chris", text: "running late", now: T0 + 10 * MIN });
+  assert.equal(untagged.kind, "staff-need-name");
+  assert.equal(untagged.sms.some((row) => row.toId === "sam"), false);
+  const tagged = book.receiveSms({ fromId: "chris", text: "@Sam running late", now: T0 + 11 * MIN });
+  assert.equal(tagged.kind, "staff-texting-off");
+  assert.equal(tagged.sms.some((row) => row.toId === "sam"), false);
+  assert.match(tagged.twiml, /Texting clients is turned off/);
 });
 
 test("the owner can tag a coach in Business Chat to pass the message along", () => {
@@ -376,7 +379,13 @@ test("two profiles on one number are not guessed, unless exactly one is a client
     pickProfileForSms([{ id: "c", role: "coach" }, { id: "s", role: "client" }]).id,
     "s",
   );
-  assert.equal(pickProfileForSms([{ id: "a", role: "coach" }, { id: "b", role: "coach" }]), null);
+  assert.equal(pickProfileForSms([{ id: "a", role: "coach" }, { id: "b", role: "coach" }]).role, "coach");
+  assert.equal(
+    pickProfileForSms([{ id: "owner", role: "owner" }, { id: "chris", role: "coach" }]).id,
+    "owner",
+  );
+  assert.equal(classifySmsSender([{ id: "owner", role: "owner" }, { id: "chris", role: "coach" }]).kind, "staff");
+  assert.equal(classifySmsSender([{ id: "c", role: "coach" }, { id: "s", role: "client" }]).kind, "client");
 });
 
 test("a saved thread is what a later text and a tapback attach to", () => {
@@ -423,17 +432,21 @@ test("a coach's @Client Name reaches that client, and the text is prefixed with 
     optedOut: false,
     coachName: "",
   });
+  book.sendApp({ fromId: "chris", toId: "alex", text: "Hi Alex", now: T0 - MIN, includeSms: false });
   const tagged = book.receiveSms({ fromId: "chris", text: "@Alex Johnson on my way", now: T0 });
-  assert.equal(tagged.kind, "tag");
+  assert.equal(tagged.kind, "staff-reply");
   assert.equal(tagged.sms[0].toId, "alex");
-  assert.equal(tagged.message.body, "Coach Chris: @Alex Johnson on my way");
+  assert.equal(tagged.message.body, "Coach Chris: on my way");
   assert.equal(tagged.message.body.includes("Christopher"), false);
   const lower = book.receiveSms({ fromId: "chris", text: "@alex johnson thanks", now: T0 + MIN });
   assert.equal(lower.sms[0].toId, "alex");
+  assert.equal(lower.message.raw, "thanks");
   const cold = new ThreadBook([...book.people.values()].map((p) => ({ ...p })));
   const ambiguous = cold.receiveSms({ fromId: "chris", text: "@Alex which room?", now: T0 });
-  assert.equal(ambiguous.kind, "fallthrough");
-  assert.equal(ambiguous.routedTo, "business");
+  assert.equal(ambiguous.kind, "staff-ambiguous");
+  assert.equal(ambiguous.message, null);
+  assert.match(ambiguous.twiml, /Alex J/);
+  assert.match(ambiguous.twiml, /Alex S/);
   const onlySam = new ThreadBook([
     { id: "chris", role: "coach", displayName: "Coach Chris", coachName: "Coach Chris", phone: "+15551110001", hasConsent: true },
     { id: "sam", role: "client", displayName: "Sam Rivera", phone: "+15551110002", hasConsent: true },
@@ -441,29 +454,25 @@ test("a coach's @Client Name reaches that client, and the text is prefixed with 
   ]);
   const first = onlySam.receiveSms({ fromId: "chris", text: "@Sam ready", now: T0 });
   assert.equal(first.sms[0].toId, "sam");
+  assert.equal(first.message.raw, "ready");
 });
 
-test("a coach with no tag texts the client they last messaged inside 6 hours, otherwise the business", () => {
+test("a coach with no tag is asked for @Name and is not sent to the last client", () => {
   const book = gym();
   book.sendApp({ fromId: "chris", toId: "sam", text: "See you at 6", now: T0 });
   book.sendApp({ fromId: "chris", toId: "owner", text: "Question for the desk", now: T0 + 40 * MIN });
   const follow = book.receiveSms({ fromId: "chris", text: "Still on for 6", now: T0 + 50 * MIN });
-  assert.equal(follow.kind, "active");
-  assert.equal(follow.sms[0].toId, "sam");
-  const later = book.receiveSms({
-    fromId: "chris",
-    text: "Hello?",
-    now: T0 + 50 * MIN + WINDOW_MS,
-  });
-  assert.equal(later.kind, "fallthrough");
-  assert.equal(later.routedTo, "business");
+  assert.equal(follow.kind, "staff-need-name");
+  assert.equal(follow.message, null);
+  assert.equal(follow.sms.some((row) => row.toId === "sam"), false);
 });
 
 test("the owner can tag a client by name", () => {
   const book = gym();
   const sent = book.receiveSms({ fromId: "owner", text: "@Sam the desk got your note", now: T0 });
-  assert.equal(sent.kind, "tag");
+  assert.equal(sent.kind, "staff-reply");
   assert.equal(sent.sms[0].toId, "sam");
+  assert.equal(sent.message.raw, "the desk got your note");
   assert.equal(sent.message.body.startsWith(`${BUSINESS_NAME}:`), true);
 });
 
@@ -842,4 +851,163 @@ test("with invites off, a staff message to someone who never answered is held an
   assert.equal(sent.sms.length, 0);
   assert.equal(sent.message.smsPending, true);
   assert.equal(book.person("sam").inviteSentAt, null);
+});
+
+function sharedStaffGym() {
+  const book = gym();
+  book.person("chris").phone = "+15551235455";
+  book.people.set("matthew", {
+    id: "matthew",
+    role: "client",
+    displayName: "Matthew Hale",
+    phone: "+15551110022",
+    hasConsent: true,
+    optedOut: false,
+    coachName: "",
+  });
+  return book;
+}
+
+test("staff phone on 2 profiles with @Name is delivered plus confirmation, never a lead", () => {
+  const book = sharedStaffGym();
+  const sent = book.receiveSms({
+    fromId: null,
+    phone: "+15551235455",
+    text: "@Matthew see you at 6",
+    now: T0,
+  });
+  assert.equal(sent.kind, "staff-reply");
+  assert.equal(sent.message.raw, "see you at 6");
+  assert.equal(sent.sms[0].toId, "matthew");
+  assert.equal(sent.twiml, "Sent to Matthew Hale as ONE Fitness | Coaching App");
+  assert.equal(book.leads.length, 0);
+  assert.equal(/not a .* client yet/.test(sent.twiml), false);
+});
+
+test("staff phone with no @Name gets a prompt and is not treated as a lead", () => {
+  const book = sharedStaffGym();
+  book.receiveSms({ fromId: "matthew", text: "Can we move to 7?", now: T0, phone: "+15551110022" });
+  const reply = book.receiveSms({
+    fromId: null,
+    phone: "+15551235455",
+    text: "Yes, 7 works",
+    now: T0 + MIN,
+  });
+  assert.equal(reply.kind, "staff-need-name");
+  assert.equal(reply.message, null);
+  assert.match(reply.twiml, /Start your reply with @Name/);
+  assert.match(reply.twiml, /Matthew/);
+  assert.equal(book.leads.length, 0);
+  assert.equal(reply.sms.some((row) => row.toId === "matthew"), false);
+});
+
+test("an ambiguous staff @Name lists candidates and does not send", () => {
+  const book = sharedStaffGym();
+  book.people.set("alex", {
+    id: "alex",
+    role: "client",
+    displayName: "Alex Johnson",
+    phone: "+15551110009",
+    hasConsent: true,
+    optedOut: false,
+    coachName: "",
+  });
+  book.people.set("alex2", {
+    id: "alex2",
+    role: "client",
+    displayName: "Alex Smith",
+    phone: "+15551110008",
+    hasConsent: true,
+    optedOut: false,
+    coachName: "",
+  });
+  const reply = book.receiveSms({
+    fromId: null,
+    phone: "+15551235455",
+    text: "@Alex which room?",
+    now: T0,
+  });
+  assert.equal(reply.kind, "staff-ambiguous");
+  assert.equal(reply.message, null);
+  assert.match(reply.twiml, /Alex J/);
+  assert.match(reply.twiml, /Alex S/);
+  assert.equal(book.messages.length, 0);
+});
+
+test("staff reply identity follows the last forward: coach thread vs Business Chat", () => {
+  const book = sharedStaffGym();
+  book.sendApp({ fromId: "matthew", toId: "chris", text: "Coach question", now: T0, includeSms: true });
+  const coachReply = book.receiveSms({
+    fromId: null,
+    phone: "+15551235455",
+    text: "@Matthew see you then",
+    now: T0 + MIN,
+  });
+  assert.equal(coachReply.kind, "staff-reply");
+  assert.equal(coachReply.message.senderId, "chris");
+  assert.equal(coachReply.routedTo, "conversation");
+  assert.equal(coachReply.twiml, "Sent to Matthew Hale as Coach Chris");
+
+  book.sendApp({ fromId: "matthew", toId: "owner", text: "Desk question", now: T0 + 2 * MIN, includeSms: true });
+  const deskReply = book.receiveSms({
+    fromId: null,
+    phone: "+15551235455",
+    text: "@Matthew the desk has it",
+    now: T0 + 3 * MIN,
+  });
+  assert.equal(deskReply.message.senderId, "owner");
+  assert.equal(deskReply.routedTo, "business");
+  assert.equal(deskReply.twiml, "Sent to Matthew Hale as ONE Fitness | Coaching App");
+});
+
+test("client phones keep the current client behavior", () => {
+  const book = gym();
+  book.sendApp({ fromId: "chris", toId: "sam", text: "See you at 6", now: T0 });
+  const reply = book.receiveSms({ fromId: "sam", phone: "+15551110002", text: "On my way", now: T0 + MIN });
+  assert.equal(reply.kind, "active");
+  assert.equal(reply.message.senderId, "sam");
+  assert.equal(reply.sms[0].toId, "chris");
+});
+
+test("an unknown phone is still a lead", () => {
+  const book = gym();
+  const lead = book.receiveSms({ fromId: null, phone: "+15559990000", text: "Do you have openings?", now: T0 });
+  assert.equal(lead.kind, "lead");
+  assert.match(lead.twiml, /not a ONE Fitness \| Coaching App client yet/);
+  assert.equal(book.leads.length, 1);
+});
+
+test("an unknown staff @Name says no client was found", () => {
+  const book = sharedStaffGym();
+  const reply = book.receiveSms({
+    fromId: null,
+    phone: "+15551235455",
+    text: "@Jordan hello",
+    now: T0,
+  });
+  assert.equal(reply.kind, "staff-unknown");
+  assert.match(reply.twiml, /No client named Jordan was found/);
+  assert.equal(reply.message, null);
+});
+
+test("staff STOP and START still apply on a shared staff phone", () => {
+  const book = sharedStaffGym();
+  const stop = book.receiveSms({ fromId: null, phone: "+15551235455", text: "STOP", now: T0 });
+  assert.equal(stop.kind, "stop");
+  assert.equal(book.person("owner").optedOut, true);
+  assert.equal(book.person("chris").optedOut, true);
+  const start = book.receiveSms({ fromId: null, phone: "+15551235455", text: "START", now: T0 + MIN });
+  assert.equal(start.kind, "start");
+  assert.equal(book.person("owner").optedOut, false);
+  assert.equal(book.person("chris").optedOut, false);
+});
+
+test("staff @Name matching strips the tag and accepts a unique prefix", () => {
+  const clients = [
+    { id: "matthew", role: "client", displayName: "Matthew Hale" },
+    { id: "sam", role: "client", displayName: "Sam Rivera" },
+  ];
+  assert.equal(matchStaffClientTag("@Matt on my way", clients).id, "matthew");
+  assert.equal(stripStaffClientTag("@Matthew Hale on my way", "Matthew Hale"), "on my way");
+  assert.equal(matchStaffClientTag("hello @Matthew", clients).status, "missing");
 });
