@@ -51,6 +51,8 @@ class ClientPlanEnrollment {
     this.billingPeriodInvoiceId,
     this.sessionsRemainingAtExpiry,
     this.maxSessionsOverrideBeforeExpiry,
+    this.startedAt,
+    this.legacyPlanCount = false,
   });
 
   final String planId;
@@ -172,6 +174,15 @@ class ClientPlanEnrollment {
   /// set [maxSessionsOverride] to 0. Null until that job has run.
   final int? maxSessionsOverrideBeforeExpiry;
 
+  /// When this purchase started, as an ISO timestamp. Used so a second
+  /// purchase on the same day does not inherit the earlier one's sessions.
+  final String? startedAt;
+
+  /// True on a package that was already held when per-purchase counting
+  /// began. Those rows keep the previous plan-wide count so the remaining
+  /// number does not jump.
+  final bool legacyPlanCount;
+
   /// True when [today] ("YYYY-MM-DD") is in the freeze or the held-sessions
   /// resume window. Held sessions stay in force from [frozenFrom] (or
   /// [heldFrom] when the freeze start was not stored) until [heldUntil].
@@ -246,6 +257,8 @@ class ClientPlanEnrollment {
         billingPeriodInvoiceId: clearBillingPeriod ? billingPeriodInvoiceId : (billingPeriodInvoiceId ?? this.billingPeriodInvoiceId),
         sessionsRemainingAtExpiry: sessionsRemainingAtExpiry,
         maxSessionsOverrideBeforeExpiry: maxSessionsOverrideBeforeExpiry,
+        startedAt: startedAt,
+        legacyPlanCount: legacyPlanCount,
       );
 
   Map<String, dynamic> toJson() => {
@@ -283,5 +296,7 @@ class ClientPlanEnrollment {
         if (billingPeriodInvoiceId != null) "billingPeriodInvoiceId": billingPeriodInvoiceId,
         if (sessionsRemainingAtExpiry != null) "sessionsRemainingAtExpiry": sessionsRemainingAtExpiry,
         if (maxSessionsOverrideBeforeExpiry != null) "maxSessionsOverrideBeforeExpiry": maxSessionsOverrideBeforeExpiry,
+        if (startedAt != null && startedAt!.isNotEmpty) "startedAt": startedAt,
+        if (legacyPlanCount) "legacyPlanCount": true,
       };
 }

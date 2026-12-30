@@ -2670,6 +2670,8 @@ class SupabaseService {
       billingPeriodInvoiceId: p["billingPeriodInvoiceId"] as String?,
       sessionsRemainingAtExpiry: _asInt(p["sessionsRemainingAtExpiry"]),
       maxSessionsOverrideBeforeExpiry: _asInt(p["maxSessionsOverrideBeforeExpiry"]),
+      startedAt: p["startedAt"] as String?,
+      legacyPlanCount: p["legacyPlanCount"] == true,
     );
 
   /// Every entry of a `clients.plans` value, skipping anything malformed.
@@ -7949,6 +7951,7 @@ class SupabaseService {
       planId: row["plan_id"] as String?,
       durationMin: _asInt(row["duration_min"]) ?? 60,
       countsTowardPay: row["counts_toward_pay"] as bool? ?? true,
+      createdAt: row["created_at"]?.toString(),
       status: row["cancelled_at"] != null ? "cancelled" : "confirmed",
     );
   }

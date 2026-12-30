@@ -204,6 +204,7 @@ export function addPurchaseBesideProcessing(plans, { planId, key, sessions, toda
     planId,
     status: "active",
     startDate: today || new Date().toISOString().slice(0, 10),
+    startedAt: new Date().toISOString(),
     entryId: newEntryId(),
   };
   if (sessionsAdded > 0) fresh.maxSessionsOverride = sessionsAdded;
@@ -234,6 +235,7 @@ function freshEnrollment(spec) {
     planId: spec.planId,
     status: "active",
     startDate: spec.today,
+    startedAt: new Date().toISOString(),
   };
   if (spec.termMonths != null) row.termMonths = spec.termMonths;
   if (spec.subscriptionId) row.subscriptionId = spec.subscriptionId;

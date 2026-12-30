@@ -206,6 +206,30 @@ Map<String, _Count> _assignBookings({
       if (!inPeriod) continue;
     }
     final sticky = claimed[booking.id];
+    if (sticky == null && group.first.plan.kind == PlanKind.package) {
+      final openNew = group.where((row) => !row.entry.legacyPlanCount && (row.entry.startedAt ?? "").isNotEmpty);
+      if (openNew.isNotEmpty) {
+        final created = DateTime.tryParse(booking.createdAt ?? "");
+        final belongs = openNew.any((row) {
+          final started = DateTime.tryParse(row.entry.startedAt!);
+          if (started == null) return true;
+          if (created != null) return !created.isBefore(started);
+          return booking.date.compareTo(row.entry.startDate) >= 0;
+        });
+        final heldByClosed = info.plans.any((entry) {
+          if (entry.planId != booking.planId || entry.status == "active") return false;
+          final started = DateTime.tryParse(entry.startedAt ?? "");
+          if (created == null || started == null) {
+            return entry.startDate.isNotEmpty && booking.date.compareTo(entry.startDate) >= 0 && booking.date.compareTo(group.first.entry.startDate) < 0;
+          }
+          return !created.isBefore(started) && openNew.every((row) {
+            final openStart = DateTime.tryParse(row.entry.startedAt ?? "");
+            return openStart == null || created.isBefore(openStart);
+          });
+        });
+        if (!belongs || heldByClosed) continue;
+      }
+    }
     final key = sticky ?? _pickKey(group, counts, primaryKey, booking.date);
     final count = counts[key];
     if (count == null) continue;
@@ -226,6 +250,9 @@ String _pickKey(
     final start = row.entry.startDate;
     return start.isEmpty || start.compareTo(date) <= 0;
   }
+
+  // A purchase stamped after go-live does not take a booking created before it.
+  // Rows marked legacyPlanCount keep the previous plan-wide count.
 
   bool room(String key) {
     final count = counts[key]!;

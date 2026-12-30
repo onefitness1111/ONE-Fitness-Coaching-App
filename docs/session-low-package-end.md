@@ -46,6 +46,16 @@ The hourly session scan also dismisses an open Renew now or discount card when t
 
 `session_alert_skip_repeat_low_email()` returns true. On the first runs, a package at 1 or 2 left does not send the extra low-session email when that purchase already has a `package_full` or `package_discount` notice. Change the function to `select false` to send that email.
 
+## Package counts after a rebuy
+
+Live `sessions_consumed` and `sessions_toward_booking_limit` count every booking on the client and plan id. After an earlier package ends or is cancelled, those sessions still reduce the new package. `client_plan_allowance` returns the allowance; it does not count bookings. The app paths `_planBookings` and `_assignBookings`, and `package-renewal-alerts`, use the same plan-wide count.
+
+`20261230233000_package_entry_session_count.sql` changes those two live count functions. Membership windows stay the same. Every package entry already on a profile is stamped `legacyPlanCount`, so today's remaining number stays. A purchase after go-live gets `startedAt` and counts bookings created at or after that timestamp.
+
+Installed app builds that do not know `startedAt` still count every booking on the plan. After a rebuy they can show fewer sessions left than the server. Booking on the server follows the new count. Ship an app build before relying on the phone display.
+
+Do not rewrite a current override to "correct" a rebuy. The owner decides that separately.
+
 ## Go live, only after the owner says yes
 
 1. Save the live definitions of `client_plan_allowance`, `sessions_consumed`, and `enrollment_session_allowance`, the `client_notices` constraint, and the deployed `package-renewal-alerts` source.

@@ -5,6 +5,8 @@
 \ir session_low_live_schema.sql
 \ir ../migrations/20261230220000_session_low_and_package_end.sql
 \ir ../migrations/20261230220000_session_low_and_package_end.sql
+\ir ../migrations/20261230233000_package_entry_session_count.sql
+\ir ../migrations/20261230233000_package_entry_session_count.sql
 
 insert into public.profiles (id, role, name) values
   ('00000000-0000-0000-0000-0000000000c1', 'client', 'Test Client'),
@@ -263,6 +265,27 @@ do $$
 begin
   if (select membership_plan_id from public.clients where profile_id = '00000000-0000-0000-0000-0000000000c5') is distinct from 'pkg36' then
     raise exception 'present sync_primary_membership should be reused';
+  end if;
+end $$;
+
+-- A later purchase of the same package does not inherit the earlier sessions.
+insert into public.profiles (id, role, name) values
+  ('00000000-0000-0000-0000-0000000000c7', 'client', 'Rebuy Client');
+insert into public.membership_plans (id, data) values
+  ('pack8', '{"kind":"package","name":"8 pack","maxSessions":8}')
+on conflict (id) do nothing;
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('00000000-0000-0000-0000-0000000000c7', 'pack8',
+   '[{"planId":"pack8","status":"ended","startDate":"2026-11-08","startedAt":"2026-11-08T00:00:00Z","maxSessionsOverride":8},{"planId":"pack8","status":"active","startDate":"2026-12-07","startedAt":"2026-12-07T20:40:00Z","maxSessionsOverride":8}]');
+insert into public.bookings (client_id, date, slot_min, plan_id, attendance_status, created_at) values
+  ('00000000-0000-0000-0000-0000000000c7', '2026-11-09', 600, 'pack8', 'checked-in', '2026-11-09T18:00:00Z'),
+  ('00000000-0000-0000-0000-0000000000c7', '2026-12-07', 600, 'pack8', 'checked-in', '2026-12-07T18:10:00Z'),
+  ('00000000-0000-0000-0000-0000000000c7', '2026-12-14', 600, 'pack8', 'checked-in', '2026-12-14T18:00:00Z');
+do $$
+begin
+  if public.sessions_consumed('00000000-0000-0000-0000-0000000000c7', 'pack8') <> 1 then
+    raise exception 'rebuy should count only the session after the new purchase, got %',
+      public.sessions_consumed('00000000-0000-0000-0000-0000000000c7', 'pack8');
   end if;
 end $$;
 

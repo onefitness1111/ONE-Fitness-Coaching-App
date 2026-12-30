@@ -43,7 +43,8 @@ create table public.bookings (
   plan_id text,
   attendance_status text,
   cancelled_at timestamptz,
-  is_physical_assessment boolean default false
+  is_physical_assessment boolean default false,
+  created_at timestamptz not null default now()
 );
 create table public.client_notices (
   id uuid primary key default gen_random_uuid(),

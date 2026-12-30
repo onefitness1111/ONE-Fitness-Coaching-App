@@ -528,6 +528,14 @@ begin
       and b.plan_id not like 'single:%'
     order by b.date, b.slot_min, b.id
   loop
+    if to_regprocedure('public.package_booking_counts_now(uuid,text,uuid)') is not null
+       and exists (
+         select 1 from public.membership_plans mp
+         where mp.id = booking.plan_id and coalesce(mp.data->>'kind', '') = 'package'
+       )
+       and not public.package_booking_counts_now(p_client, booking.plan_id, booking.id::uuid) then
+      continue;
+    end if;
     chosen := claimed ->> booking.id;
     if chosen is null then
       if exists (

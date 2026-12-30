@@ -258,6 +258,19 @@ Iterable<Booking> _planBookings(ClientInfo info, MembershipPlan plan, List<Booki
       b.status != "cancelled" &&
       b.planId == plan.id &&
       !b.planId!.startsWith("single:"));
+  if (plan.kind == PlanKind.package) {
+    final enrollment = activeEnrollment(info, plan.id);
+    if (enrollment != null && !enrollment.legacyPlanCount && (enrollment.startedAt ?? "").isNotEmpty) {
+      final started = DateTime.tryParse(enrollment.startedAt!);
+      if (started != null) {
+        return mine.where((b) {
+          final created = DateTime.tryParse(b.createdAt ?? "");
+          if (created != null) return !created.isBefore(started);
+          return b.date.compareTo(enrollment.startDate) >= 0;
+        });
+      }
+    }
+  }
   if (plan.kind == PlanKind.membership) {
     final today = isoTodayPacific();
     // After a freeze, sessions held from it are used from its end day until

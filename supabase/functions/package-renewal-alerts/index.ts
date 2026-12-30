@@ -107,7 +107,7 @@ serve(async (req) => {
 
     const { data: bookingRows, error: bookingErr } = await admin
       .from("bookings")
-      .select("client_id, plan_id, attendance_status, is_physical_assessment")
+      .select("client_id, plan_id, attendance_status, is_physical_assessment, created_at")
       .in("client_id", ids)
       .in("attendance_status", ["checked-in", "no-show"])
       .is("cancelled_at", null);
@@ -149,7 +149,16 @@ serve(async (req) => {
           month: client.session_count_override_month ?? null,
           applies: client.membership_plan_id === held.planId,
         });
-        const remaining = Math.max(0, max - (used.get(`${clientId}|${held.planId}`) || 0));
+        const legacy = held.enrollment?.legacyPlanCount === true || !held.enrollment?.startedAt;
+        const startedAt = legacy ? null : Date.parse(String(held.enrollment.startedAt));
+        let usedHere = 0;
+        for (const b of bookingRows || []) {
+          if (b.is_physical_assessment) continue;
+          if (String(b.client_id) !== clientId || String(b.plan_id || "") !== held.planId) continue;
+          if (startedAt && b.created_at && Date.parse(String(b.created_at)) < startedAt) continue;
+          usedHere += 1;
+        }
+        const remaining = Math.max(0, max - (legacy ? (used.get(`${clientId}|${held.planId}`) || 0) : usedHere));
         // At 0 the used-up notice (push, home card, and email) is sent by
         // session-low-alerts. This reminder stays the 1- and 2-left offer.
         if (remaining === 0) continue;
