@@ -181,6 +181,7 @@ create trigger gym_membership_cancel_notice
   for each row execute function public.gym_membership_cancel_notice();
 
 \i supabase/migrations/20261230194500_primary_follows_sessions.sql
+update public.session_feature_flags set primary_switch_enabled = true;
 
 insert into public.membership_plans (id, data) values
   ('pack20', '{"kind":"package","name":"20","maxSessions":20}'),

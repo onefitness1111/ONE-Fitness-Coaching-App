@@ -25,6 +25,29 @@
 -- Safe to run more than once. Nothing is dropped.
 
 alter table public.client_notices add column if not exists cycle_key text;
+alter table public.client_notices add column if not exists entry_key text not null default '';
+
+create table if not exists public.session_feature_flags (
+  id boolean primary key default true check (id),
+  primary_switch_enabled boolean not null default false,
+  session_low_alerts_enabled boolean not null default false,
+  alerts_enabled_at timestamptz,
+  alerts_first_run_done boolean not null default false
+);
+insert into public.session_feature_flags (id) values (true) on conflict (id) do nothing;
+
+create or replace function public.session_low_alerts_are_on()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select coalesce((select session_low_alerts_enabled from public.session_feature_flags where id), false);
+$$;
+
+revoke all on function public.session_low_alerts_are_on() from public, anon, authenticated;
+grant execute on function public.session_low_alerts_are_on() to service_role;
 
 alter table public.client_notices drop constraint if exists client_notices_kind;
 alter table public.client_notices
@@ -528,12 +551,26 @@ begin
       and b.plan_id not like 'single:%'
     order by b.date, b.slot_min, b.id
   loop
-    if to_regprocedure('public.package_booking_counts_now(uuid,text,uuid)') is not null
-       and exists (
-         select 1 from public.membership_plans mp
-         where mp.id = booking.plan_id and coalesce(mp.data->>'kind', '') = 'package'
-       )
-       and not public.package_booking_counts_now(p_client, booking.plan_id, booking.id::uuid) then
+    -- Package ownership is the stored assignment. Do not reassign from
+    -- whichever entry is primary right now.
+    if exists (
+      select 1 from public.membership_plans mp
+      where mp.id = booking.plan_id and coalesce(mp.data->>'kind', '') = 'package'
+    ) then
+      chosen := null;
+      if to_regclass('public.package_booking_entries') is not null then
+        select a.entry_key into chosen
+        from public.package_booking_entries a
+        where a.booking_id = booking.id::uuid
+          and a.client_id = p_client;
+      end if;
+      if chosen is null or not (occ_map ? chosen) then
+        continue;
+      end if;
+      occ_map := jsonb_set(occ_map, array[chosen], to_jsonb(coalesce((occ_map ->> chosen)::int, 0) + 1));
+      if booking.attendance_status in ('checked-in', 'no-show') then
+        used_map := jsonb_set(used_map, array[chosen], to_jsonb(coalesce((used_map ->> chosen)::int, 0) + 1));
+      end if;
       continue;
     end if;
     chosen := claimed ->> booking.id;
@@ -833,6 +870,13 @@ declare
   skip_email boolean;
   start_on date;
 begin
+  if not public.session_low_alerts_are_on() then
+    return;
+  end if;
+  if to_regprocedure('public.repair_package_booking_entries()') is not null then
+    perform public.repair_package_booking_entries();
+  end if;
+
   select coalesce(c.membership_paused, false), c.billing_anchor_day
     into paused, anchor
   from public.clients c
@@ -870,17 +914,31 @@ begin
           and (b.date::timestamp + make_interval(mins => coalesce(b.slot_min, 0))) at time zone 'America/Los_Angeles' > now()
           and (
             (
-              jsonb_typeof(rec.entry->'bookedIds') = 'array'
-              and jsonb_array_length(rec.entry->'bookedIds') > 0
-              and rec.entry->'bookedIds' ? b.id::text
+              to_regclass('public.package_booking_entries') is not null
+              and exists (
+                select 1 from public.package_booking_entries a
+                where a.booking_id = b.id
+                  and a.client_id = p_client
+                  and a.entry_key = rec.entry_key
+              )
             )
             or (
-              (rec.entry->'bookedIds' is null
-                or jsonb_typeof(rec.entry->'bookedIds') <> 'array'
-                or jsonb_array_length(rec.entry->'bookedIds') = 0)
-              and not exists (
-                select 1 from public.session_entry_counts(p_client) other
-                where other.plan_id = rec.plan_id and other.entry_key <> rec.entry_key
+              to_regclass('public.package_booking_entries') is null
+              and (
+                (
+                  jsonb_typeof(rec.entry->'bookedIds') = 'array'
+                  and jsonb_array_length(rec.entry->'bookedIds') > 0
+                  and rec.entry->'bookedIds' ? b.id::text
+                )
+                or (
+                  (rec.entry->'bookedIds' is null
+                    or jsonb_typeof(rec.entry->'bookedIds') <> 'array'
+                    or jsonb_array_length(rec.entry->'bookedIds') = 0)
+                  and not exists (
+                    select 1 from public.session_entry_counts(p_client) other
+                    where other.plan_id = rec.plan_id and other.entry_key <> rec.entry_key
+                  )
+                )
               )
             )
           );
@@ -952,12 +1010,18 @@ begin
 
     hide_client := public.client_has_other_sessions(p_client, rec.entry_key);
     skip_email := false;
-    if want = '2' and rec.plan_kind = 'package' and public.session_alert_skip_repeat_low_email() then
+    -- Repeat low-session email is skipped only on the first scan after
+    -- alerts are turned on. A later run sends the email even if a renewal
+    -- notice already exists.
+    if want = '2' and rec.plan_kind = 'package'
+       and public.session_alert_skip_repeat_low_email()
+       and not coalesce((select alerts_first_run_done from public.session_feature_flags where id), false) then
       skip_email := exists (
         select 1 from public.client_notices n
         where n.client_id = p_client
           and n.plan_id = rec.plan_id
           and n.enrollment_start = start_on
+          and (n.entry_key = '' or n.entry_key = rec.entry_key)
           and n.kind in ('package_full', 'package_discount')
       );
     end if;
@@ -1020,9 +1084,9 @@ begin
     end if;
 
     if notice_kind is not null then
-      insert into public.client_notices (client_id, kind, plan_id, enrollment_start, title, body, cycle_key)
-      values (p_client, notice_kind, rec.plan_id, start_on, vtitle, vbody, cycle)
-      on conflict (client_id, kind, plan_id, enrollment_start) do update
+      insert into public.client_notices (client_id, kind, plan_id, enrollment_start, entry_key, title, body, cycle_key)
+      values (p_client, notice_kind, rec.plan_id, start_on, rec.entry_key, vtitle, vbody, cycle)
+      on conflict (client_id, kind, plan_id, enrollment_start, entry_key) do update
         set title = excluded.title,
             body = excluded.body,
             cycle_key = excluded.cycle_key,
@@ -1074,6 +1138,9 @@ declare
   next_plans jsonb;
   entry jsonb;
 begin
+  if not public.session_low_alerts_are_on() then
+    return 0;
+  end if;
   for s in
     select *
     from public.package_end_schedules
@@ -1145,6 +1212,12 @@ declare
   r record;
   ended integer;
 begin
+  if not public.session_low_alerts_are_on() then
+    return 0;
+  end if;
+  if to_regprocedure('public.repair_package_booking_entries()') is not null then
+    perform public.repair_package_booking_entries();
+  end if;
   for r in select profile_id from public.clients loop
     begin
       perform public.refresh_client_session_state(r.profile_id);
@@ -1153,6 +1226,9 @@ begin
     end;
   end loop;
   ended := public.apply_due_package_ends();
+  update public.session_feature_flags
+     set alerts_first_run_done = true
+   where id and not alerts_first_run_done;
   return ended;
 end;
 $$;
@@ -1239,8 +1315,15 @@ security definer
 set search_path to 'public'
 as $$
 begin
-  perform public.log_plan_session_adjustments(old, new);
-  perform public.refresh_client_session_state(new.profile_id);
+  if not public.session_low_alerts_are_on() then
+    return null;
+  end if;
+  begin
+    perform public.log_plan_session_adjustments(old, new);
+    perform public.refresh_client_session_state(new.profile_id);
+  exception when others then
+    raise warning 'session state skipped: %', sqlerrm;
+  end;
   return null;
 end;
 $$;
@@ -1261,6 +1344,9 @@ security definer
 set search_path to 'public'
 as $$
 begin
+  if not public.session_low_alerts_are_on() then
+    return null;
+  end if;
   begin
     if tg_op = 'DELETE' then
       perform public.refresh_client_session_state(old.client_id);
@@ -1436,5 +1522,34 @@ begin
     raise notice 'pg_cron or pg_net is not enabled, so session-low-alerts was not scheduled.';
   end if;
 end $$;
+
+create or replace function public.trg_session_feature_flags()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+begin
+  if new.session_low_alerts_enabled and not old.session_low_alerts_enabled then
+    -- Turning alerts on later is a fresh day one. Drop anything queued
+    -- while the feature was off, and allow the first-run email skip once.
+    delete from public.session_alert_outbox where processed_at is null;
+    new.alerts_enabled_at := now();
+    new.alerts_first_run_done := false;
+  elsif not new.session_low_alerts_enabled and old.session_low_alerts_enabled then
+    delete from public.session_alert_outbox where processed_at is null;
+  end if;
+  return new;
+end;
+$$;
+
+revoke all on function public.trg_session_feature_flags() from public, anon, authenticated;
+
+drop trigger if exists trg_session_feature_flags on public.session_feature_flags;
+create trigger trg_session_feature_flags
+  before update of session_low_alerts_enabled
+  on public.session_feature_flags
+  for each row
+  execute function public.trg_session_feature_flags();
 
 notify pgrst, 'reload schema';

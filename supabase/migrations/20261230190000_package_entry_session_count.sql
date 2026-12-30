@@ -1,6 +1,7 @@
 -- Count each package booking against exactly one purchase.
 --
 -- Do not apply this to the live database until the owner says so.
+-- Apply this file before the primary switch and before session alerts.
 -- Starts from the live definitions of sessions_consumed and
 -- sessions_toward_booking_limit. Membership windows stay as they are.
 -- client_plan_allowance is not replaced.
@@ -13,8 +14,9 @@
 -- A booking already assigned stays on that purchase after a check-in is
 -- undone, and after that purchase ends.
 --
--- This file does not update clients.plans, so it does not fire client
--- row triggers. Nothing here rewrites maxSessionsOverride.
+-- primary_switch_enabled and session_low_alerts_enabled start off.
+-- This file does not update clients.plans. Nothing here rewrites
+-- maxSessionsOverride except the remaining-sessions RPC.
 
 create table if not exists public.package_booking_entries (
   booking_id uuid primary key references public.bookings (id) on delete cascade,
@@ -61,6 +63,96 @@ $$;
 
 revoke all on function public.package_entry_match_key(jsonb, integer) from public, anon, authenticated;
 grant execute on function public.package_entry_match_key(jsonb, integer) to service_role;
+
+create table if not exists public.session_feature_flags (
+  id boolean primary key default true check (id),
+  primary_switch_enabled boolean not null default false,
+  session_low_alerts_enabled boolean not null default false,
+  alerts_enabled_at timestamptz,
+  alerts_first_run_done boolean not null default false
+);
+
+insert into public.session_feature_flags (id)
+values (true)
+on conflict (id) do nothing;
+
+alter table public.session_feature_flags enable row level security;
+revoke all on table public.session_feature_flags from public, anon, authenticated;
+grant select on table public.session_feature_flags to authenticated;
+grant all on table public.session_feature_flags to service_role;
+
+drop policy if exists session_feature_flags_staff_select on public.session_feature_flags;
+create policy session_feature_flags_staff_select
+  on public.session_feature_flags
+  for select
+  to authenticated
+  using (public.is_owner() or public.is_coach());
+
+create or replace function public.primary_switch_is_on()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select coalesce((select primary_switch_enabled from public.session_feature_flags where id), false);
+$$;
+
+create or replace function public.session_low_alerts_are_on()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select coalesce((select session_low_alerts_enabled from public.session_feature_flags where id), false);
+$$;
+
+revoke all on function public.primary_switch_is_on() from public, anon, authenticated;
+revoke all on function public.session_low_alerts_are_on() from public, anon, authenticated;
+grant execute on function public.primary_switch_is_on() to service_role;
+grant execute on function public.session_low_alerts_are_on() to service_role;
+
+alter table public.client_notices add column if not exists entry_key text not null default '';
+
+alter table public.client_notices drop constraint if exists client_notices_one;
+alter table public.client_notices
+  add constraint client_notices_one unique (client_id, kind, plan_id, enrollment_start, entry_key);
+
+update public.client_notices n
+   set entry_key = public.package_entry_match_key(e, (ord - 1)::int)
+  from public.clients c
+  cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
+ where n.client_id = c.profile_id
+   and n.entry_key = ''
+   and e->>'planId' = n.plan_id
+   and (
+     n.enrollment_start is null
+     or (
+       coalesce(e->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}'
+       and left(e->>'startDate', 10)::date = n.enrollment_start
+     )
+   )
+   and (
+     select count(*)
+     from jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) x
+     where x->>'planId' = n.plan_id
+       and (
+         n.enrollment_start is null
+         or (
+           coalesce(x->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}'
+           and left(x->>'startDate', 10)::date = n.enrollment_start
+         )
+       )
+   ) = 1;
+
+create table if not exists public.session_remaining_rpc_guard (
+  txid bigint not null,
+  client_id uuid not null,
+  primary key (txid, client_id)
+);
+alter table public.session_remaining_rpc_guard enable row level security;
+revoke all on table public.session_remaining_rpc_guard from public, anon, authenticated;
 
 -- Assign one booking if it is not already assigned. Existing rows stay put.
 create or replace function public.assign_package_booking(p_booking uuid)
@@ -313,6 +405,41 @@ $$;
 revoke all on function public.backfill_package_booking_entries() from public, anon, authenticated;
 grant execute on function public.backfill_package_booking_entries() to service_role;
 
+create or replace function public.repair_package_booking_entries()
+returns integer
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  r record;
+  n integer := 0;
+begin
+  for r in
+    select b.id
+    from public.bookings b
+    join public.membership_plans mp on mp.id = b.plan_id
+    left join public.package_booking_entries a on a.booking_id = b.id
+    where coalesce(mp.data->>'kind', '') = 'package'
+      and b.plan_id not like 'single:%'
+      and (
+        a.booking_id is null
+        or a.plan_id is distinct from b.plan_id
+        or a.client_id is distinct from b.client_id
+      )
+    order by b.client_id, b.date, b.slot_min, b.id
+  loop
+    delete from public.package_booking_entries where booking_id = r.id;
+    perform public.assign_package_booking(r.id);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$$;
+
+revoke all on function public.repair_package_booking_entries() from public, anon, authenticated;
+grant execute on function public.repair_package_booking_entries() to service_role;
+
 create or replace function public.trg_assign_package_booking()
 returns trigger
 language plpgsql
@@ -320,15 +447,27 @@ security definer
 set search_path to 'public'
 as $$
 begin
-  perform public.assign_package_booking(new.id);
+  begin
+    if tg_op = 'UPDATE'
+       and (old.plan_id is distinct from new.plan_id or old.client_id is distinct from new.client_id) then
+      delete from public.package_booking_entries where booking_id = new.id;
+    end if;
+    perform public.assign_package_booking(new.id);
+  exception when others then
+    raise warning 'package assignment skipped: %', sqlerrm;
+  end;
   return null;
 end;
 $$;
 
 revoke all on function public.trg_assign_package_booking() from public, anon, authenticated;
 
+-- Name sorts before the session-state and primary-switch triggers, so a
+-- booking is assigned before those triggers count it. The foreign key
+-- needs the booking row, so this stays an AFTER trigger.
 drop trigger if exists trg_assign_package_booking on public.bookings;
-create trigger trg_assign_package_booking
+drop trigger if exists trg_a_assign_package_booking on public.bookings;
+create trigger trg_a_assign_package_booking
   after insert or update of plan_id, client_id
   on public.bookings
   for each row
@@ -542,11 +681,15 @@ declare
   incoming jsonb;
   prior jsonb;
   kind text;
+  incoming_key text;
+  incoming_ord integer;
 begin
   if new.plans is null or jsonb_typeof(new.plans) <> 'array' then
     return new;
   end if;
-  for incoming in select value from jsonb_array_elements(new.plans)
+  begin
+  for incoming, incoming_ord in
+    select value, ordinality::int from jsonb_array_elements(new.plans) with ordinality
   loop
     select data->>'kind' into kind from public.membership_plans where id = incoming->>'planId';
     if kind is distinct from 'package' or coalesce(incoming->>'status', '') <> 'active' then
@@ -566,16 +709,20 @@ begin
         )
       limit 1;
     end if;
-    if prior is null or coalesce(prior->>'startDate', '') is distinct from coalesce(incoming->>'startDate', '') then
+    if prior is null then
+      incoming_key := public.package_entry_match_key(incoming, incoming_ord - 1);
       update public.client_notices
          set dismissed_at = now()
        where client_id = new.profile_id
          and plan_id = incoming->>'planId'
          and client_notices.kind in ('package_full', 'package_discount', 'package_used_up')
          and dismissed_at is null
-         and enrollment_start is distinct from case when coalesce(incoming->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then left(incoming->>'startDate', 10)::date end;
+         and entry_key is distinct from incoming_key;
     end if;
   end loop;
+  exception when others then
+    raise warning 'prior renewal notice dismiss skipped: %', sqlerrm;
+  end;
   return new;
 end;
 $$;
@@ -588,6 +735,284 @@ create trigger dismiss_prior_package_renewal_notices
   for each row
   execute function public.dismiss_prior_package_renewal_notices();
 
+create or replace function public.client_session_counts(p_client uuid)
+returns table (
+  entry_key text,
+  plan_id text,
+  used integer,
+  occupying integer,
+  allowance integer,
+  sessions_left integer
+)
+language plpgsql
+volatile
+security definer
+set search_path to 'public'
+as $$
+begin
+  if auth.uid() is null then
+    return;
+  end if;
+  if auth.uid() is distinct from p_client
+     and not public.is_owner()
+     and not public.is_coach() then
+    return;
+  end if;
+  perform public.repair_package_booking_entries();
+  if to_regprocedure('public.session_entry_counts(uuid)') is not null then
+    return query execute
+      'select c.entry_key, c.plan_id, c.used, c.occupying, c.allowance, c.sessions_left
+         from public.session_entry_counts($1) c'
+      using p_client;
+    return;
+  end if;
+  return query
+  select public.package_entry_match_key(e, (ord - 1)::int),
+         e->>'planId',
+         (
+           select count(*)::int
+           from public.package_booking_entries a
+           join public.bookings b on b.id = a.booking_id
+           where a.client_id = p_client
+             and a.entry_key = public.package_entry_match_key(e, (ord - 1)::int)
+             and b.cancelled_at is null
+             and b.attendance_status in ('checked-in', 'no-show')
+         ),
+         (
+           select count(*)::int
+           from public.package_booking_entries a
+           join public.bookings b on b.id = a.booking_id
+           where a.client_id = p_client
+             and a.entry_key = public.package_entry_match_key(e, (ord - 1)::int)
+             and b.cancelled_at is null
+             and coalesce(b.attendance_status, '') not in ('early-cancel', 'late-cancel')
+         ),
+         public.enrollment_session_allowance(
+           mp.data, e, to_char(timezone('America/Los_Angeles', now()), 'YYYY-MM'),
+           null, null, false
+         ),
+         null::integer
+  from public.clients c
+  cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
+  join public.membership_plans mp on mp.id = e->>'planId'
+  where c.profile_id = p_client
+    and coalesce(e->>'status', '') = 'active'
+    and coalesce(mp.data->>'kind', '') = 'package';
+end;
+$$;
+
+revoke all on function public.client_session_counts(uuid) from public, anon, authenticated;
+grant execute on function public.client_session_counts(uuid) to authenticated, service_role;
+
+create or replace function public.set_entry_sessions_remaining(
+  p_client uuid,
+  p_entry_key text,
+  p_remaining integer
+)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  plans jsonb;
+  next jsonb := '[]'::jsonb;
+  elem jsonb;
+  i integer := 0;
+  key text;
+  used_n integer := 0;
+  found_entry boolean := false;
+begin
+  if auth.uid() is null or not (public.is_owner() or public.is_coach()) then
+    raise exception 'Not allowed.';
+  end if;
+  if p_remaining is not null and p_remaining < 0 then
+    raise exception 'Remaining sessions cannot be negative.';
+  end if;
+  perform public.repair_package_booking_entries();
+  select c.plans into plans from public.clients c where c.profile_id = p_client for update;
+  if plans is null then
+    raise exception 'Client not found.';
+  end if;
+  if to_regprocedure('public.session_entry_counts(uuid)') is not null then
+    execute 'select used from public.session_entry_counts($1) where entry_key = $2'
+      into used_n using p_client, p_entry_key;
+  else
+    select count(*) into used_n
+    from public.package_booking_entries a
+    join public.bookings b on b.id = a.booking_id
+    where a.client_id = p_client
+      and a.entry_key = p_entry_key
+      and b.cancelled_at is null
+      and b.attendance_status in ('checked-in', 'no-show');
+  end if;
+  used_n := coalesce(used_n, 0);
+  for elem in select value from jsonb_array_elements(plans)
+  loop
+    key := public.package_entry_match_key(elem, i);
+    if key = p_entry_key then
+      found_entry := true;
+      if p_remaining is null then
+        elem := elem - 'maxSessionsOverride' - 'maxSessionsOverrideMonth';
+      else
+        elem := elem || jsonb_build_object('maxSessionsOverride', p_remaining + used_n);
+      end if;
+    end if;
+    next := next || jsonb_build_array(elem);
+    i := i + 1;
+  end loop;
+  if not found_entry then
+    raise exception 'Purchase not found.';
+  end if;
+  insert into public.session_remaining_rpc_guard (txid, client_id)
+  values (txid_current(), p_client)
+  on conflict do nothing;
+  update public.clients set plans = next where profile_id = p_client;
+  delete from public.session_remaining_rpc_guard
+   where txid = txid_current() and client_id = p_client;
+end;
+$$;
+
+revoke all on function public.set_entry_sessions_remaining(uuid, text, integer) from public, anon, authenticated;
+grant execute on function public.set_entry_sessions_remaining(uuid, text, integer) to authenticated, service_role;
+
+-- Old app builds save remaining as desired + the sessions they counted.
+-- After a rebuy that local count includes the earlier purchase, so the
+-- written allowance would jump. Direct plan writes may change other fields.
+-- A remaining-sessions change sticks only when this RPC wrote it, or when
+-- the writer is the service role or the database owner.
+create or replace function public.guard_plan_session_override()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  i integer;
+  old_elem jsonb;
+  new_elem jsonb;
+  n integer;
+begin
+  -- Security definer makes current_user the owner, so the caller is auth.role().
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+  if exists (
+    select 1 from public.session_remaining_rpc_guard g
+    where g.txid = txid_current() and g.client_id = new.profile_id
+  ) then
+    return new;
+  end if;
+  if new.plans is null or old.plans is null then
+    return new;
+  end if;
+  n := least(jsonb_array_length(old.plans), jsonb_array_length(new.plans));
+  for i in 0 .. n - 1 loop
+    old_elem := old.plans -> i;
+    new_elem := new.plans -> i;
+    if old_elem->>'planId' is distinct from new_elem->>'planId'
+       or coalesce(old_elem->>'entryId', '') is distinct from coalesce(new_elem->>'entryId', '') then
+      continue;
+    end if;
+    if old_elem->>'maxSessionsOverride' is distinct from new_elem->>'maxSessionsOverride'
+       or old_elem->>'maxSessionsOverrideMonth' is distinct from new_elem->>'maxSessionsOverrideMonth' then
+      new_elem := new_elem - 'maxSessionsOverride' - 'maxSessionsOverrideMonth';
+      if old_elem ? 'maxSessionsOverride' then
+        new_elem := new_elem || jsonb_build_object('maxSessionsOverride', old_elem->'maxSessionsOverride');
+      end if;
+      if old_elem ? 'maxSessionsOverrideMonth' then
+        new_elem := new_elem || jsonb_build_object('maxSessionsOverrideMonth', old_elem->'maxSessionsOverrideMonth');
+      end if;
+      new.plans := jsonb_set(new.plans, array[i::text], new_elem);
+    end if;
+  end loop;
+  return new;
+end;
+$$;
+
+revoke all on function public.guard_plan_session_override() from public, anon, authenticated;
+
+drop trigger if exists guard_plan_session_override on public.clients;
+create trigger guard_plan_session_override
+  before update of plans on public.clients
+  for each row
+  execute function public.guard_plan_session_override();
+
+-- Live dismiss_package_renewal conflicts on the old notice key. Keep its
+-- body and point the conflict at the purchase-scoped key.
+create or replace function public.dismiss_package_renewal(p_plan text, p_start date, p_kind text)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  me uuid := auth.uid();
+  lose boolean;
+  offer jsonb;
+  pct int := 5;
+begin
+  if me is null then
+    raise exception 'Not signed in.';
+  end if;
+  if p_kind not in ('package_discount', 'package_full') then
+    raise exception 'Unknown reminder.';
+  end if;
+  if p_plan is null or btrim(p_plan) = '' or p_start is null then
+    raise exception 'That package was not found.';
+  end if;
+  lose := p_kind = 'package_discount';
+
+  select data -> 'packageRenewal' into offer
+    from public.platform_settings
+    where id = 'global';
+  if offer is not null
+     and jsonb_typeof(offer) = 'object'
+     and jsonb_typeof(offer -> 'percent') = 'number' then
+    pct := trunc((offer ->> 'percent')::numeric)::int;
+    if pct < 1 or pct > 50 then
+      pct := 5;
+    end if;
+  end if;
+
+  insert into public.client_notices (
+    client_id, kind, plan_id, enrollment_start, entry_key, title, body, forfeited, dismissed_at
+  ) values (
+    me,
+    p_kind,
+    p_plan,
+    p_start,
+    '',
+    case when lose then 'Renew now at ' || pct::text || '% off' else 'Renew now' end,
+    case when lose
+      then 'The ' || pct::text || '% renewal discount on this package has been given up.'
+      else 'Renewal reminder closed.'
+    end,
+    lose,
+    now()
+  )
+  on conflict (client_id, kind, plan_id, enrollment_start, entry_key) do update set
+    dismissed_at = now(),
+    forfeited = client_notices.forfeited or excluded.forfeited;
+end;
+$$;
+
 select public.backfill_package_booking_entries();
+
+do $$
+declare
+  existing bigint;
+begin
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    select jobid into existing from cron.job where jobname = 'repair-package-booking-entries';
+    if existing is null then
+      perform cron.schedule(
+        'repair-package-booking-entries',
+        '17 * * * *',
+        $cron$select public.repair_package_booking_entries();$cron$
+      );
+    end if;
+  end if;
+end $$;
 
 notify pgrst, 'reload schema';

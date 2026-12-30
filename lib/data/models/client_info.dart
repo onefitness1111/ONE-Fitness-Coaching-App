@@ -41,6 +41,7 @@ class ClientInfo {
     this.emergencyContactPhone,
     this.bookingRestricted = false,
     this.bookingRestrictedReason,
+    this.packageEntryByBooking = const {},
   });
 
   final String id;
@@ -175,6 +176,11 @@ class ClientInfo {
   final bool bookingRestricted;
   final String? bookingRestrictedReason;
 
+  /// Booking id to purchase key, from `package_booking_entries`.
+  /// Empty until the server rows are loaded. Package counts use this map
+  /// when it is present.
+  final Map<String, String> packageEntryByBooking;
+
   ClientInfo copyWith({
     String? name,
     String? email,
@@ -215,6 +221,7 @@ class ClientInfo {
     String? bookingRestrictedReason,
     bool clearBookingRestrictedReason = false,
     List<ClientPlanEnrollment>? plans,
+    Map<String, String>? packageEntryByBooking,
   }) =>
       ClientInfo(
         id: id,
@@ -253,6 +260,7 @@ class ClientInfo {
         bookingRestrictedReason: clearBookingRestrictedReason
             ? null
             : (bookingRestrictedReason ?? this.bookingRestrictedReason),
+        packageEntryByBooking: packageEntryByBooking ?? this.packageEntryByBooking,
       );
 }
 

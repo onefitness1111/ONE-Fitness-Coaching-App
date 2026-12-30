@@ -58,6 +58,28 @@
 --
 -- Safe to run more than once. Nothing is dropped.
 
+create table if not exists public.session_feature_flags (
+  id boolean primary key default true check (id),
+  primary_switch_enabled boolean not null default false,
+  session_low_alerts_enabled boolean not null default false,
+  alerts_enabled_at timestamptz,
+  alerts_first_run_done boolean not null default false
+);
+insert into public.session_feature_flags (id) values (true) on conflict (id) do nothing;
+
+create or replace function public.primary_switch_is_on()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select coalesce((select primary_switch_enabled from public.session_feature_flags where id), false);
+$$;
+
+revoke all on function public.primary_switch_is_on() from public, anon, authenticated;
+grant execute on function public.primary_switch_is_on() to service_role;
+
 create table if not exists public.primary_switch_errors (
   id uuid primary key default gen_random_uuid(),
   client_id uuid,
@@ -352,7 +374,32 @@ begin
     -- A stored purchase assignment wins. A booking already counted on an
     -- ended or cancelled purchase stays there, so a later purchase of the
     -- same package is not charged for it.
-    if chosen is null and to_regclass('public.package_booking_entries') is not null then
+    if to_regclass('public.package_booking_entries') is not null
+       and exists (
+         select 1 from public.membership_plans mp
+         where mp.id = booking.plan_id and coalesce(mp.data->>'kind', '') = 'package'
+       ) then
+      if chosen is null then
+        select e.entry_key, e.entry_id, e.entry_start::text
+          into chosen, bid, cand_start
+        from public.package_booking_entries e
+        where e.booking_id = booking.id::uuid
+          and e.client_id = p_client;
+      end if;
+      if chosen is null then
+        -- Not assigned yet. Do not guess; the repair job assigns it.
+        continue;
+      end if;
+      select r->>'key' into chosen
+      from jsonb_array_elements(rows) r
+      where r->>'key' = chosen
+         or (nullif(bid, '') is not null and r->>'planId' = booking.plan_id and coalesce(r->'entry'->>'entryId', '') = bid)
+         or (nullif(bid, '') is null and r->>'planId' = booking.plan_id and coalesce(r->>'start', '') = coalesce(cand_start, ''))
+      limit 1;
+      if chosen is null then
+        continue;
+      end if;
+    elsif chosen is null and to_regclass('public.package_booking_entries') is not null then
       select e.entry_key, e.entry_id, e.entry_start::text
         into chosen, bid, cand_start
       from public.package_booking_entries e
@@ -516,6 +563,13 @@ begin
   end if;
   if pg_trigger_depth() > 1 then
     return false;
+  end if;
+  if to_regprocedure('public.primary_switch_is_on()') is not null
+     and not public.primary_switch_is_on() then
+    return false;
+  end if;
+  if to_regprocedure('public.repair_package_booking_entries()') is not null then
+    perform public.repair_package_booking_entries();
   end if;
 
   select c.plans, c.membership_plan_id into plans, slot
@@ -733,6 +787,10 @@ declare
   client_id uuid;
   n integer := 0;
 begin
+  if to_regprocedure('public.primary_switch_is_on()') is not null
+     and not public.primary_switch_is_on() then
+    return 0;
+  end if;
   for client_id in
     select c.profile_id
     from public.clients c
@@ -899,6 +957,9 @@ begin
      and new.stripe_subscription_id is not distinct from old.stripe_subscription_id
      and new.has_outstanding_balance is not distinct from old.has_outstanding_balance
      and new.outstanding_balance_cents is not distinct from old.outstanding_balance_cents
+     and new.outstanding_invoice_id is not distinct from old.outstanding_invoice_id
+     and new.outstanding_invoice_url is not distinct from old.outstanding_invoice_url
+     and new.outstanding_since is not distinct from old.outstanding_since
      and (
        select coalesce(jsonb_agg(e - 'primary' order by ord), '[]'::jsonb)
        from jsonb_array_elements(coalesce(new.plans, '[]'::jsonb)) with ordinality as t(e, ord)

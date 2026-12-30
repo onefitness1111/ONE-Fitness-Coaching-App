@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/date_utils.dart";
+import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/membership_rollover.dart";
 import "../../../core/utils/membership_utils.dart";
 import "../../../core/widgets/widgets.dart";
@@ -127,25 +128,36 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
     final remainingText = _remaining.text.trim();
     final clearSessions = remainingText.isEmpty;
     final desired = int.tryParse(remainingText) ?? 0;
-    final base = overrideBaseForRemaining(desiredRemaining: desired, used: _used, rollover: _rolled);
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
+      final enrollment = _enrollment;
+      final entryKey = enrollment == null
+          ? widget.plan.id
+          : membershipEntryKey(
+              enrollment,
+              widget.info.plans.indexWhere((entry) => identical(entry, enrollment) || entry.entryId == enrollment.entryId && entry.planId == enrollment.planId && entry.startDate == enrollment.startDate),
+            );
+      await SupabaseService.setEntrySessionsRemaining(
+        clientId: widget.info.id,
+        entryKey: entryKey,
+        remaining: clearSessions ? null : desired,
+      );
       final nextPlans = withPlanAllowance(
         widget.info.plans,
         planId: widget.plan.id,
         today: isoTodayPacific(),
-        touchSessions: true,
-        clearSessions: clearSessions,
-        maxSessionsOverride: base,
-        maxSessionsOverrideMonth: _month,
+        touchSessions: false,
+        clearSessions: false,
         touchRollover: true,
         clearRollover: !custom,
         rolloverMaxOverride: roll,
       );
-      await SupabaseService.updateClientPlans(widget.info.id, nextPlans);
+      if (custom || !clearSessions) {
+        await SupabaseService.updateClientPlans(widget.info.id, nextPlans);
+      }
       if (widget.info.sessionCountOverride != null) {
         await SupabaseService.updateClientRow(widget.info.id, clearSessionCountOverride: true);
       }

@@ -3,10 +3,14 @@
 \set ON_ERROR_STOP 1
 
 \ir session_low_live_schema.sql
+\ir ../migrations/20261230190000_package_entry_session_count.sql
+\ir ../migrations/20261230190000_package_entry_session_count.sql
+\ir ../migrations/20261230194500_primary_follows_sessions.sql
 \ir ../migrations/20261230220000_session_low_and_package_end.sql
 \ir ../migrations/20261230220000_session_low_and_package_end.sql
-\ir ../migrations/20261230233000_package_entry_session_count.sql
-\ir ../migrations/20261230233000_package_entry_session_count.sql
+update public.session_feature_flags
+   set primary_switch_enabled = true,
+       session_low_alerts_enabled = true;
 
 insert into public.profiles (id, role, name) values
   ('00000000-0000-0000-0000-0000000000c1', 'client', 'Test Client'),

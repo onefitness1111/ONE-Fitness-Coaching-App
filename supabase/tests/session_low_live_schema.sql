@@ -6,6 +6,10 @@ create or replace function auth.uid() returns uuid
 language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $$;
+create or replace function auth.role() returns text
+language sql stable as $$
+  select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), 'service_role');
+$$;
 
 do $$ begin create role authenticated; exception when duplicate_object then null; end $$;
 do $$ begin create role anon; exception when duplicate_object then null; end $$;
@@ -31,6 +35,11 @@ create table public.clients (
   billing_anchor_day integer,
   has_outstanding_balance boolean not null default false,
   stripe_subscription_id text,
+  stripe_customer_id text,
+  outstanding_balance_cents integer,
+  outstanding_invoice_id text,
+  outstanding_invoice_url text,
+  outstanding_since timestamptz,
   marketing_opt_out boolean,
   membership_cancels_at date
 );

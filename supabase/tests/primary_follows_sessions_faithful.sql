@@ -245,6 +245,7 @@ begin
 end; $$;
 
 \i supabase/migrations/20261230194500_primary_follows_sessions.sql
+update public.session_feature_flags set primary_switch_enabled = true;
 
 insert into public.platform_settings(id, data) values ('global', '{"semiPrivateCap":4}'::jsonb);
 insert into public.membership_plans(id, data) values
@@ -412,6 +413,7 @@ begin
 end; $$;
 
 \i supabase/migrations/20261230194500_primary_follows_sessions.sql
+update public.session_feature_flags set primary_switch_enabled = true;
 update public.clients set plans = plans where profile_id='00000000-0000-0000-0000-000000000104';
 select public.expect(public.primary_of('00000000-0000-0000-0000-000000000104') = 'f36', 'switch recovers after the forced failure');
 select public.expect((select count(*) from public.primary_switch_errors) < 20, 'the switch does not recurse');

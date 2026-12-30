@@ -205,31 +205,18 @@ Map<String, _Count> _assignBookings({
       });
       if (!inPeriod) continue;
     }
-    final sticky = claimed[booking.id];
-    if (sticky == null && group.first.plan.kind == PlanKind.package) {
-      final openNew = group.where((row) => !row.entry.legacyPlanCount && (row.entry.startedAt ?? "").isNotEmpty);
-      if (openNew.isNotEmpty) {
-        final created = DateTime.tryParse(booking.createdAt ?? "");
-        final belongs = openNew.any((row) {
-          final started = DateTime.tryParse(row.entry.startedAt!);
-          if (started == null) return true;
-          if (created != null) return !created.isBefore(started);
-          return booking.date.compareTo(row.entry.startDate) >= 0;
-        });
-        final heldByClosed = info.plans.any((entry) {
-          if (entry.planId != booking.planId || entry.status == "active") return false;
-          final started = DateTime.tryParse(entry.startedAt ?? "");
-          if (created == null || started == null) {
-            return entry.startDate.isNotEmpty && booking.date.compareTo(entry.startDate) >= 0 && booking.date.compareTo(group.first.entry.startDate) < 0;
-          }
-          return !created.isBefore(started) && openNew.every((row) {
-            final openStart = DateTime.tryParse(row.entry.startedAt ?? "");
-            return openStart == null || created.isBefore(openStart);
-          });
-        });
-        if (!belongs || heldByClosed) continue;
-      }
+    final stored = group.first.plan.kind == PlanKind.package
+        ? info.packageEntryByBooking[booking.id]
+        : null;
+    if (group.first.plan.kind == PlanKind.package && info.packageEntryByBooking.isNotEmpty) {
+      if (stored == null || !counts.containsKey(stored)) continue;
+      final count = counts[stored]!;
+      count.ids.add(booking.id);
+      count.occupying += 1;
+      if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
+      continue;
     }
+    final sticky = claimed[booking.id];
     final key = sticky ?? _pickKey(group, counts, primaryKey, booking.date);
     final count = counts[key];
     if (count == null) continue;
@@ -251,8 +238,7 @@ String _pickKey(
     return start.isEmpty || start.compareTo(date) <= 0;
   }
 
-  // A purchase stamped after go-live does not take a booking created before it.
-  // Rows marked legacyPlanCount keep the previous plan-wide count.
+  // Package ownership comes from package_booking_entries when that map is loaded.
 
   bool room(String key) {
     final count = counts[key]!;
@@ -317,16 +303,12 @@ List<ClientPlanEnrollment> withPrimaryMembership(
   final board = membershipBoard(info, catalog, bookings);
   final chosen = board.all.where((membership) => membership.key == key).toList();
   if (chosen.isEmpty || chosen.first.primary) return info.plans;
-  final attributed = {for (final membership in board.all) membership.key: membership.bookingIds};
   return [
     for (var i = 0; i < info.plans.length; i++)
       if (membershipEntryKey(info.plans[i], i) == key)
-        info.plans[i].copyWith(primary: true, bookedIds: attributed[key] ?? const [])
+        info.plans[i].copyWith(primary: true)
       else if (_openOn(info.plans[i], isoToday()) && _accessPlan(catalog.where((plan) => plan.id == info.plans[i].planId).firstOrNull))
-        info.plans[i].copyWith(
-          primary: false,
-          bookedIds: attributed[membershipEntryKey(info.plans[i], i)] ?? info.plans[i].bookedIds,
-        )
+        info.plans[i].copyWith(primary: false)
       else
         info.plans[i],
   ];

@@ -948,17 +948,17 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                         bookings: bookings,
                         showChangeNote: ref.watch(trainerAuthProvider) == "owner",
                         onSave: (total, month, clear) async {
-                          final next = withPlanAllowance(
-                            info.plans,
-                            planId: plan.id,
-                            today: isoToday(),
-                            touchSessions: true,
-                            clearSessions: clear,
-                            maxSessionsOverride: total,
-                            maxSessionsOverrideMonth: month,
-                            entryId: board.primary?.entry.entryId,
+                          final enrollment = activeEnrollment(info, plan.id);
+                          final entryKey = enrollment == null
+                              ? plan.id
+                              : membershipEntryKey(enrollment, info.plans.indexOf(enrollment));
+                          final used = sessionsUsedThisPeriod(info, plan, bookings);
+                          await SupabaseService.setEntrySessionsRemaining(
+                            clientId: info.id,
+                            entryKey: entryKey,
+                            remaining: clear || total == null ? null : (total - used).clamp(0, 1 << 30),
                           );
-                          await SupabaseService.updateClientPlans(info.id, next);
+                          final next = info.plans;
                           if (info.sessionCountOverride != null) {
                             await SupabaseService.updateClientRow(
                               info.id,

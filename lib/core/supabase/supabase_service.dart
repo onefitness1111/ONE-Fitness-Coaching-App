@@ -851,7 +851,8 @@ class SupabaseService {
         .maybeSingle();
     final clientRow = Map<String, dynamic>.from(c ?? const {});
     if (c != null) await _attachBilling([clientRow]);
-    return _clientInfoFromRow(profile, clientRow);
+    final info = _clientInfoFromRow(profile, clientRow);
+    return info.copyWith(packageEntryByBooking: await _packageEntriesFor(id));
   }
 
   static Future<List<ClientInfo>> loadRoster() async {
@@ -5899,6 +5900,36 @@ class SupabaseService {
         "p_start": enrollmentStart,
         "p_kind": kind,
       });
+
+  static Future<Map<String, String>> _packageEntriesFor(String clientId) async {
+    try {
+      final rows = await client
+          .from("package_booking_entries")
+          .select("booking_id, entry_key")
+          .eq("client_id", clientId);
+      return {
+        for (final row in rows)
+          if (row["booking_id"] != null && row["entry_key"] != null)
+            row["booking_id"].toString(): row["entry_key"].toString(),
+      };
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// Sets how many sessions are left on one purchase. The server adds back
+  /// the sessions already used on that purchase.
+  static Future<void> setEntrySessionsRemaining({
+    required String clientId,
+    required String entryKey,
+    required int? remaining,
+  }) async {
+    await client.rpc("set_entry_sessions_remaining", params: {
+      "p_client": clientId,
+      "p_entry_key": entryKey,
+      "p_remaining": remaining,
+    });
+  }
 
   /// Pacific date and time a used-up package leaves the profile. Owner only.
   static Future<String?> packageEndLabel(String clientId, String planId) async {
