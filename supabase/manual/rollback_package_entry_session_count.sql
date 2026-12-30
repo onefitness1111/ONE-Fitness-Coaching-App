@@ -1,5 +1,5 @@
--- Undo 20261230190000_package_entry_session_count.sql and the counting
--- objects added by 20261231010000_package_purchase_identity.sql.
+-- Undo 20261230190000_package_entry_session_count.sql.
+-- Purchase identity lives in that counting migration. Legacy plans are not rewritten.
 -- Do not run this on the live database until the owner says so.
 -- Attribution rows and notice history are archived, not deleted.
 -- Restore the saved live bodies of sessions_consumed and

@@ -150,9 +150,14 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
     const slotResolved = slotLocated
       ? await purchaseSubscriptionId(admin, user.id, membershipEntryKey(slotLocated.entry, slotLocated.index))
       : undefined;
-    const slotSubId = slotResolved !== undefined
+    const slotActives = (Array.isArray(clientRow?.plans) ? clientRow!.plans : [])
+      .filter((entry: { planId?: string; status?: string }) => entry?.planId === clientRow?.membership_plan_id && entry?.status === "active");
+    const slotSubId = slotResolved !== undefined && slotResolved !== null
       ? slotResolved
-      : (slotLocated?.entry?.subscriptionId || clientRow?.stripe_subscription_id || null);
+      : (slotLocated?.entry?.subscriptionId
+        || (!slotLocated && slotActives.length === 1 ? clientRow?.stripe_subscription_id : null)
+        || (slotLocated && slotActives.length === 1 && slotLocated.entry?.planId === clientRow?.membership_plan_id ? clientRow?.stripe_subscription_id : null)
+        || null);
     const hasSubscription = !!slotSubId;
 
     // "Keep my membership" — undoes a cancellation that's only scheduled

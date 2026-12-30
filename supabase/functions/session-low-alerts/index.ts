@@ -92,12 +92,22 @@ serve(async (req) => {
     for (const job of jobs) {
       try {
         const stillOn = await admin.from("session_feature_flags").select("session_low_alerts_enabled").eq("id", true).maybeSingle();
-        if (stillOn.data && stillOn.data.session_low_alerts_enabled !== true) break;
+        if (stillOn.error || stillOn.data?.session_low_alerts_enabled !== true) break;
         const counts = await admin.rpc("session_entry_counts", { p_client: job.client_id });
         if (counts.error) throw new Error("Couldn't recheck the session count.");
-        const row = (counts.data || []).find((item: { entry_key?: string }) => item.entry_key === job.entry_key);
+        const row = (counts.data || []).find((item: { entry_key?: string; entry?: { status?: string } }) => item.entry_key === job.entry_key);
         const left = row ? Number(row.sessions_left) : null;
-        const stillDue = job.threshold === "0" ? left === 0 : left === 1 || left === 2;
+        const stillDue = row?.entry?.status === "active" && (job.threshold === "0" ? left === 0 : left === 1 || left === 2);
+        if (stillDue && job.threshold === "2") {
+          const other = await admin.rpc("client_has_other_sessions", { p_client: job.client_id, p_entry_key: job.entry_key });
+          if (other.error) throw new Error("Couldn't recheck other sessions.");
+          if (other.data === true) continue;
+        }
+        if (stillDue && row?.entry) {
+          const processing = await admin.rpc("session_entry_bank_processing", { p_client: job.client_id, p_entry: row.entry });
+          if (processing.error) throw new Error("Couldn't recheck the bank payment.");
+          if (processing.data === true) continue;
+        }
         if (!stillDue) {
           await admin.from("session_alert_outbox").update({ processed_at: new Date().toISOString() })
             .eq("client_id", job.client_id).eq("entry_key", job.entry_key).eq("cycle_key", job.cycle_key).eq("threshold", job.threshold)
