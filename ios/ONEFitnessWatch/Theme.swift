@@ -2,56 +2,65 @@ import SwiftUI
 
 enum WatchTheme {
     static let bg = Color.black
-    static let card = Color(red: 0.086, green: 0.086, blue: 0.090)
-    static let line = Color(red: 0.165, green: 0.165, blue: 0.173)
     static let txt = Color.white
-    static let mute = Color(red: 0.545, green: 0.541, blue: 0.522)
-    static let placeholder = Color(red: 0.62, green: 0.62, blue: 0.64)
-    static let accent = Color(red: 0.851, green: 0.851, blue: 0.851)
-    static let warning = Color(red: 0.851, green: 0.647, blue: 0.192)
+    static let mute = Color(red: 142 / 255, green: 142 / 255, blue: 147 / 255)
+    static let bodyText = Color(red: 209 / 255, green: 209 / 255, blue: 214 / 255)
+    static let card = Color(red: 28 / 255, green: 28 / 255, blue: 30 / 255)
+    static let track = Color(red: 44 / 255, green: 44 / 255, blue: 46 / 255)
+    static let chip = Color.white.opacity(0.16)
+    static let placeholder = mute
+    static let accent = Color.white
+    static let warning = Color.white
     static let onAccent = Color.black
 
     static let luxury = Animation.timingCurve(0.22, 1.0, 0.36, 1.0, duration: 0.38)
 
     static func title(_ size: CGFloat = 15) -> Font {
-        .custom("Montserrat-SemiBold", size: size)
+        .system(size: size, weight: .bold)
     }
 
     static func body(_ size: CGFloat = 13) -> Font {
-        .custom("Montserrat-Medium", size: size)
+        .system(size: size, weight: .regular)
     }
 
     static func display(_ size: CGFloat = 22) -> Font {
-        .custom("BebasNeue-Regular", size: size)
-    }
-}
-
-struct SampleBanner: View {
-    var label: String = "SAMPLE DATA"
-
-    var body: some View {
-        Text(label)
-            .font(WatchTheme.body(9))
-            .tracking(0.8)
-            .foregroundStyle(WatchTheme.warning)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 1)
+        .system(size: size, weight: .bold).monospacedDigit()
     }
 }
 
 struct WatchPrimaryButton: View {
+    let title: String
+    var height: CGFloat = 42
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(WatchTheme.onAccent)
+                .frame(maxWidth: .infinity)
+                .frame(height: height)
+                .background(WatchTheme.txt)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+    }
+}
+
+struct WatchGhostButton: View {
     let title: String
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(WatchTheme.title(13))
-                .foregroundStyle(WatchTheme.onAccent)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(WatchTheme.txt)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 5)
-                .background(WatchTheme.txt)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(height: 36)
+                .background(WatchTheme.card)
+                .clipShape(Capsule())
         }
         .buttonStyle(.plain)
     }

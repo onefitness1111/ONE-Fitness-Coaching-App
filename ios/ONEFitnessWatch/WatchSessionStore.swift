@@ -857,6 +857,8 @@ final class WatchSessionStore: ObservableObject {
             }
         case "help":
             showHelp = true
+        case "icons":
+            break
         default:
             break
         }
@@ -883,6 +885,14 @@ final class WatchSessionStore: ObservableObject {
 
     private func haptic(_ type: WKHapticType) {
         WKInterfaceDevice.current().play(type)
+    }
+
+    var crownStep: Double {
+        guard editingField == "weight" else { return 1 }
+        if engine.prefs.unit == .kg { return 2.5 }
+        let kind = currentLoadKind()
+        if kind.isDumbbell, crownValue <= 20 { return 2.5 }
+        return 5
     }
 
     private func parseSeconds(_ raw: String?) -> Int? {

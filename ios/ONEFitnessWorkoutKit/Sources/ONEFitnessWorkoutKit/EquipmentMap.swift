@@ -12,8 +12,8 @@ public enum EquipmentIcon: String, CaseIterable, Sendable, Equatable, Hashable {
     case pullUpBar
     case squatRack
     case smithMachine
-    case selectorizedMachine
-    case resistanceBand
+    case machine
+    case band
     case medicineBall
     case plate
     case trx
@@ -23,7 +23,7 @@ public enum EquipmentIcon: String, CaseIterable, Sendable, Equatable, Hashable {
     case bike
     case rower
 
-    public var accessibilityLabel: String {
+    public var displayName: String {
         switch self {
         case .barbell: return "Barbell"
         case .ezBar: return "EZ bar"
@@ -35,11 +35,11 @@ public enum EquipmentIcon: String, CaseIterable, Sendable, Equatable, Hashable {
         case .pullUpBar: return "Pull-up bar"
         case .squatRack: return "Squat rack"
         case .smithMachine: return "Smith machine"
-        case .selectorizedMachine: return "Machine"
-        case .resistanceBand: return "Resistance band"
+        case .machine: return "Machine"
+        case .band: return "Band"
         case .medicineBall: return "Medicine ball"
         case .plate: return "Plate"
-        case .trx: return "Suspension trainer"
+        case .trx: return "TRX"
         case .boxing: return "Boxing"
         case .mat: return "Mat"
         case .treadmill: return "Treadmill"
@@ -47,6 +47,8 @@ public enum EquipmentIcon: String, CaseIterable, Sendable, Equatable, Hashable {
         case .rower: return "Rower"
         }
     }
+
+    public var accessibilityLabel: String { displayName }
 }
 
 public enum EquipmentMap {
@@ -76,6 +78,25 @@ public enum EquipmentMap {
             }
         }
         return icons
+    }
+
+    /// One primary glyph for the exercise meta row. Bench press shows the bar,
+    /// not the bench, when both are present.
+    public static func primaryIcon(
+        equipment: [String],
+        name: String,
+        boxingDrill: Bool = false
+    ) -> EquipmentIcon? {
+        let found = icons(equipment: equipment, name: name, boxingDrill: boxingDrill)
+        let loadOrder: [EquipmentIcon] = [
+            .barbell, .ezBar, .dumbbell, .kettlebell, .cableMachine, .smithMachine,
+            .machine, .pullUpBar, .squatRack, .band, .medicineBall,
+            .plate, .trx, .boxing, .treadmill, .bike, .rower, .step, .bench, .mat,
+        ]
+        for icon in loadOrder where found.contains(icon) {
+            return icon
+        }
+        return found.first
     }
 
     public static func icon(forEquipment raw: String) -> EquipmentIcon? {
@@ -142,7 +163,7 @@ public enum EquipmentMap {
         Rule(icon: .cableMachine, needles: ["cable"]),
         Rule(icon: .squatRack, needles: ["squat rack", "power rack", "half rack"]),
         Rule(icon: .pullUpBar, needles: ["pull up bar", "pullup bar", "chin up bar"]),
-        Rule(icon: .selectorizedMachine, needles: [
+        Rule(icon: .machine, needles: [
             "selectorized", "plate loaded", "leg press", "calf raise machine",
             "assisted pull", "machine",
         ]),
@@ -151,7 +172,7 @@ public enum EquipmentMap {
         Rule(icon: .barbell, needles: ["barbell", "trap bar", "hex bar"]),
         Rule(icon: .bench, needles: ["bench"]),
         Rule(icon: .step, needles: ["step", "platform", "plyo box", "box"]),
-        Rule(icon: .resistanceBand, needles: ["band"]),
+        Rule(icon: .band, needles: ["band"]),
         Rule(icon: .medicineBall, needles: ["medicine ball", "med ball", "slam ball"]),
         Rule(icon: .plate, needles: ["plate", "weight plate"]),
         Rule(icon: .trx, needles: ["trx", "suspension"]),
@@ -174,8 +195,8 @@ public enum EquipmentMap {
         Rule(icon: .step, needles: ["elevated", "step up", "stepup", "box jump", "platform"]),
         Rule(icon: .pullUpBar, needles: ["pull up", "pullup", "chin up", "chinup"], unless: ["assisted"]),
         Rule(icon: .squatRack, needles: ["squat rack"]),
-        Rule(icon: .selectorizedMachine, needles: ["leg press", "pec fly machine", "machine"]),
-        Rule(icon: .resistanceBand, needles: ["band"]),
+        Rule(icon: .machine, needles: ["leg press", "pec fly machine", "machine"]),
+        Rule(icon: .band, needles: ["band"]),
         Rule(icon: .medicineBall, needles: ["medicine ball", "med ball"]),
         Rule(icon: .plate, needles: ["plate pinch", "plate raise"]),
         Rule(icon: .trx, needles: ["trx", "suspension"]),

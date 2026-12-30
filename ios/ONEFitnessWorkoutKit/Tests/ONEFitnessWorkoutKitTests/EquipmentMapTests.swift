@@ -20,7 +20,7 @@ final class EquipmentMapTests: XCTestCase {
         )
         XCTAssertEqual(
             EquipmentMap.icons(equipment: ["Plate-Loaded Machine"], name: "Machine shoulder press"),
-            [.selectorizedMachine]
+            [.machine]
         )
         XCTAssertEqual(
             EquipmentMap.icons(equipment: ["EZ Bar"], name: "EZ-bar curl"),
@@ -77,6 +77,13 @@ final class EquipmentMapTests: XCTestCase {
         )
         XCTAssertFalse(
             EquipmentMap.icons(equipment: [], name: "Barbell bent-over row").contains(.rower)
+        )
+    }
+
+    func testBenchPressPrimaryIconIsTheBarbell() {
+        XCTAssertEqual(
+            EquipmentMap.primaryIcon(equipment: ["Barbell", "Bench"], name: "Barbell flat bench press"),
+            .barbell
         )
     }
 

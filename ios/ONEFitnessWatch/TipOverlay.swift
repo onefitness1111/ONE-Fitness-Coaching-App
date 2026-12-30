@@ -6,101 +6,47 @@ struct TipOverlay: View {
     let tip: WatchTip
 
     var body: some View {
-        ZStack(alignment: .topTrailing) {
-            Color.black.opacity(0.82).ignoresSafeArea()
-            VStack(spacing: 6) {
-                if tip.usesCrownDemo {
-                    crownCopy
-                } else {
+        VStack(spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(tip.title)
-                        .font(WatchTheme.title(13))
+                        .font(.system(size: 21, weight: .bold))
                         .foregroundStyle(WatchTheme.txt)
-                    gestureArt
-                        .frame(height: 28)
-                        .accessibilityHidden(true)
+                    if !tip.usesCrownDemo {
+                        gestureArt
+                            .frame(height: 22)
+                            .accessibilityHidden(true)
+                    }
                     Text(tip.sentence)
-                        .font(WatchTheme.body(11))
-                        .foregroundStyle(WatchTheme.txt)
-                        .multilineTextAlignment(.center)
-                        .minimumScaleFactor(0.7)
+                        .font(.system(size: 13))
+                        .foregroundStyle(WatchTheme.bodyText)
+                        .lineSpacing(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                tipButtons
+                if tip.usesCrownDemo {
+                    CrownDemoArt(reduceMotion: reduceMotion)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(8)
-            .padding(.trailing, tip.usesCrownDemo ? 78 : 0)
-            .background(WatchTheme.card)
-            .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(WatchTheme.accent, lineWidth: 1.5)
-            )
-            .padding(.horizontal, 4)
-            if tip.usesCrownDemo {
-                CrownDemoArt(reduceMotion: reduceMotion)
-                    .padding(.top, 16)
-                    .padding(.trailing, 1)
-                    .accessibilityHidden(true)
-                    .allowsHitTesting(false)
-            }
+            WatchPrimaryButton(title: "Got it", height: 38) { store.dismissTip() }
+            Button("Skip all tips") { store.skipAllTips() }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(WatchTheme.mute)
         }
+        .padding(12)
+        .background(WatchTheme.card)
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, 6)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(tip.title). \(tip.sentence)")
         .accessibilityAddTraits(.isModal)
     }
 
-    private var crownCopy: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(tip.title)
-                .font(WatchTheme.title(13))
-                .foregroundStyle(WatchTheme.txt)
-            Text(tip.sentence)
-                .font(WatchTheme.body(11))
-                .foregroundStyle(WatchTheme.txt)
-                .multilineTextAlignment(.leading)
-                .minimumScaleFactor(0.7)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var tipButtons: some View {
-        VStack(spacing: 4) {
-            Button {
-                store.dismissTip()
-            } label: {
-                Text("Got it")
-                    .font(WatchTheme.title(12))
-                    .foregroundStyle(WatchTheme.onAccent)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
-                    .background(WatchTheme.txt)
-                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            }
-            .buttonStyle(.plain)
-            Button("Skip All Tips") { store.skipAllTips() }
-                .font(WatchTheme.body(11))
-                .foregroundStyle(WatchTheme.mute)
-                .frame(maxWidth: .infinity)
-        }
-    }
-
     @ViewBuilder
     private var gestureArt: some View {
-        if reduceMotion {
-            Image(systemName: staticSymbol)
-                .font(.system(size: 22, weight: .medium))
-                .foregroundStyle(WatchTheme.accent)
-        } else {
-            TimelineView(.animation(minimumInterval: 0.38, paused: false)) { context in
-                let t = context.date.timeIntervalSinceReferenceDate
-                Image(systemName: animatedSymbol(t))
-                    .font(.system(size: 22, weight: .medium))
-                    .foregroundStyle(WatchTheme.accent)
-                    .offset(x: offsetX(t), y: offsetY(t))
-                    .rotationEffect(.degrees(rotation(t)))
-                    .animation(WatchTheme.luxury, value: t)
-            }
-        }
+        Image(systemName: staticSymbol)
+            .font(.system(size: 18, weight: .medium))
+            .foregroundStyle(WatchTheme.txt)
     }
 
     private var staticSymbol: String {
@@ -115,27 +61,10 @@ struct TipOverlay: View {
         default: return "hand.point.up.left"
         }
     }
-
-    private func animatedSymbol(_ t: TimeInterval) -> String { staticSymbol }
-
-    private func offsetX(_ t: TimeInterval) -> CGFloat {
-        guard tip.gesture == .swipeHorizontal else { return 0 }
-        return CGFloat(sin(t * 2.2) * 10)
-    }
-
-    private func offsetY(_ t: TimeInterval) -> CGFloat {
-        guard tip.gesture == .swipeVertical else { return 0 }
-        return CGFloat(sin(t * 2.2) * 8)
-    }
-
-    private func rotation(_ t: TimeInterval) -> Double {
-        guard tip.gesture == .crown else { return 0 }
-        return sin(t * 2.0) * 18
-    }
 }
 
-/// Flat line-art Digital Crown on the right edge, beside the physical crown.
-/// Ridges roll upward in a seamless loop. Reduce Motion shows the same drawing still.
+/// Digital Crown on the right of the tip card. Ridges roll upward.
+/// Reduce Motion shows the same drawing still. No gold.
 struct CrownDemoArt: View {
     let reduceMotion: Bool
     var compact: Bool = false
@@ -143,57 +72,29 @@ struct CrownDemoArt: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
-            let ridgePhase = reduceMotion ? 0.0 : ridgeLoop(t)
-            let pulse = reduceMotion ? 1.0 : arrowPulse(t)
-            VStack(spacing: compact ? 1 : 2) {
-                CrownLineArt(ridgePhase: ridgePhase, pulse: pulse)
-                    .frame(width: compact ? 28 : 42, height: compact ? 32 : 48)
-                Text("TURN THE CROWN")
-                    .font(WatchTheme.body(compact ? 5 : 6))
-                    .tracking(0.2)
-                    .foregroundStyle(WatchTheme.txt)
-                    .lineLimit(2)
-                    .multilineTextAlignment(.center)
-                    .frame(width: compact ? 36 : 52)
-                    .minimumScaleFactor(0.7)
-            }
+            let ridgePhase = reduceMotion ? 0.0 : t.truncatingRemainder(dividingBy: 1.35) / 1.35
+            CrownLineArt(ridgePhase: ridgePhase)
+                .frame(width: compact ? 28 : 36, height: compact ? 32 : 42)
         }
-    }
-
-    /// Steady upward roll. One ridge spacing per cycle, then the loop repeats.
-    private func ridgeLoop(_ t: TimeInterval) -> Double {
-        let cycle = 1.35
-        return t.truncatingRemainder(dividingBy: cycle) / cycle
-    }
-
-    /// Gentle gold pulse, ease-out, no bounce.
-    private func arrowPulse(_ t: TimeInterval) -> Double {
-        let cycle = 1.7
-        let p = t.truncatingRemainder(dividingBy: cycle) / cycle
-        let rise = p < 0.5 ? p * 2 : (1 - p) * 2
-        let eased = 1 - pow(1 - rise, 2)
-        return 0.62 + 0.38 * eased
     }
 }
 
 struct CrownLineArt: View {
     let ridgePhase: Double
-    let pulse: Double
 
     var body: some View {
         Canvas { context, size in
-            let gold = WatchTheme.warning.opacity(pulse)
-            let stroke = Color.white.opacity(0.92)
-            let barrelW = size.width * 0.42
-            let barrelH = size.height * 0.62
+            let stroke = Color.white
+            let ridge = WatchTheme.mute
+            let barrelW = size.width * 0.46
+            let barrelH = size.height * 0.78
             let barrel = CGRect(
-                x: size.width * 0.50 - barrelW / 2,
-                y: size.height * 0.16,
+                x: size.width * 0.58 - barrelW / 2,
+                y: size.height * 0.11,
                 width: barrelW,
                 height: barrelH
             )
             let pill = Path(roundedRect: barrel, cornerSize: CGSize(width: barrelW / 2, height: barrelW / 2))
-
             context.drawLayer { layer in
                 layer.clip(to: pill)
                 let ridgeCount = 7
@@ -201,29 +102,20 @@ struct CrownLineArt: View {
                 let shift = CGFloat(ridgePhase) * spacing
                 for index in -1...(ridgeCount + 1) {
                     let y = barrel.minY + CGFloat(index) * spacing - shift
-                    var ridge = Path()
-                    ridge.move(to: CGPoint(x: barrel.minX + 2.2, y: y))
-                    ridge.addLine(to: CGPoint(x: barrel.maxX - 2.2, y: y))
-                    layer.stroke(ridge, with: .color(stroke), style: StrokeStyle(lineWidth: 1.05, lineCap: .round))
+                    var line = Path()
+                    line.move(to: CGPoint(x: barrel.minX + 2, y: y))
+                    line.addLine(to: CGPoint(x: barrel.maxX - 2, y: y))
+                    layer.stroke(line, with: .color(ridge), style: StrokeStyle(lineWidth: 1.05, lineCap: .round))
                 }
             }
             context.stroke(pill, with: .color(stroke), style: StrokeStyle(lineWidth: 1.35, lineCap: .round))
 
-            let orbit = barrel.insetBy(dx: -7.2, dy: -5.4)
-            let ellipse = Path(ellipseIn: orbit)
-            context.stroke(ellipse, with: .color(stroke), style: StrokeStyle(lineWidth: 1.2, lineCap: .round))
-            context.stroke(
-                ellipse.trimmedPath(from: 0.52, to: 0.78),
-                with: .color(gold),
-                style: StrokeStyle(lineWidth: 1.45, lineCap: .round)
-            )
-
-            let tip = CGPoint(x: orbit.minX + 0.4, y: orbit.midY - 1.5)
             var arrow = Path()
-            arrow.move(to: CGPoint(x: tip.x - 3.1, y: tip.y + 4.4))
+            let tip = CGPoint(x: barrel.minX - 5, y: barrel.midY - 6)
+            arrow.move(to: CGPoint(x: tip.x - 3, y: tip.y + 5))
             arrow.addLine(to: tip)
-            arrow.addLine(to: CGPoint(x: tip.x + 3.1, y: tip.y + 4.4))
-            context.stroke(arrow, with: .color(gold), style: StrokeStyle(lineWidth: 1.45, lineCap: .round, lineJoin: .round))
+            arrow.addLine(to: CGPoint(x: tip.x + 3.2, y: tip.y + 3.4))
+            context.stroke(arrow, with: .color(stroke), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
         }
     }
 }
@@ -236,36 +128,23 @@ struct HintBanner: View {
     var body: some View {
         HStack(alignment: .center, spacing: 6) {
             Text(tip.sentence)
-                .font(WatchTheme.body(10))
-                .foregroundStyle(WatchTheme.txt)
+                .font(.system(size: 11))
+                .foregroundStyle(WatchTheme.bodyText)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
             if tip.gesture == .crown {
                 CrownDemoArt(reduceMotion: reduceMotion, compact: true)
                     .accessibilityHidden(true)
             }
-            Button {
-                store.dismissHint()
-            } label: {
-                Text("OK")
-                    .font(WatchTheme.body(10))
-                    .foregroundStyle(WatchTheme.txt)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 8)
-                            .stroke(WatchTheme.line, lineWidth: 1)
-                    )
-            }
-            .buttonStyle(.plain)
+            Button("OK") { store.dismissHint() }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(WatchTheme.txt)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
         .background(WatchTheme.card)
-        .overlay(
-            RoundedRectangle(cornerRadius: 8)
-                .stroke(WatchTheme.line, lineWidth: 1)
-        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .padding(.horizontal, 6)
         .accessibilityLabel(tip.sentence)
     }
 }
@@ -277,36 +156,35 @@ struct HelpView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Help")
-                    .font(WatchTheme.title(15))
+                    .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(WatchTheme.txt)
                 Button("Reset all tips") { store.resetTips() }
-                    .font(WatchTheme.body(12))
-                    .foregroundStyle(WatchTheme.warning)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(WatchTheme.mute)
                 ForEach(TipDirector.helpTips, id: \.self) { tip in
                     Button {
                         store.replayTip(tip)
                     } label: {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tip.title)
-                                .font(WatchTheme.title(12))
+                                .font(.system(size: 13, weight: .bold))
                                 .foregroundStyle(WatchTheme.txt)
                             Text(tip.sentence)
-                                .font(WatchTheme.body(10))
+                                .font(.system(size: 11))
                                 .foregroundStyle(WatchTheme.mute)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(8)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 8)
-                                .stroke(WatchTheme.line, lineWidth: 1)
-                        )
+                        .padding(10)
+                        .background(WatchTheme.card)
+                        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
                 Button("Back") { store.showHelp = false }
-                    .font(WatchTheme.body(12))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(WatchTheme.mute)
             }
+            .padding(.horizontal, 10)
         }
     }
 }
