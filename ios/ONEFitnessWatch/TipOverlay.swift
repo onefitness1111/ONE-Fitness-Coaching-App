@@ -29,7 +29,7 @@ struct TipOverlay: View {
                 tipButtons
             }
             .padding(8)
-            .padding(.trailing, tip.usesCrownDemo ? 42 : 0)
+            .padding(.trailing, tip.usesCrownDemo ? 52 : 0)
             .background(WatchTheme.card)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
@@ -38,8 +38,8 @@ struct TipOverlay: View {
             .padding(.horizontal, 4)
             if tip.usesCrownDemo {
                 CrownDemoArt(reduceMotion: reduceMotion)
-                    .padding(.top, 24)
-                    .padding(.trailing, 8)
+                    .padding(.top, 28)
+                    .padding(.trailing, 14)
                     .accessibilityHidden(true)
             }
         }
@@ -147,10 +147,10 @@ struct CrownDemoArt: View {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(WatchTheme.txt)
-                        .offset(x: 12, y: -10)
+                        .offset(x: 10, y: -9)
                         .rotationEffect(.degrees(reduceMotion ? 0 : turn * 0.35))
                 }
-                .frame(width: 34, height: 36)
+                .frame(width: 30, height: 34)
                 Text("\(value)")
                     .font(WatchTheme.title(11))
                     .foregroundStyle(WatchTheme.txt)
