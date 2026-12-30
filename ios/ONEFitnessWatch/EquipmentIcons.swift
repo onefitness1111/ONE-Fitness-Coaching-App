@@ -1,5 +1,4 @@
 import SwiftUI
-import ONEFitnessWorkoutKit
 
 struct EquipmentIconRow: View {
     let icons: [EquipmentIcon]
