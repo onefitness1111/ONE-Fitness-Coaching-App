@@ -15,6 +15,7 @@ import "../../core/live_log/workout_attempt.dart";
 import "../../core/watch/watch_bridge.dart";
 import "../../core/watch/watch_handoff.dart";
 import "../../core/watch/watch_sync_capability.dart";
+import "../../core/watch/watch_attempt_lifecycle.dart";
 import "../../core/live_log/current_live_day.dart";
 import "../../core/motion/motion.dart";
 import "../../core/motion/pr_bus.dart";
@@ -227,6 +228,26 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
   bool _saveFailed = false;
   WorkoutLogEntry? _finished;
   String _attemptId = "";
+  bool _watchAvailable = false;
+  late final WatchAttemptLifecycle _watchLife = WatchAttemptLifecycle(
+    startAttempt: (attemptId) async {
+      final prog = _currentProgram();
+      final started = await SupabaseService.client.rpc(
+        "watch_start_attempt",
+        params: {
+          "p_client": widget.client.id,
+          "p_date": isoToday(),
+          "p_day": _dayId,
+          "p_program": prog?.id,
+          "p_attempt_id": attemptId,
+        },
+      );
+      return started is Map ? (started["attempt_id"] ?? "").toString() : "";
+    },
+    endAttempt: (attemptId) async {
+      await SupabaseService.client.rpc("watch_end_attempt", params: {"p_attempt_id": attemptId});
+    },
+  );
   int? _restSecondsLeft;
   int _restEpoch = 0;
   DateTime? _openedAt;
@@ -1251,6 +1272,11 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       sessionId: widget.sessionId,
     );
     _attemptId = attempt.id;
+    if (widget.loggedBy == "client") {
+      unawaited(WatchBridge.isWatchAvailable().then((available) {
+        _watchAvailable = available;
+      }));
+    }
     if (widget.loggedBy == "client" &&
         widget.client.id.isNotEmpty &&
         SupabaseService.isReady &&
@@ -1306,41 +1332,6 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       if (announce) _pendingLiveDayId = dayId;
     }
     _writePlace();
-  }
-
-  Future<void> _ensureWatchAttemptForFirstSet() async {
-    final role = widget.authorRole ?? widget.loggedBy;
-    if (role != "client" || _attemptId.isEmpty) return;
-    if (!await WatchBridge.isWatchAvailable()) return;
-    await WatchSyncCapability.reprobe();
-    if (WatchSyncCapability.cached != true) return;
-    final prog = _currentProgram();
-    if (prog == null || _dayId == null) return;
-    try {
-      final started = await SupabaseService.client.rpc(
-        "watch_start_attempt",
-        params: {
-          "p_client": widget.client.id,
-          "p_date": isoToday(),
-          "p_day": _dayId,
-          "p_program": prog.id,
-          "p_attempt_id": _attemptId,
-        },
-      );
-      final canonical = started is Map ? (started["attempt_id"] ?? "").toString() : "";
-      if (canonical.isEmpty) return;
-      _attemptId = canonical;
-      _live?.sharedAttempt = canonical;
-      WatchHandoff.instance.rememberSession(
-        clientId: widget.client.id,
-        programId: prog.id,
-        dayId: _dayId!,
-        attemptId: canonical,
-      );
-    } catch (_) {
-      // Capability is on. An authorization or network failure stays queued
-      // on the watch path and does not fall back to a legacy write.
-    }
   }
 
   /// Marks the open day live (and coach-led when staff log it). Runs once,
@@ -1423,11 +1414,8 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     }
     setState(() => _ending = true);
     _pendingLiveDayId = null;
-    final endingAttempt = _live?.sharedAttempt ?? "";
-    if (endingAttempt.isNotEmpty && WatchSyncCapability.cached == true) {
-      try {
-        await SupabaseService.client.rpc("watch_end_attempt", params: {"p_attempt_id": endingAttempt});
-      } catch (_) {}
+    if (choice == "end" && _watchLife.watchSession) {
+      await _watchLife.discard();
     }
     await LiveActivity.closeAllDays(widget.client.id);
     LiveActivity.changed();
@@ -1579,14 +1567,18 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       }
     });
     _writePlace();
-    // Start the watch attempt before Set 1 is queued, so the first write
-    // cannot land on the legacy live row.
-    final liveField = field == "reps" || field == "weight" || field == "time" || field == "distance";
-    final liveExercise = exercise?.id ?? exerciseName;
-    unawaited(() async {
-      await _ensureWatchAttemptForFirstSet();
-      if (liveField) _live?.setField(liveExercise, setNum, field, value);
-    }());
+    // Same synchronous live write as main. A watch session pins the local
+    // attempt id first so this write queues on the watch path. The start RPC
+    // runs once in the background and the outbox waits for it.
+    if (field == "reps" || field == "weight" || field == "time" || field == "distance") {
+      final role = widget.authorRole ?? widget.loggedBy;
+      if (role == "client" && _watchAvailable && _attemptId.isNotEmpty && WatchSyncCapability.cached != false) {
+        _watchLife.pinLocal(_attemptId);
+        _live?.sharedAttempt = _watchLife.pinnedId;
+        LiveLogOutbox.pendingAttemptStart = _watchLife.ensureStarted(_attemptId);
+      }
+      _live?.setField(exercise?.id ?? exerciseName, setNum, field, value);
+    }
     // Logging a set is what marks the client as working out now.
     _markLiveOnFirstSet();
     if (exercise != null) _maybeStartRest(exercise, setNum);
@@ -1799,6 +1791,13 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     // Finish uses the attempt pinned for this session. Do not look up an open
     // attempt by date and day here: that can attach a different workout.
     if (!mounted) return;
+    if (_watchLife.watchSession) {
+      await _watchLife.beforeFinish();
+      if (_watchLife.pinnedId.isNotEmpty) {
+        _attemptId = _watchLife.pinnedId;
+        _live?.sharedAttempt = _watchLife.pinnedId;
+      }
+    }
     final watchShared = _watchSharedAttempt;
     if (watchShared) {
       if (_saving) return;

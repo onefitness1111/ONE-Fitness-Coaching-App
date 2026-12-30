@@ -1,0 +1,82 @@
+import "package:flutter_test/flutter_test.dart";
+import "package:onefitness/core/live_log/live_log_sync.dart";
+import "package:onefitness/core/watch/watch_attempt_lifecycle.dart";
+import "package:onefitness/core/watch/watch_sync_capability.dart";
+import "package:shared_preferences/shared_preferences.dart";
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    LiveLogOutbox.resetForTest();
+    LiveLogOutbox.debugUserId = "client-a";
+    WatchSyncCapability.resetForTest();
+  });
+
+  tearDown(() {
+    LiveLogOutbox.resetForTest();
+    LiveLogOutbox.pendingAttemptStart = null;
+  });
+
+  test("first set pins locally, start runs once, finish waits, discard ends that id", () async {
+    final calls = <String>[];
+    final life = WatchAttemptLifecycle(
+      startAttempt: (id) async {
+        calls.add("watch_start_attempt:$id");
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        return "canonical-a";
+      },
+      endAttempt: (id) async => calls.add("watch_end_attempt:$id"),
+    );
+
+    life.pinLocal("local-a");
+    final first = life.ensureStarted("local-a");
+    final second = life.ensureStarted("local-a");
+    expect(identical(first, second), isTrue);
+    await life.beforeFinish();
+    expect(calls, ["watch_start_attempt:local-a"]);
+    expect(life.pinnedId, "canonical-a");
+    await life.discard();
+    expect(calls.last, "watch_end_attempt:canonical-a");
+  });
+
+  test("two rapid edits keep the later value because setField stamps at call time", () {
+    final live = LiveLogController(
+      clientId: "client-a",
+      date: "2026-12-30",
+      dayId: "push",
+      programId: "p",
+      myName: "Client",
+      myRole: "client",
+    );
+    live.setField("Bench", 1, "reps", 8);
+    live.setField("Bench", 1, "reps", 9);
+    expect(live.sets[LiveLogController.key("Bench", 1)]!.reps, 9);
+    live.dispose();
+  });
+
+  test("a no-watch edit queues synchronously without an attempt id", () async {
+    final calls = <String>[];
+    LiveLogOutbox.debugSend = (op) async {
+      calls.add((op["attempt"] ?? "").toString().isEmpty ? "upsert_live_set" : "watch_upsert_own_set");
+    };
+    final live = LiveLogController(
+      clientId: "client-a",
+      date: "2026-12-30",
+      dayId: "push",
+      programId: "p",
+      myName: "Client",
+      myRole: "client",
+    );
+    live.setField("Bench", 1, "reps", 8);
+    expect(live.sets[LiveLogController.key("Bench", 1)]!.reps, 8);
+    expect(live.sharedAttempt, isEmpty);
+    live.dispose();
+  });
+
+  test("unknown capability is not confirmed off", () {
+    expect(WatchSyncCapability.confirmedOff, isFalse);
+    expect(WatchSyncCapability.unknown, isFalse);
+  });
+}

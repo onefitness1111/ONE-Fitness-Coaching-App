@@ -235,7 +235,10 @@ public final class WatchRuntime: @unchecked Sendable {
             flushInFlight = false
             return report
         }
-        if startedAttempt.isEmpty || engine.attempt?.id == startedAttempt {
+        let currentAttempt = engine.attempt?.id ?? ""
+        let aliased = !startedAttempt.isEmpty && currentAttempt != startedAttempt
+            && report.sentOps.allSatisfy { $0.attemptId == currentAttempt || $0.attemptId == startedAttempt }
+        if startedAttempt.isEmpty || currentAttempt == startedAttempt || aliased {
             engine.markSynced(sent: report.sentOps)
             engine.dropRejected(sync.queue.deadLetters.compactMap(\.op))
             engine.dropAcknowledged(against: sync.queue)
@@ -399,10 +402,8 @@ public final class WatchRuntime: @unchecked Sendable {
               !clientId.isEmpty else { return }
         let started = WatchAccount(clientId: clientId, generation: generation, attemptId: engine.attempt?.id ?? "")
         if let access = token(), capabilityOn(), let day = engine.day {
-            if let opened = try? await backend.openAttempt(clientId: clientId, date: engine.logDate, dayId: day.id, accessToken: access),
-               !opened.isEmpty, opened != engine.attempt?.id {
-                engine.adoptCanonicalAttempt(opened)
-            }
+            _ = try? await backend.openAttempt(clientId: clientId, date: engine.logDate, dayId: day.id, accessToken: access)
+            // A pinned attempt changes only through alias adoption on the upsert response.
         }
         backend.rememberAttempt(engine.attempt?.id ?? "")
         do {

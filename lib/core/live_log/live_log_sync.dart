@@ -509,9 +509,13 @@ class LiveLogOutbox {
     return seconds > 32 ? 32 : seconds;
   }
 
+  static Future<void>? pendingAttemptStart;
+
   static Future<void> _send(Map<String, dynamic> op) async {
     final c = SupabaseService.client;
     if (op["t"] == "set") {
+      final pending = pendingAttemptStart;
+      if (pending != null) await pending;
       final attempt = (op["attempt"] ?? "").toString();
       if (attempt.isNotEmpty) {
         final coachWrite = op["client"] != op["by"];
@@ -634,8 +638,9 @@ class LiveLogController {
     if (!SupabaseService.isReady || _disposed) return;
     final name = "live_log_${clientId}_${date}_${dayId.hashCode}_${DateTime.now().microsecondsSinceEpoch}";
     _channel = SupabaseService.client.channel(name);
-    final tables = <String>["live_set_logs", "live_log_notes", "watch_attempts"];
-    if (sharedAttempt.isNotEmpty) tables.add("watch_live_sets");
+    final tables = <String>["live_set_logs", "live_log_notes"];
+    if (WatchSyncCapability.cached == true) tables.add("watch_attempts");
+    if (sharedAttempt.isNotEmpty && WatchSyncCapability.cached == true) tables.add("watch_live_sets");
     for (final table in tables) {
       _channel!.onPostgresChanges(
         event: PostgresChangeEvent.all,
@@ -676,12 +681,21 @@ class LiveLogController {
     _poll = Timer.periodic(const Duration(seconds: 20), (_) => unawaited(_reload()));
   }
 
-  bool _watchSetsSubscribed = false;
+  RealtimeChannel? _watchChannel;
+  String _watchChannelAttempt = "";
+  final List<Map<String, dynamic>> _coachSessionEdits = [];
+  String _coachPushedAttempt = "";
 
   void _ensureWatchChannel() {
-    if (_watchSetsSubscribed || _channel == null || sharedAttempt.isEmpty) return;
-    _watchSetsSubscribed = true;
-    _channel!.onPostgresChanges(
+    if (sharedAttempt.isEmpty || WatchSyncCapability.cached != true) return;
+    if (_watchChannel != null && _watchChannelAttempt == sharedAttempt) return;
+    final previous = _watchChannel;
+    if (previous != null) SupabaseService.client.removeChannel(previous);
+    _watchChannelAttempt = sharedAttempt;
+    final channel = SupabaseService.client.channel(
+      "watch_sets_${sharedAttempt}_${DateTime.now().microsecondsSinceEpoch}",
+    );
+    channel.onPostgresChanges(
       event: PostgresChangeEvent.all,
       schema: "public",
       table: "watch_live_sets",
@@ -692,39 +706,18 @@ class LiveLogController {
         _bumpRemote();
       },
     );
+    _watchChannel = channel;
+    channel.subscribe();
   }
 
-  String _coachPushedAttempt = "";
-
-  /// After the coach discovers the attempt, push sets already typed in this session.
+  /// Push only fields this coach edited in this session before the attempt existed.
   Future<void> _pushCoachSessionSets() async {
     if (myRole == "client" || sharedAttempt.isEmpty || _coachPushedAttempt == sharedAttempt) return;
     _coachPushedAttempt = sharedAttempt;
-    for (final entry in sets.entries) {
-      final parts = entry.key.split("__");
-      if (parts.length < 2) continue;
-      final setNum = int.tryParse(parts.last) ?? 0;
-      final exercise = parts.sublist(0, parts.length - 1).join("__");
-      final value = entry.value;
-      void push(String field, Object? raw, DateTime? at) {
-        if (raw == null) return;
-        unawaited(LiveLogOutbox.add({
-          "t": "set",
-          "by": _me,
-          "client": clientId,
-          "date": date,
-          "day": dayId,
-          "program": programId,
-          "exercise": exercise,
-          "set": setNum,
-          "field": field,
-          "value": raw,
-          "at": (at ?? DateTime.now().toUtc()).toIso8601String(),
-          "attempt": sharedAttempt,
-        }));
-      }
-      push("reps", value.reps, value.repsAt);
-      push("weight", value.weight, value.weightAt);
+    final edits = List<Map<String, dynamic>>.from(_coachSessionEdits);
+    _coachSessionEdits.clear();
+    for (final edit in edits) {
+      unawaited(LiveLogOutbox.add({...edit, "attempt": sharedAttempt}));
     }
   }
 
@@ -912,7 +905,7 @@ class LiveLogController {
       cur.distanceAt = now;
     }
     final textField = field == "time" || field == "distance";
-    unawaited(LiveLogOutbox.add({
+    final op = <String, dynamic>{
       "t": "set",
       "by": _me,
       "client": clientId,
@@ -926,7 +919,13 @@ class LiveLogController {
       if (textField) "text": value,
       "at": now.toIso8601String(),
       if (sharedAttempt.isNotEmpty || attemptId.isNotEmpty) "attempt": sharedAttempt.isNotEmpty ? sharedAttempt : attemptId,
-    }));
+    };
+    if (myRole != "client" && sharedAttempt.isEmpty) {
+      _coachSessionEdits.removeWhere((edit) =>
+          edit["exercise"] == exercise && edit["set"] == setNum && edit["field"] == field);
+      _coachSessionEdits.add(op);
+    }
+    unawaited(LiveLogOutbox.add(op));
   }
 
   /// Pull the server rows before a finish so the saved log uses the latest values.
@@ -968,6 +967,8 @@ class LiveLogController {
     _poll?.cancel();
     final c = _channel;
     if (c != null) SupabaseService.client.removeChannel(c);
+    final watch = _watchChannel;
+    if (watch != null) SupabaseService.client.removeChannel(watch);
     remoteTick.dispose();
     notesTick.dispose();
   }

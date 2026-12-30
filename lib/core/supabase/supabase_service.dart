@@ -3927,18 +3927,20 @@ class SupabaseService {
       final payload = _workoutLogToJson(entry);
       if (entry.watchShared) {
         payload["watchShared"] = true;
-        final on = await WatchSyncCapability.reprobe();
-        if (on) {
+        await WatchSyncCapability.reprobe();
+        if (WatchSyncCapability.cached == true && !WatchSyncCapability.unknown) {
           await client.rpc("append_watch_workout_log", params: {
             "p_client": profileId,
             "p_entry": payload,
           });
-        } else {
+        } else if (WatchSyncCapability.confirmedOff) {
           // Capability is confirmed off, including after rollback.
           await client.rpc("append_workout_log", params: {
             "p_client": profileId,
             "p_entry": payload,
           });
+        } else {
+          throw StateError("Watch sync capability is unknown.");
         }
       } else {
         await client.rpc("append_workout_log", params: {

@@ -1589,7 +1589,11 @@ begin
        and r.client_id = a.client_id
        and r.log_date = a.log_date
        and r.day_id = a.day_id
-       and r.ended_at is null;
+       and r.ended_at is null
+       and (
+         r.started_role = 'client'
+         or (a.session_coach_id is not null and coalesce(r.trainer_id, r.started_by) = a.session_coach_id)
+       );
     select * into v_existing from public.watch_attempts where attempt_id = v_attempt_id;
   end if;
   if v_req_id is not null and v_req_id <> v_attempt_id then
@@ -2395,7 +2399,11 @@ begin
      and log_date = p_date
      and day_id = p_day
      and status = 'open'
-     and live_run_id is null;
+     and live_run_id is null
+     and (
+       p_role = 'client'
+       or session_coach_id = coalesce(v_trainer, v_uid)
+     );
   perform watch_internal.clear_explicit_end();
   return v_new_id;
 end;
@@ -2608,8 +2616,16 @@ begin
       return;
     end if;
 
-    -- 3. Client / owner legitimate edit on a Watch log after rollback: merge via merge_workout_log + tx_log_grants
-    if v_uid = p_client or coalesce(public.is_owner(), false) then
+    -- 3. After rollback, the client, the owner, or the coach bound to this
+    --    attempt can still save the finish. An unrelated coach cannot.
+    if v_uid = p_client
+       or coalesce(public.is_owner(), false)
+       or exists (
+         select 1 from public.watch_attempts a
+          where a.attempt_id = entry_id
+            and a.client_id = p_client
+            and a.session_coach_id = v_uid
+       ) then
       v_updated := case when old_entry is not null
                         then public.merge_workout_log(old_entry, p_entry) || jsonb_build_object('watchShared', true)
                         else p_entry || jsonb_build_object('watchShared', true) end;
@@ -2819,14 +2835,6 @@ begin
         where r.client_id = s.client_id and r.log_date = s.log_date and r.day_id = s.day_id and r.ended_at is null
      );
 
-  if v_uid = p_client or coalesce(public.is_owner(), false) then
-    update public.watch_attempts
-       set status = 'ended', ended_at = coalesce(ended_at, now()), updated_at = now()
-     where client_id = p_client and status = 'open';
-    update public.watch_live_sets
-       set ended_at = coalesce(ended_at, now())
-     where client_id = p_client and ended_at is null;
-  end if;
   perform watch_internal.clear_explicit_end();
 end;
 $$;

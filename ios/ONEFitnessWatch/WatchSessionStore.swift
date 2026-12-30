@@ -24,7 +24,6 @@ final class StoreHealthRecorder: WatchHealthRecording {
 
     func discard(attemptId: String) {
         HealthWorkoutController.shared.discard(attemptId: attemptId)
-        Task { await runtime.discardWorkout() }
     }
 }
 

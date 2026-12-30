@@ -554,6 +554,13 @@ final class ClientReviewDefectTests: XCTestCase {
         XCTAssertTrue(health.recordedAttemptIds.isEmpty)
     }
 
+    func testSignOutDoesNotEndTheServerAttempt() {
+        let backend = ReviewBackend()
+        let runtime = runtime(backend: backend)
+        runtime.signOut()
+        XCTAssertFalse(backend.calls.contains("watch_end_attempt"))
+    }
+
     func testRetryKeepsANewerQueuedEditAndIssuesAFreshRevision() async {
         let backend = ReviewBackend()
         backend.outcome = .rejected
@@ -624,6 +631,7 @@ final class ClientReviewDefectTests: XCTestCase {
         let runtime = runtime(backend: backend)
         await runtime.pullLiveSets()
         XCTAssertTrue(backend.calls.contains("watch_open_attempt"))
+        XCTAssertEqual(runtime.engine.attempt?.id, "attempt-a")
         XCTAssertTrue(backend.calls.contains("watch_live_sets"))
         XCTAssertFalse(backend.calls.contains("live_set_logs"))
         runtime.engine.editReps(8)
