@@ -115,11 +115,23 @@ class LiveLogOutbox {
     unawaited(flush());
   }
 
+  static bool _capabilityLost(Object e) {
+    if (e is! PostgrestException) return false;
+    final code = e.code ?? "";
+    return code == "42501" || code == "PGRST202" || e.message.contains("Could not find the function");
+  }
+
   static bool _transient(Object e) {
     if (e is PostgrestException) {
       // Only a rejected token is worth retrying; the rest (permissions, bad
       // data) would fail forever and block everything behind them.
-      return e.code == "PGRST301" || (e.message.toLowerCase().contains("jwt"));
+      final code = e.code ?? "";
+      final message = e.message.toLowerCase();
+      return code == "PGRST301" ||
+          code == "40P01" ||
+          code == "40001" ||
+          message.contains("jwt") ||
+          message.contains("deadlock");
     }
     return true; // no network, timeout, etc.
   }
@@ -146,7 +158,8 @@ class LiveLogOutbox {
           ops.removeAt(i);
           await _save();
         } catch (e) {
-          if (_transient(e)) {
+          if (_transient(e) || _capabilityLost(e)) {
+            if (_capabilityLost(e)) await WatchSyncCapability.reprobe();
             failed = true;
             break;
           }
@@ -253,7 +266,7 @@ class LiveLogController {
     await WatchSyncCapability.loadCache();
     // Do not probe on ordinary live logging. Only look up an open watch
     // attempt after the capability check has already succeeded.
-    final me = SupabaseService.currentUser?.id ?? "";
+    final me = SupabaseService.isReady ? (SupabaseService.currentUser?.id ?? "") : "";
     final coachView = me.isNotEmpty && me != clientId;
     final ownWatch = me.isNotEmpty && me == clientId && await WatchBridge.isWatchAvailable();
     if (sharedAttempt.isEmpty && (WatchSyncCapability.cached == true || coachView || ownWatch)) {

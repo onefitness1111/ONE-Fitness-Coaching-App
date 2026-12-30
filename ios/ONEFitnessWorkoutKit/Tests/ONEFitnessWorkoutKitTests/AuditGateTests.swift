@@ -12,7 +12,8 @@ final class AuditGateTests: XCTestCase {
     func testHTTP403IsForbiddenAndDoesNotBlockTheQueue() {
         let outcome = HTTPOutcome.classify(status: 403, body: "Not allowed")
         XCTAssertEqual(outcome, .forbidden)
-        XCTAssertTrue(outcome.shouldQuarantine)
+        XCTAssertFalse(outcome.shouldQuarantine)
+        XCTAssertTrue(outcome.shouldRetry)
         XCTAssertFalse(outcome.isSuccess)
     }
 

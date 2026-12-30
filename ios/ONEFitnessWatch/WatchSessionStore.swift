@@ -777,7 +777,7 @@ final class WatchSessionStore: ObservableObject {
             let generation = authGeneration
             let account = clientId
             let attempt = engine.attempt?.id ?? ""
-            await BackendClient.shared.refreshCapability(accessToken: token)
+            await BackendClient.shared.refreshCapability(accessToken: token, force: true)
             guard self.authGeneration == generation, self.clientId == account else { return }
             if !BackendClient.shared.migrationApplied {
                 statusMessage = "Watch sync is not available yet."
@@ -801,7 +801,7 @@ final class WatchSessionStore: ObservableObject {
             if report.unauthorized {
                 syncStatus = .pendingSync
                 statusMessage = "Reconnect iPhone"
-            } else if outbox.isEmpty && engine.pendingOps.isEmpty {
+            } else if outbox.isEmpty && engine.pendingOps.isEmpty && outbox.deadLetters.isEmpty {
                 syncStatus = .synced
             } else {
                 syncStatus = .pendingSync

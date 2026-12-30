@@ -219,6 +219,8 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
   bool _sessionStarted = false;
   final Map<String, SetDraft> _sessionData = {};
   final Map<String, String> _setLoggedAt = {};
+  final Map<String, String> _fieldLoggedAt = {};
+  final Map<String, Set<String>> _clearedFieldsBySet = {};
   final Map<String, int> _roundsCompleted = {};
   bool _saved = false;
   bool _saving = false;
@@ -1251,6 +1253,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     _attemptId = attempt.id;
     if (widget.loggedBy == "client" &&
         widget.client.id.isNotEmpty &&
+        SupabaseService.isReady &&
         widget.client.id == SupabaseService.currentUser?.id) {
       final day = prog.programDays.where((d) => d.id == dayId);
       unawaited(() async {
@@ -1407,13 +1410,23 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
         _setLoggedAt["${exercise.name}__$setNum"];
   }
 
-  List<String> _clearedFields(SetDraft? draft, double? weight) {
-    final cleared = <String>[];
-    if (draft?.reps == null) cleared.add("completedReps");
-    if (weight == null) cleared.add("completedWeight");
-    if ((draft?.time ?? "").trim().isEmpty) cleared.add("completedTime");
-    if ((draft?.distance ?? "").trim().isEmpty) cleared.add("completedDistance");
-    return cleared;
+  String? _fieldStamp(ExercisePrescription exercise, int setNum, String field) {
+    return _fieldLoggedAt["${exercise.id}__$setNum|$field"] ??
+        _fieldLoggedAt["${exercise.exerciseId}__$setNum|$field"] ??
+        _fieldLoggedAt["${exercise.name}__$setNum|$field"];
+  }
+
+  List<String> _explicitClears(ExercisePrescription exercise, int setNum) {
+    final keys = [
+      "${exercise.id}__$setNum",
+      if (exercise.exerciseId != null) "${exercise.exerciseId}__$setNum",
+      "${exercise.name}__$setNum",
+    ];
+    final cleared = <String>{};
+    for (final key in keys) {
+      cleared.addAll(_clearedFieldsBySet[key] ?? const {});
+    }
+    return cleared.toList();
   }
 
   ExercisePrescription? _exerciseNamed(String exerciseName) {
@@ -1461,6 +1474,13 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
         draft = _sessionData[key] ?? draft;
       }
       draft ??= SetDraft();
+      final previousEmpty = switch (field) {
+        "reps" => draft.reps == null,
+        "weight" => draft.weight == null,
+        "time" => (draft.time ?? "").trim().isEmpty,
+        "distance" => (draft.distance ?? "").trim().isEmpty,
+        _ => true,
+      };
       if (field == "reps") draft.reps = value as int?;
       if (field == "weight") {
         draft.weight = preservedCompletedWeight(
@@ -1470,9 +1490,31 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       }
       if (field == "time") draft.time = value as String?;
       if (field == "distance") draft.distance = value as String?;
+      final nowEmpty = switch (field) {
+        "reps" => draft.reps == null,
+        "weight" => draft.weight == null,
+        "time" => (draft.time ?? "").trim().isEmpty,
+        "distance" => (draft.distance ?? "").trim().isEmpty,
+        _ => true,
+      };
+      final stamp = DateTime.now().toUtc().toIso8601String();
+      final clearKey = switch (field) {
+        "reps" => "completedReps",
+        "weight" => "completedWeight",
+        "time" => "completedTime",
+        "distance" => "completedDistance",
+        _ => field,
+      };
       for (final key in keys) {
         _sessionData[key] = draft;
-        _setLoggedAt[key] = DateTime.now().toUtc().toIso8601String();
+        _setLoggedAt[key] = stamp;
+        _fieldLoggedAt["$key|$field"] = stamp;
+        final cleared = _clearedFieldsBySet.putIfAbsent(key, () => <String>{});
+        if (!previousEmpty && nowEmpty) {
+          cleared.add(clearKey);
+        } else if (!nowEmpty) {
+          cleared.remove(clearKey);
+        }
       }
     });
     _writePlace();
@@ -1719,11 +1761,11 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
           completedTime: d?.time,
           completedDistance: d?.distance,
           setLoggedAt: watchShared ? _stampFor(ex, setNum) : null,
-          repsAt: watchShared ? _stampFor(ex, setNum) : null,
-          weightAt: watchShared ? _stampFor(ex, setNum) : null,
-          timeAt: watchShared ? _stampFor(ex, setNum) : null,
-          distanceAt: watchShared ? _stampFor(ex, setNum) : null,
-          clearedFields: watchShared && _stampFor(ex, setNum) != null ? _clearedFields(d, weight) : const [],
+          repsAt: watchShared ? _fieldStamp(ex, setNum, "reps") : null,
+          weightAt: watchShared ? _fieldStamp(ex, setNum, "weight") : null,
+          timeAt: watchShared ? _fieldStamp(ex, setNum, "time") : null,
+          distanceAt: watchShared ? _fieldStamp(ex, setNum, "distance") : null,
+          clearedFields: watchShared ? _explicitClears(ex, setNum) : const [],
           completed: setIsValidCompletion(
             kind: kind,
             reps: d?.reps,

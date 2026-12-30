@@ -44,8 +44,8 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         return (json?["id"] as? String) ?? ""
     }
 
-    func refreshCapability(accessToken: String) async {
-        if capabilityChecked { return }
+    func refreshCapability(accessToken: String, force: Bool = false) async {
+        if capabilityChecked && !force { return }
         var request = URLRequest(url: base.appendingPathComponent(WatchSyncRequests.capabilityPath()))
         request.httpMethod = "POST"
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")

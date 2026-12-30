@@ -145,3 +145,84 @@ revoke all on function public.append_workout_log(uuid, jsonb) from public, anon;
 grant execute on function public.append_workout_log(uuid, jsonb) to authenticated, service_role;
 revoke all on function public.end_live_logs(uuid, date, text) from public, anon;
 grant execute on function public.end_live_logs(uuid, date, text) to authenticated, service_role;
+
+drop policy if exists live_set_logs_rw on public.live_set_logs;
+create policy live_set_logs_rw on public.live_set_logs
+  for all using ((client_id = (select auth.uid())) or (select is_owner()) or coach_works_with_client(client_id))
+  with check ((client_id = (select auth.uid())) or (select is_owner()) or coach_works_with_client(client_id));
+
+-- Restore the live start_live_day body. Watch tables stay in place.
+CREATE OR REPLACE FUNCTION public.start_live_day(p_client uuid, p_date date, p_day text, p_program text, p_role text, p_trainer uuid)
+ RETURNS uuid
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  existing uuid;
+  new_id uuid;
+  marker text;
+begin
+  if auth.uid() is null then
+    raise exception 'Not allowed.';
+  end if;
+  if p_role not in ('client', 'coach', 'owner') then
+    raise exception 'Not allowed.';
+  end if;
+  if auth.uid() is distinct from p_client
+     and not coalesce(public.is_owner(), false)
+     and not coalesce(public.coach_works_with_client(p_client), false) then
+    raise exception 'Not allowed.';
+  end if;
+  if p_role = 'client' and auth.uid() is distinct from p_client and not coalesce(public.is_owner(), false) then
+    raise exception 'Not allowed.';
+  end if;
+
+  update public.live_day_runs
+     set ended_at = now()
+   where client_id = p_client
+     and ended_at is null
+     and (day_id is distinct from p_day or log_date is distinct from p_date);
+
+  update public.live_set_logs
+     set ended_at = now()
+   where client_id = p_client
+     and ended_at is null
+     and exercise_name in ('__day_started_coach__', '__day_started_client__')
+     and (day_id is distinct from p_day or log_date is distinct from p_date);
+
+  select id into existing
+  from public.live_day_runs
+  where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null
+  limit 1;
+  if existing is not null then
+    if p_role in ('coach', 'owner') then
+      update public.live_day_runs
+         set started_role = p_role,
+             trainer_id = coalesce(p_trainer, trainer_id),
+             started_by = auth.uid()
+       where id = existing;
+    end if;
+    return existing;
+  end if;
+
+  insert into public.live_day_runs (
+    client_id, log_date, day_id, program_id, started_by, started_role, trainer_id
+  ) values (
+    p_client, p_date, p_day, p_program, auth.uid(), p_role, p_trainer
+  ) returning id into new_id;
+
+  marker := case when p_role = 'client' then '__day_started_client__' else '__day_started_coach__' end;
+  insert into public.live_set_logs (
+    client_id, log_date, day_id, program_id, exercise_name, set_num, reps, reps_at, reps_by
+  ) values (
+    p_client, p_date, p_day, p_program, marker, 0, 0, now(), auth.uid()
+  )
+  on conflict (client_id, log_date, day_id, exercise_name, set_num)
+  do update set ended_at = null, updated_at = now(), reps_at = now(), reps_by = auth.uid();
+
+  return new_id;
+end;
+$function$;
+revoke all on function public.start_live_day(uuid, date, text, text, text, uuid) from public, anon;
+grant execute on function public.start_live_day(uuid, date, text, text, text, uuid) to authenticated, service_role;

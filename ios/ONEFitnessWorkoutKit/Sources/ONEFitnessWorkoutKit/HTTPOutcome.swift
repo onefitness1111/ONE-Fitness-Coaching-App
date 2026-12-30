@@ -19,14 +19,16 @@ public enum HTTPOutcome: String, Equatable, Sendable {
         switch self {
         case .unauthorized, .server, .network, .missingFunction:
             return true
-        case .success, .forbidden, .rejected:
+        case .success, .rejected:
             return false
+        case .forbidden:
+            return true
         }
     }
 
     /// Drop this operation from the live queue without treating it as saved.
     public var shouldQuarantine: Bool {
-        self == .forbidden || self == .rejected
+        self == .rejected
     }
 
     public static func classify(status: Int, body: String) -> HTTPOutcome {
