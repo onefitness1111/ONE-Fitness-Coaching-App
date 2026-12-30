@@ -650,7 +650,9 @@ public final class SessionEngine: @unchecked Sendable {
             if let submitted, local > submitted.at { return }
             if submitted == nil, local > at { return }
             if at > local {
-                applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: number, text: text, at: at, force: true)
+                let explicitConflict = conflict && submitted?.field == field
+                if let remote = remoteStamps[stampKey], at <= remote, !explicitConflict { return }
+                applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: number, text: text, at: at, force: explicitConflict)
                 return
             }
             if conflict, let submitted, submitted.field == field, local <= submitted.at {
@@ -658,7 +660,9 @@ public final class SessionEngine: @unchecked Sendable {
             }
             return
         }
-        applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: number, text: text, at: at, force: true)
+        let explicitConflict = conflict && submitted?.field == field
+        if let remote = remoteStamps[stampKey], at <= remote, !explicitConflict { return }
+        applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: number, text: text, at: at, force: explicitConflict)
     }
 
     public func applyRemote(exerciseId: String, setNum: Int, field: String, value: Double?, at: Date) {

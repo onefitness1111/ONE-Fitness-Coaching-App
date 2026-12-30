@@ -344,6 +344,169 @@ void main() {
     expect(queued, isEmpty);
   });
 
+  test("canonical alias rewrites queued ops and still applies the stored row", () async {
+    final live = controller(attemptId: "offline-1");
+    live.sharedAttempt = "offline-1";
+    LiveLogOutbox.debugSend = (op) async {
+      LiveLogOutbox.lastAuthoritative = {
+        "attempt_id": "canonical-2",
+        "exercise_name": "Bench",
+        "set_num": 1,
+        "reps": 8,
+        "reps_at": "2026-12-30T12:00:00Z",
+        "applied": true,
+      };
+    };
+    LiveLogOutbox.addAuthoritativeListener(live.applyAuthoritative);
+    await LiveLogOutbox.add({
+      "t": "set",
+      "by": "client-a",
+      "client": "client-a",
+      "date": "2026-12-30",
+      "day": "push",
+      "program": "prog",
+      "exercise": "Bench",
+      "set": 1,
+      "field": "reps",
+      "value": 8,
+      "at": "2026-12-30T12:00:00Z",
+      "attempt": "offline-1",
+    });
+    await LiveLogOutbox.add({
+      "t": "set",
+      "by": "client-a",
+      "client": "client-a",
+      "date": "2026-12-30",
+      "day": "push",
+      "program": "prog",
+      "exercise": "Bench",
+      "set": 1,
+      "field": "weight",
+      "value": 40,
+      "at": "2026-12-30T12:00:01Z",
+      "attempt": "offline-1",
+    });
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await LiveLogOutbox.flush();
+      if (LiveLogOutbox.pendingCount == 0) break;
+    }
+    final raw = (await SharedPreferences.getInstance()).getString("live_log_outbox_v1");
+    final queued = raw == null ? <Map>[] : (jsonDecode(raw) as List).cast<Map>();
+    expect(queued.every((op) => op["attempt"] == "canonical-2" || queued.isEmpty), true);
+    expect(live.sharedAttempt, "canonical-2");
+    live.applyAuthoritative(
+      {
+        "attempt_id": "canonical-2",
+        "exercise_name": "Bench",
+        "set_num": 1,
+        "weight": 40,
+        "weight_at": "2026-12-30T12:00:01Z",
+        "applied": true,
+      },
+      {
+        "client": "client-a",
+        "date": "2026-12-30",
+        "day": "push",
+        "program": "prog",
+        "exercise": "Bench",
+        "set": 1,
+        "field": "weight",
+        "attempt": "offline-1",
+        "at": "2026-12-30T12:00:01Z",
+      },
+    );
+    expect(live.sets[LiveLogController.key("Bench", 1)]?.weight, 40);
+  });
+
+  test("retrying a held op does not replace a newer edit of the same field", () async {
+    LiveLogOutbox.debugCapability = () async => true;
+    SharedPreferences.setMockInitialValues({
+      "live_log_outbox_v1": jsonEncode([
+        {
+          "t": "set",
+          "by": "client-a",
+          "client": "client-a",
+          "date": "2026-12-30",
+          "day": "push",
+          "exercise": "Bench",
+          "set": 1,
+          "field": "reps",
+          "value": 8,
+          "at": "2026-12-30T12:00:00Z",
+          "attempt": "att-a",
+          "held": true,
+          "opId": "held-1",
+          "revision": 1,
+        },
+        {
+          "t": "set",
+          "by": "client-a",
+          "client": "client-a",
+          "date": "2026-12-30",
+          "day": "push",
+          "exercise": "Bench",
+          "set": 1,
+          "field": "reps",
+          "value": 12,
+          "at": "2026-12-30T12:01:00Z",
+          "attempt": "att-a",
+          "opId": "newer-2",
+          "revision": 2,
+        },
+      ]),
+    });
+    LiveLogOutbox.resetForTest();
+    LiveLogOutbox.debugUserId = "client-a";
+    LiveLogOutbox.debugRetryDelay = const Duration(days: 1);
+    LiveLogOutbox.debugCapability = () async => true;
+    final sent = <int>[];
+    LiveLogOutbox.debugSend = (op) async {
+      sent.add((op["value"] as num).toInt());
+    };
+    await LiveLogOutbox.retryHeldAfterCapability();
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await LiveLogOutbox.flush();
+    }
+    expect(sent, [12]);
+  });
+
+  test("an older stored row does not rewind a newer remote field", () {
+    final live = controller();
+    live.applyRemoteRow({
+      "exercise_name": "Bench",
+      "set_num": 1,
+      "weight": 50,
+      "weight_at": "2026-12-30T12:02:00Z",
+      "attempt_id": "att-a",
+    });
+    live.applyAuthoritative(
+      {
+        "attempt_id": "att-a",
+        "exercise_name": "Bench",
+        "set_num": 1,
+        "reps": 8,
+        "reps_at": "2026-12-30T12:00:00Z",
+        "weight": 40,
+        "weight_at": "2026-12-30T12:00:00Z",
+        "applied": true,
+      },
+      {
+        "client": "client-a",
+        "date": "2026-12-30",
+        "day": "push",
+        "program": "prog",
+        "exercise": "Bench",
+        "set": 1,
+        "field": "reps",
+        "attempt": "att-a",
+        "at": "2026-12-30T12:00:00Z",
+      },
+    );
+    expect(live.sets[LiveLogController.key("Bench", 1)]?.weight, 50);
+  });
+
   test("revision does not restart after the queue drains", () async {
     LiveLogOutbox.debugSend = (op) async {};
     await LiveLogOutbox.add({

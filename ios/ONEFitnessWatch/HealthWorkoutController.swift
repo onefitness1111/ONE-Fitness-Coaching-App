@@ -26,13 +26,17 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
         }
         let previous = activeAttemptId
         let shouldEndPrevious = session != nil && activeAttemptId != attemptId
+        lock.unlock()
+        // End the previous attempt while it is still the active one, then
+        // mark the new attempt active so the finish callback cannot clear it.
+        if shouldEndPrevious {
+            end(attemptId: previous)
+        }
+        lock.lock()
         activeAttemptId = attemptId
         authorizationAttemptId = attemptId
         discardedAttemptIds.remove(attemptId)
         lock.unlock()
-        if shouldEndPrevious {
-            end(attemptId: previous)
-        }
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let types: Set<HKSampleType> = [
             HKQuantityType(.heartRate),
@@ -87,6 +91,15 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
         session?.end()
     }
 
+    private func clearIfEndingCurrent(attemptId: String, endingBuilder: HKLiveWorkoutBuilder?) {
+        guard HealthDecision.shouldClearActiveSession(activeAttemptId: activeAttemptId, endingAttemptId: attemptId) else { return }
+        if let endingBuilder, let builder, builder !== endingBuilder { return }
+        session = nil
+        builder = nil
+        activeAttemptId = ""
+        if savingAttemptId == attemptId { savingAttemptId = "" }
+    }
+
     func end(attemptId: String) {
         lock.lock()
         let id = attemptId.isEmpty ? activeAttemptId : attemptId
@@ -105,54 +118,50 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
             return
         }
         if !HealthDecision.shouldRecord(attemptId: id, alreadySaved: alreadySaved(id) ? [id] : []) {
-            session?.end()
-            session = nil
-            builder = nil
-            activeAttemptId = ""
-            savingAttemptId = ""
+            if HealthDecision.shouldClearActiveSession(activeAttemptId: activeAttemptId, endingAttemptId: id) {
+                session?.end()
+                clearIfEndingCurrent(attemptId: id, endingBuilder: builder)
+            }
             lock.unlock()
             return
         }
         guard savingAttemptId != id else {
-            session?.end()
+            if HealthDecision.shouldClearActiveSession(activeAttemptId: activeAttemptId, endingAttemptId: id) {
+                session?.end()
+            }
             lock.unlock()
             return
         }
         savingAttemptId = id
-        let builder = self.builder
-        let session = self.session
+        let endingBuilder = self.builder
+        let endingSession = self.session
+        let endingCurrent = HealthDecision.shouldClearActiveSession(activeAttemptId: activeAttemptId, endingAttemptId: id)
         lock.unlock()
-        session?.end()
-        guard let builder else {
+        if endingCurrent { endingSession?.end() }
+        guard let endingBuilder else {
             lock.lock()
-            savingAttemptId = ""
-            self.session = nil
-            self.builder = nil
-            activeAttemptId = ""
+            clearIfEndingCurrent(attemptId: id, endingBuilder: nil)
+            if savingAttemptId == id { savingAttemptId = "" }
             lock.unlock()
             return
         }
-        builder.endCollection(withEnd: Date()) { [weak self] success, _ in
+        endingBuilder.endCollection(withEnd: Date()) { [weak self] success, _ in
             guard let self else { return }
             guard success else {
                 self.lock.lock()
-                self.savingAttemptId = ""
-                self.session = nil
-                self.builder = nil
-                self.activeAttemptId = ""
+                self.clearIfEndingCurrent(attemptId: id, endingBuilder: endingBuilder)
+                if self.savingAttemptId == id { self.savingAttemptId = "" }
                 self.lock.unlock()
                 return
             }
-            builder.addMetadata([self.attemptMetadataKey: id]) { _, _ in
-                builder.finishWorkout { workout, _ in
+            endingBuilder.addMetadata([self.attemptMetadataKey: id]) { _, _ in
+                endingBuilder.finishWorkout { workout, _ in
                     if workout != nil {
                         self.markSaved(id)
                     }
                     self.lock.lock()
-                    self.savingAttemptId = ""
-                    self.session = nil
-                    self.builder = nil
-                    self.activeAttemptId = ""
+                    self.clearIfEndingCurrent(attemptId: id, endingBuilder: endingBuilder)
+                    if self.savingAttemptId == id { self.savingAttemptId = "" }
                     self.lock.unlock()
                 }
             }
@@ -205,10 +214,12 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
 
     func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         lock.lock()
-        session = nil
-        builder = nil
-        savingAttemptId = ""
-        activeAttemptId = ""
+        if session === workoutSession {
+            session = nil
+            builder = nil
+            savingAttemptId = ""
+            activeAttemptId = ""
+        }
         lock.unlock()
     }
 

@@ -145,6 +145,7 @@ class _RootGateState extends ConsumerState<_RootGate> {
   bool _updateDismissed = false;
   StreamSubscription<Uri>? _linkSub;
   StreamSubscription<AuthState>? _authSub;
+  String? _liveLogUserId;
   bool _setPassword = false;
   StaffMfaStatus? _staffMfa;
   bool _staffMfaBusy = false;
@@ -205,7 +206,11 @@ class _RootGateState extends ConsumerState<_RootGate> {
           setState(() => _setPassword = true);
         }
         final session = data.session;
-        LiveLogOutbox.onAccountChanged();
+        final userId = session?.user.id;
+        if (data.event == AuthChangeEvent.signedOut || userId != _liveLogUserId) {
+          LiveLogOutbox.onAccountChanged();
+          _liveLogUserId = userId;
+        }
         if (data.event == AuthChangeEvent.signedOut || session == null) {
           WatchHandoff.instance.clear();
           unawaited(WatchBridge.clearWatchSession());

@@ -251,14 +251,46 @@ class LiveLogOutbox {
       final op = ops[i];
       final watchShared = op["t"] == "set" && (op["attempt"] ?? "").toString().isNotEmpty;
       if (watchShared && op["held"] == true && op["by"] == me) {
-        ops[i] = Map<String, dynamic>.from(op)..remove("held");
+        final heldAt = DateTime.tryParse((op["at"] ?? "").toString());
+        final newer = ops.any((other) {
+          if (identical(other, op) || other["held"] == true) return false;
+          if (other["t"] != "set" || other["by"] != me) return false;
+          if (other["exercise"] != op["exercise"] || other["set"] != op["set"] || other["field"] != op["field"]) return false;
+          final otherAt = DateTime.tryParse((other["at"] ?? "").toString());
+          final otherRev = (other["revision"] as num?)?.toInt() ?? 0;
+          final heldRev = (op["revision"] as num?)?.toInt() ?? 0;
+          return (otherAt != null && heldAt != null && otherAt.isAfter(heldAt)) || otherRev > heldRev;
+        });
+        if (newer) {
+          ops[i] = Map<String, dynamic>.from(op)..["drop"] = true;
+        } else {
+          ops[i] = Map<String, dynamic>.from(op)..remove("held");
+        }
+        changed = true;
+      }
+    }
+    if (!changed) return;
+    ops.removeWhere((op) => op["drop"] == true);
+    _ops = ops;
+    await _save();
+    unawaited(flush());
+  }
+
+  /// Rewrite queued ops that still carry an offline attempt id after the
+  /// server aliases that id onto the canonical attempt.
+  static Future<void> adoptAttempt(String oldAttempt, String canonicalAttempt) async {
+    if (oldAttempt.isEmpty || canonicalAttempt.isEmpty || oldAttempt == canonicalAttempt) return;
+    final ops = await _load();
+    var changed = false;
+    for (final op in ops) {
+      if ((op["attempt"] ?? "").toString() == oldAttempt) {
+        op["attempt"] = canonicalAttempt;
         changed = true;
       }
     }
     if (!changed) return;
     _ops = ops;
     await _save();
-    unawaited(flush());
   }
 
   /// Coach sets typed before the watch attempt existed must ride the same attempt.
@@ -367,6 +399,12 @@ class LiveLogOutbox {
             break;
           }
           if (stored != null) {
+            final canonical = WatchSyncRequests.canonicalAttemptId(stored);
+            final submittedAttempt = (op["attempt"] ?? "").toString();
+            if (canonical.isNotEmpty && submittedAttempt.isNotEmpty && canonical != submittedAttempt) {
+              await adoptAttempt(submittedAttempt, canonical);
+              op = Map<String, dynamic>.from(op)..["attempt"] = canonical;
+            }
             for (final listener in List.of(_authoritativeListeners)) {
               listener(stored, op);
             }
@@ -683,9 +721,13 @@ class LiveLogController {
     if (programId.isNotEmpty && (op["program"] ?? programId).toString() != programId) return;
     final opAttempt = (op["attempt"] ?? "").toString();
     final expected = sharedAttempt.isNotEmpty ? sharedAttempt : attemptId;
-    if (expected.isNotEmpty && opAttempt.isNotEmpty && opAttempt != expected) return;
     final mapped = Map<String, dynamic>.from(row);
     final canonical = WatchSyncRequests.canonicalAttemptId(mapped);
+    final opMatches = opAttempt.isEmpty ||
+        expected.isEmpty ||
+        opAttempt == expected ||
+        (canonical.isNotEmpty && (opAttempt == canonical || canonical == expected));
+    if (!opMatches) return;
     if (canonical.isNotEmpty) sharedAttempt = canonical;
     mapped["exercise_name"] ??= op["exercise"];
     mapped["set_num"] ??= op["set"];

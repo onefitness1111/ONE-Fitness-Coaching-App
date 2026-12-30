@@ -221,7 +221,7 @@ public final class WatchRuntime: @unchecked Sendable {
             return FlushReport(stoppedForRetry: true)
         }
         flushInFlight = true
-        let report = await sync.flush(accessToken: access, backend: backend, includeAttempt: true)
+        var report = await sync.flush(accessToken: access, backend: backend, includeAttempt: true)
         guard generation == startedGeneration, clientId == startedClient else {
             flushInFlight = false
             return report
@@ -254,7 +254,9 @@ public final class WatchRuntime: @unchecked Sendable {
         if flushDepth < 8, !report.stoppedForRetry, !sync.queue.ops.isEmpty || !sync.queue.finishes.isEmpty {
             flushDepth += 1
             defer { flushDepth -= 1 }
-            return await flush()
+            let next = await flush()
+            report.merge(next)
+            return report
         }
         return report
     }
@@ -306,9 +308,15 @@ public final class WatchRuntime: @unchecked Sendable {
         sync.queue.deadLetters.removeAll()
         for letter in letters {
             if let op = letter.op {
-                sync.queue.deadLetters.removeAll { $0.op.map(WorkoutRules.fieldKey) == WorkoutRules.fieldKey(op) }
-                sync.queue.ops.removeAll { WorkoutRules.fieldKey($0) == WorkoutRules.fieldKey(op) }
-                sync.queue.ops.append(op)
+                let newerQueued = sync.queue.ops.contains { existing in
+                    WorkoutRules.fieldKey(existing) == WorkoutRules.fieldKey(op)
+                        && (existing.at > op.at || existing.revision > op.revision)
+                }
+                if newerQueued { continue }
+                var fresh = op
+                fresh.opId = UUID().uuidString
+                fresh.revision = 0
+                sync.queue.enqueue(fresh)
             }
             if let finish = letter.finish {
                 sync.queue.enqueueFinish(finish)

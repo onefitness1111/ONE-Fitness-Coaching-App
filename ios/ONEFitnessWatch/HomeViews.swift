@@ -117,6 +117,9 @@ struct RejectedChangesView: View {
             Spacer(minLength: 0)
             WatchPrimaryButton(title: "Retry") { store.retryRejectedChanges() }
             WatchGhostButton(title: "Dismiss") { store.dismissRejectedChanges() }
+            Button("Back") { store.showRejectedChanges = false }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(WatchTheme.mute)
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 8)

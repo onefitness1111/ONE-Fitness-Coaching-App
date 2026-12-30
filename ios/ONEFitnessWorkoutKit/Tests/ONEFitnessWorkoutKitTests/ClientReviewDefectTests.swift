@@ -274,7 +274,9 @@ final class ClientReviewDefectTests: XCTestCase {
         backend.outcome = .success
         runtime.retryDeadLetters()
         XCTAssertTrue(runtime.sync.queue.deadLetters.isEmpty)
-        XCTAssertEqual(Set(runtime.sync.queue.ops.map(\.opId)), rejectedIds)
+        XCTAssertEqual(runtime.sync.queue.ops.count, 2)
+        XCTAssertTrue(Set(runtime.sync.queue.ops.map(\.opId)).isDisjoint(with: rejectedIds))
+        XCTAssertTrue(runtime.sync.queue.ops.allSatisfy { $0.revision > 0 })
         _ = await runtime.flush()
         XCTAssertTrue(runtime.sync.queue.ops.isEmpty)
         XCTAssertEqual(runtime.syncStatus, .synced)
@@ -531,6 +533,75 @@ final class ClientReviewDefectTests: XCTestCase {
         XCTAssertEqual(health.discards, ["attempt-a"])
         XCTAssertTrue(health.ends.isEmpty)
         XCTAssertTrue(health.recordedAttemptIds.isEmpty)
+    }
+
+    func testRetryKeepsANewerQueuedEditAndIssuesAFreshRevision() async {
+        let backend = ReviewBackend()
+        backend.outcome = .rejected
+        let runtime = runtime(backend: backend)
+        runtime.engine.editReps(8)
+        runtime.engine.editWeightLbs(40)
+        XCTAssertTrue(runtime.engine.logSet())
+        _ = await runtime.flush()
+        let rejectedReps = runtime.sync.queue.deadLetters.compactMap(\.op).first { $0.field == "reps" }!
+        runtime.engine.openCompletedSet(1)
+        runtime.engine.editReps(12)
+        runtime.engine.editWeightLbs(40)
+        XCTAssertTrue(runtime.engine.logSet())
+        runtime.persist()
+        let newer = runtime.sync.queue.ops.first { $0.field == "reps" }
+        XCTAssertEqual(newer?.value, 12)
+        runtime.retryDeadLetters()
+        let reps = runtime.sync.queue.ops.filter { $0.field == "reps" }
+        XCTAssertEqual(reps.count, 1)
+        XCTAssertEqual(reps.first?.value, 12)
+        XCTAssertNotEqual(reps.first?.opId, rejectedReps.opId)
+    }
+
+    func testOlderAuthoritativeSiblingDoesNotRewindANewerRemoteStamp() {
+        let engine = startedEngine()
+        let t1 = Date(timeIntervalSince1970: 1_788_100_000)
+        let t3 = t1.addingTimeInterval(40)
+        engine.applyRemote(exerciseId: "bench", setNum: 1, field: "weight", value: 50, at: t3)
+        let submitted = OutboxOp(
+            clientId: "client-a", date: "2026-12-30", dayId: "push", programId: "p",
+            exerciseId: "bench", setNum: 1, field: "reps", value: 8, at: t1, attemptId: "attempt-a"
+        )
+        engine.applyAuthoritative(
+            row: LiveSetRow(exerciseName: "bench", setNum: 1, reps: 8, weight: 40, repsAt: t1, weightAt: t1),
+            exerciseId: "bench",
+            submitted: submitted,
+            applied: true
+        )
+        XCTAssertEqual(engine.logged["bench"]?[1]?.completedWeight, 50)
+        XCTAssertEqual(engine.logged["bench"]?[1]?.completedReps, 8)
+    }
+
+    func testRecursiveFlushKeepsFinishesFromTheFirstPass() async throws {
+        let backend = ReviewBackend()
+        backend.delay = 40_000_000
+        let runtime = runtime(backend: backend)
+        runtime.engine.editReps(8)
+        runtime.engine.editWeightLbs(40)
+        XCTAssertTrue(runtime.engine.logSet())
+        let entry = runtime.engine.finish(early: true, heartRate: nil, calories: nil)
+        XCTAssertNotNil(entry)
+        if let entry { runtime.sync.queue.enqueueFinish(entry) }
+        runtime.persist()
+        async let first = runtime.flush()
+        try await Task.sleep(nanoseconds: 15_000_000)
+        runtime.sync.queue.enqueue(OutboxOp(
+            clientId: "client-a", date: runtime.engine.logDate, dayId: "push", programId: "p",
+            exerciseId: "bench", setNum: 2, field: "reps", value: 6, at: Date(), attemptId: "attempt-a"
+        ))
+        let report = await first
+        XCTAssertFalse(report.sentFinishes.isEmpty)
+        XCTAssertTrue(backend.finishes.contains("attempt-a"))
+    }
+
+    func testFinishingAnOlderAttemptDoesNotClearTheNewHealthSession() {
+        XCTAssertFalse(HealthDecision.shouldClearActiveSession(activeAttemptId: "attempt-b", endingAttemptId: "attempt-a"))
+        XCTAssertTrue(HealthDecision.shouldClearActiveSession(activeAttemptId: "attempt-a", endingAttemptId: "attempt-a"))
     }
 
     func testHealthRecordsAnAttemptOnceWithoutAPhoneSavedFlag() {

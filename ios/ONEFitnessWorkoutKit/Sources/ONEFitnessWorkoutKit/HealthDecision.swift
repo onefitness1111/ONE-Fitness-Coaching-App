@@ -27,6 +27,11 @@ public enum HealthDecision {
         guard !attemptId.isEmpty else { return false }
         return !alreadySaved.contains(attemptId)
     }
+
+    /// Finishing an older attempt must not clear a workout that has already started.
+    public static func shouldClearActiveSession(activeAttemptId: String, endingAttemptId: String) -> Bool {
+        activeAttemptId.isEmpty || activeAttemptId == endingAttemptId
+    }
 }
 
 public final class MemoryHealthRecorder: WatchHealthRecording {

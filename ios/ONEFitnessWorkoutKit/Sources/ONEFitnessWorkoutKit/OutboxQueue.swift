@@ -33,6 +33,9 @@ public struct OutboxQueue: Codable, Equatable, Sendable {
     public mutating func adoptAttempt(_ canonicalId: String) {
         guard !canonicalId.isEmpty else { return }
         for index in ops.indices { ops[index].attemptId = canonicalId }
+        for index in deadLetters.indices {
+            deadLetters[index].op?.attemptId = canonicalId
+        }
     }
     public var finishes: [WorkoutLogEntry]
     public var deadLetters: [DeadLetter]
@@ -156,6 +159,18 @@ public struct FlushReport: Sendable {
     public var retryAfterSeconds: Double
     public var sentRows: [SentStoredRow]
     public var storedRows: [[String: Any]] { sentRows.compactMap(\.row) }
+
+    public mutating func merge(_ other: FlushReport) {
+        sentOps.append(contentsOf: other.sentOps)
+        sentFinishes.append(contentsOf: other.sentFinishes)
+        sentFinishAcks.append(contentsOf: other.sentFinishAcks)
+        sentRows.append(contentsOf: other.sentRows)
+        quarantined += other.quarantined
+        stoppedForRetry = stoppedForRetry || other.stoppedForRetry
+        unauthorized = unauthorized || other.unauthorized
+        if other.lastOutcome != nil { lastOutcome = other.lastOutcome }
+        if other.retryAfterSeconds > 0 { retryAfterSeconds = other.retryAfterSeconds }
+    }
 
     public init(
         sentOps: [OutboxOp] = [],

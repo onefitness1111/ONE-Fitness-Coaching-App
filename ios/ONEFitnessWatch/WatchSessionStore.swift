@@ -676,7 +676,7 @@ final class WatchSessionStore: ObservableObject {
                 serverId = try await BackendClient.shared.verifiedUserId(accessToken: token)
             } catch let failure as BackendFailure where failure.outcome == .unauthorized || failure.outcome == .forbidden {
                 guard self.authGeneration == startedGeneration, self.clientId == startedAccount else { return }
-                syncStatus = .pendingSync
+                syncStatus = .actionRequired
                 statusMessage = "Reconnect iPhone"
                 return
             } catch {
@@ -709,9 +709,15 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func flushOutbox() {
-        runtime.syncStatus = .pendingSync
+        let token = KeychainStore.read(account: "access")
+        let hasWork = !runtime.sync.queue.isEmpty || !engine.pendingOps.isEmpty
+        if signedIn, let token, !token.isEmpty, hasWork {
+            runtime.syncStatus = .pendingSync
+        } else {
+            runtime.refreshStatus()
+        }
         Task {
-            if let token = KeychainStore.read(account: "access") {
+            if let token, !token.isEmpty {
                 await BackendClient.shared.refreshCapability(accessToken: token, force: true)
             }
             let started = WatchAccount(clientId: clientId, generation: runtime.generation, attemptId: engine.attempt?.id ?? "")
