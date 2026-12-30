@@ -9,14 +9,14 @@ Native watchOS SwiftUI app, companion to the existing Flutter iPhone app.
 - Shared workout rules live in `ios/ONEFitnessWorkoutKit` and mirror the iPhone logger: set completion, rest parsing, supersets, canonical pounds, last-performance recall, and newest-timestamp live-set merge.
 - The watch talks to the existing Supabase project with the signed-in user's access token. It never stores a password. The iPhone sends the current session over Watch Connectivity after sign-in.
 - Sets save locally first, then queue `upsert_live_set`. Offline edits stay pending until the network returns.
-- HealthKit runs a strength-training workout session for heart rate, elapsed time, and estimated calories. Watch Connectivity carries workout identity and auth. HealthKit mirroring is started when the OS supports it.
+- HealthKit runs a strength-training workout session on the watch for heart rate, elapsed time, and estimated calories. Watch Connectivity carries workout identity and auth. The iPhone does not start HealthKit mirroring.
 - The iPhone Start Workout screen is unchanged in this PR. Phone logging stays exactly as it was. A later approved phone hook can send the attempt id to a paired watch.
-- The exercise screen shows a centered equipment icon row under the exercise name. Icons are white line art with no gold. The mapping lives in `EquipmentMap`. The iPhone app could reuse those icons later. This PR does not change the phone.
+- The exercise screen shows a centered equipment icon row under the exercise name. Icons are white line art with no gold. The mapping lives in `EquipmentMap`. These icons stay on the watch. This PR does not change the phone.
 
 ## Minimum versions
 
 - Watch: watchOS 10 or later. Series 6 and later, SE (2nd generation) and later, and Ultra models are the practical install base in 2026. Series 4, Series 5, and SE (1st generation) stop at watchOS 10.
-- iPhone companion: existing iOS 15 deployment target is unchanged. Watch Connectivity works on that target. Workout mirroring needs iOS 17 or later.
+- iPhone companion: existing iOS 15 deployment target is unchanged. Watch Connectivity works on that target. The phone app does not start workout mirroring.
 - Independent watch use: cellular or Wi-Fi, plus a previously downloaded program.
 
 ## Owner prerequisites

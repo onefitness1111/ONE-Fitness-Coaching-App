@@ -1,14 +1,12 @@
 import Flutter
 import Foundation
-import HealthKit
 import WatchConnectivity
 
 /// Phone side of the watch companion. No-ops when Watch Connectivity is
-/// unavailable. Does not change workout logging on the iPhone.
-final class WatchBridge: NSObject, WCSessionDelegate, FlutterStreamHandler {
+/// unavailable or no watch is paired. Does not change iPhone workout logging.
+final class WatchBridge: NSObject, WCSessionDelegate {
   static let shared = WatchBridge()
   private var channel: FlutterMethodChannel?
-  private var eventSink: FlutterEventSink?
 
   static func register(messenger: FlutterBinaryMessenger) {
     let instance = WatchBridge.shared
@@ -20,12 +18,6 @@ final class WatchBridge: NSObject, WCSessionDelegate, FlutterStreamHandler {
     if WCSession.isSupported() {
       WCSession.default.delegate = instance
       WCSession.default.activate()
-    }
-    if #available(iOS 17.0, *) {
-      HKHealthStore().workoutSessionMirroringStartHandler = { _ in
-        // Mirroring is accepted so a watch workout can wake the phone.
-        // The existing iPhone logging screen stays the source of truth.
-      }
     }
   }
 
@@ -48,7 +40,9 @@ final class WatchBridge: NSObject, WCSessionDelegate, FlutterStreamHandler {
   }
 
   private func send(_ payload: [String: Any], type: String) {
-    guard WCSession.isSupported(), WCSession.default.activationState == .activated else { return }
+    guard WCSession.isSupported(),
+          WCSession.default.activationState == .activated,
+          WCSession.default.isPaired else { return }
     var message = payload
     message["type"] = type
     try? WCSession.default.updateApplicationContext(message)
@@ -66,18 +60,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, FlutterStreamHandler {
   }
 
   func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
-    DispatchQueue.main.async {
-      self.channel?.invokeMethod("watchEvent", arguments: message)
-    }
-  }
-
-  func onListen(withArguments arguments: Any?, eventSink events: @escaping FlutterEventSink) -> FlutterError? {
-    eventSink = events
-    return nil
-  }
-
-  func onCancel(withArguments arguments: Any?) -> FlutterError? {
-    eventSink = nil
-    return nil
+    // Phone logging stays the source of truth. Incoming watch state is ignored
+    // so a paired watch cannot change the iPhone workout screen.
   }
 }
