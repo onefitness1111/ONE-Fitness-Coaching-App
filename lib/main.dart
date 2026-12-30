@@ -25,6 +25,8 @@ import "core/widgets/change_password_form.dart";
 import "core/motion/skeleton.dart";
 import "core/theme/app_colors.dart";
 import "core/updates/app_update.dart";
+import "core/watch/watch_bridge.dart";
+import "core/watch/watch_handoff.dart";
 import "core/updates/app_update_sheet.dart";
 import "core/theme/palette_scope.dart";
 import "data/providers/client_providers.dart";
@@ -189,10 +191,21 @@ class _RootGateState extends ConsumerState<_RootGate> {
     // deep link instead — see membership_hub_screen.dart's returnUrl and
     // the matching intent-filter/CFBundleURLTypes entries.
     if (!kIsWeb) _initDeepLinks();
+    WatchBridge.listenForWatchEvents();
     try {
       _authSub = SupabaseService.client.auth.onAuthStateChange.listen((data) {
         if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
           setState(() => _setPassword = true);
+        }
+        final session = data.session;
+        if (session != null && session.accessToken.isNotEmpty) {
+          unawaited(WatchBridge.authorizeWatch(
+            clientId: session.user.id,
+            accessToken: session.accessToken,
+          ));
+        } else if (data.event == AuthChangeEvent.signedOut) {
+          WatchHandoff.instance.clear();
+          unawaited(WatchBridge.clearWatchSession());
         }
       });
     } catch (_) {

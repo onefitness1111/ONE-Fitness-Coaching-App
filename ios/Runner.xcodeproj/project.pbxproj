@@ -20,6 +20,36 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A023CC1C7E959E8DA3AD5CFA /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 02CEB7F5BFB4D82C3AF34560 /* Pods_RunnerTests.framework */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
+		A10F17E55A7C400300000001 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000001 /* Models.swift */; };
+		A10F17E55A7C400300000002 /* Rules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000002 /* Rules.swift */; };
+		A10F17E55A7C400300000003 /* SessionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000003 /* SessionEngine.swift */; };
+		A10F17E55A7C400300000004 /* SampleData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000004 /* SampleData.swift */; };
+		A10F17E55A7C400300000005 /* ONEFitnessWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000005 /* ONEFitnessWatchApp.swift */; };
+		A10F17E55A7C400300000006 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000006 /* Theme.swift */; };
+		A10F17E55A7C400300000007 /* WatchSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000007 /* WatchSessionStore.swift */; };
+		A10F17E55A7C400300000008 /* HomeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000008 /* HomeViews.swift */; };
+		A10F17E55A7C400300000009 /* WorkoutViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000009 /* WorkoutViews.swift */; };
+		A10F17E55A7C40030000000A /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000A /* KeychainStore.swift */; };
+		A10F17E55A7C40030000000B /* BackendClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000B /* BackendClient.swift */; };
+		A10F17E55A7C40030000000C /* WatchConnectivityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000C /* WatchConnectivityBridge.swift */; };
+		A10F17E55A7C40030000000D /* HealthWorkoutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000D /* HealthWorkoutController.swift */; };
+		A10F17E55A7C40030000000E /* TipDirector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000E /* TipDirector.swift */; };
+		A10F17E55A7C400300000010 /* FixtureSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000010 /* FixtureSeed.swift */; };
+		A10F17E55A7C40030000000F /* TipOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000F /* TipOverlay.swift */; };
+		A10F17E55A7C400300000011 /* EquipmentMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000011 /* EquipmentMap.swift */; };
+		A10F17E55A7C400300000012 /* EquipmentIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000012 /* EquipmentIcons.swift */; };
+		A10F17E55A7C400500000001 /* Montserrat-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */; };
+		A10F17E55A7C400500000002 /* Montserrat-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */; };
+		A10F17E55A7C400500000003 /* Montserrat-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000003 /* Montserrat-SemiBold.ttf */; };
+		A10F17E55A7C400500000004 /* Montserrat-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000004 /* Montserrat-Bold.ttf */; };
+		A10F17E55A7C400500000005 /* BebasNeue-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000005 /* BebasNeue-Regular.ttf */; };
+		A10F17E55A7C400100000011 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000010 /* WatchBridge.swift */; };
+		A10F17E55A7C400100000013 /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000012 /* WatchConnectivity.framework */; };
+		A10F17E55A7C400100000015 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000014 /* HealthKit.framework */; };
+		A10F17E55A7C400100000017 /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000016 /* WatchConnectivity.framework */; };
+		A10F17E55A7C400100000019 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000018 /* Assets.xcassets */; };
+		A10F17E55A7C40010000001D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40010000001C /* PrivacyInfo.xcprivacy */; };
+		A10F17E55A7C400100000009 /* ONEFitnessWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000002 /* ONEFitnessWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -30,7 +60,16 @@
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
 		};
+
+		A10F17E55A7C40010000000B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10F17E55A7C400100000001;
+			remoteInfo = ONEFitnessWatch;
+		};
 /* End PBXContainerItemProxy section */
+
 
 /* Begin PBXCopyFilesBuildPhase section */
 		9705A1C41CF9048500538489 /* Embed Frameworks */ = {
@@ -43,7 +82,20 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+
+		A10F17E55A7C400100000008 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				A10F17E55A7C400100000009 /* ONEFitnessWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
+
 
 /* Begin PBXFileReference section */
 		01EDC8ECAFC6E287BE8BC624 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
@@ -65,6 +117,7 @@
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
+		A10F17E55A7C40010000001E /* Watch.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Watch.xcconfig; path = Flutter/Watch.xcconfig; sourceTree = "<group>"; };
 		97C146EE1CF9000F007C117D /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		97C146FB1CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -73,6 +126,38 @@
 		A1B2C3D4E5F60718293A4B5C /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
 		A358722407C93B4D8ED749D2 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
+		A10F17E55A7C400200000001 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Models.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/Models.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000002 /* Rules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Rules.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/Rules.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000003 /* SessionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SessionEngine.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/SessionEngine.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000004 /* SampleData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SampleData.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/SampleData.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000005 /* ONEFitnessWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ONEFitnessWatchApp.swift; path = ONEFitnessWatch/ONEFitnessWatchApp.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000006 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Theme.swift; path = ONEFitnessWatch/Theme.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000007 /* WatchSessionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchSessionStore.swift; path = ONEFitnessWatch/WatchSessionStore.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000008 /* HomeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HomeViews.swift; path = ONEFitnessWatch/HomeViews.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000009 /* WorkoutViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WorkoutViews.swift; path = ONEFitnessWatch/WorkoutViews.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000000A /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KeychainStore.swift; path = ONEFitnessWatch/KeychainStore.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000000B /* BackendClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BackendClient.swift; path = ONEFitnessWatch/BackendClient.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000000C /* WatchConnectivityBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchConnectivityBridge.swift; path = ONEFitnessWatch/WatchConnectivityBridge.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000000D /* HealthWorkoutController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HealthWorkoutController.swift; path = ONEFitnessWatch/HealthWorkoutController.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000000E /* TipDirector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipDirector.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/TipDirector.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000010 /* FixtureSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FixtureSeed.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/FixtureSeed.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000011 /* EquipmentMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EquipmentMap.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/EquipmentMap.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000012 /* EquipmentIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EquipmentIcons.swift; path = ONEFitnessWatch/EquipmentIcons.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000000F /* TipOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipOverlay.swift; path = ONEFitnessWatch/TipOverlay.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Regular.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Regular.ttf; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Medium.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Medium.ttf; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000003 /* Montserrat-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-SemiBold.ttf; path = ONEFitnessWatch/Fonts/Montserrat-SemiBold.ttf; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000004 /* Montserrat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Bold.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Bold.ttf; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000005 /* BebasNeue-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = BebasNeue-Regular.ttf; path = ONEFitnessWatch/Fonts/BebasNeue-Regular.ttf; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400100000002 /* ONEFitnessWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ONEFitnessWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10F17E55A7C400100000010 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
+		A10F17E55A7C400100000012 /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
+		A10F17E55A7C400100000014 /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
+		A10F17E55A7C400100000016 /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
+		A10F17E55A7C400100000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = ONEFitnessWatch/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40010000001A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = ONEFitnessWatch/Info.plist; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40010000001B /* ONEFitnessWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = ONEFitnessWatch.entitlements; path = ONEFitnessWatch/ONEFitnessWatch.entitlements; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40010000001C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = ONEFitnessWatch/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +167,7 @@
 			files = (
 				78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */,
 				4DDD229A681CBC91E979459F /* Pods_Runner.framework in Frameworks */,
+				A10F17E55A7C400100000013 /* WatchConnectivity.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -93,7 +179,18 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+
+		A10F17E55A7C400100000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10F17E55A7C400100000015 /* HealthKit.framework in Frameworks */,
+				A10F17E55A7C400100000017 /* WatchConnectivity.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
+
 
 /* Begin PBXGroup section */
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
@@ -112,6 +209,7 @@
 				9740EEB21CF90195004384FC /* Debug.xcconfig */,
 				7AFA3C8E1D35360C0083082E /* Release.xcconfig */,
 				9740EEB31CF90195004384FC /* Generated.xcconfig */,
+				A10F17E55A7C40010000001E /* Watch.xcconfig */,
 			);
 			name = Flutter;
 			sourceTree = "<group>";
@@ -121,6 +219,8 @@
 			children = (
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
+				A10F17E55A7C400100000007 /* ONEFitnessWorkoutKit */,
+				A10F17E55A7C400100000006 /* ONEFitnessWatch */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				E4289F606EF6982CFB2019A2 /* Pods */,
@@ -133,6 +233,7 @@
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
+				A10F17E55A7C400100000002 /* ONEFitnessWatch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -150,6 +251,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				74858FB01ED2DC5600515811 /* StoryVideoExporter.swift */,
 				74858FB31ED2DC5600515812 /* SocialShare.swift */,
+				A10F17E55A7C400100000010 /* WatchBridge.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -176,6 +278,48 @@
 				02CEB7F5BFB4D82C3AF34560 /* Pods_RunnerTests.framework */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+
+		A10F17E55A7C400100000007 /* ONEFitnessWorkoutKit */ = {
+			isa = PBXGroup;
+			children = (
+				A10F17E55A7C400200000001 /* Models.swift */,
+				A10F17E55A7C400200000002 /* Rules.swift */,
+				A10F17E55A7C400200000003 /* SessionEngine.swift */,
+				A10F17E55A7C400200000004 /* SampleData.swift */,
+				A10F17E55A7C40020000000E /* TipDirector.swift */,
+				A10F17E55A7C400200000010 /* FixtureSeed.swift */,
+				A10F17E55A7C400200000011 /* EquipmentMap.swift */,
+			);
+			name = ONEFitnessWorkoutKit;
+			sourceTree = "<group>";
+		};
+		A10F17E55A7C400100000006 /* ONEFitnessWatch */ = {
+			isa = PBXGroup;
+			children = (
+				A10F17E55A7C400200000005 /* ONEFitnessWatchApp.swift */,
+				A10F17E55A7C400200000006 /* Theme.swift */,
+				A10F17E55A7C400200000007 /* WatchSessionStore.swift */,
+				A10F17E55A7C400200000008 /* HomeViews.swift */,
+				A10F17E55A7C400200000009 /* WorkoutViews.swift */,
+				A10F17E55A7C40020000000A /* KeychainStore.swift */,
+				A10F17E55A7C40020000000B /* BackendClient.swift */,
+				A10F17E55A7C40020000000C /* WatchConnectivityBridge.swift */,
+				A10F17E55A7C40020000000D /* HealthWorkoutController.swift */,
+				A10F17E55A7C40020000000F /* TipOverlay.swift */,
+				A10F17E55A7C400200000012 /* EquipmentIcons.swift */,
+				A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */,
+				A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */,
+				A10F17E55A7C400400000003 /* Montserrat-SemiBold.ttf */,
+				A10F17E55A7C400400000004 /* Montserrat-Bold.ttf */,
+				A10F17E55A7C400400000005 /* BebasNeue-Regular.ttf */,
+				A10F17E55A7C400100000018 /* Assets.xcassets */,
+				A10F17E55A7C40010000001A /* Info.plist */,
+				A10F17E55A7C40010000001B /* ONEFitnessWatch.entitlements */,
+				A10F17E55A7C40010000001C /* PrivacyInfo.xcprivacy */,
+			);
+			name = ONEFitnessWatch;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -213,18 +357,39 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				A10F17E55A7C400100000008 /* Embed Watch Content */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A10F17E55A7C40010000000A /* PBXTargetDependency */,
 			);
 			name = Runner;
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
 		};
+
+		A10F17E55A7C400100000001 /* ONEFitnessWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A10F17E55A7C40010000000F /* Build configuration list for PBXNativeTarget "ONEFitnessWatch" */;
+			buildPhases = (
+				A10F17E55A7C400100000003 /* Sources */,
+				A10F17E55A7C400100000004 /* Frameworks */,
+				A10F17E55A7C400100000005 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ONEFitnessWatch;
+			productName = ONEFitnessWatch;
+			productReference = A10F17E55A7C400100000002 /* ONEFitnessWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 /* End PBXNativeTarget section */
+
 
 /* Begin PBXProject section */
 		97C146E61CF9000F007C117D /* Project object */ = {
@@ -245,6 +410,10 @@
 						CreatedOnToolsVersion = 7.3.1;
 						LastSwiftMigration = 1100;
 					};
+					A10F17E55A7C400100000001 = {
+						CreatedOnToolsVersion = 15.1;
+						ProvisioningStyle = Automatic;
+					};
 				};
 			};
 			buildConfigurationList = 97C146E91CF9000F007C117D /* Build configuration list for PBXProject "Runner" */;
@@ -262,6 +431,7 @@
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
+				A10F17E55A7C400100000001 /* ONEFitnessWatch */,
 			);
 		};
 /* End PBXProject section */
@@ -286,7 +456,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+
+		A10F17E55A7C400100000005 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10F17E55A7C400100000019 /* Assets.xcassets in Resources */,
+				A10F17E55A7C40010000001D /* PrivacyInfo.xcprivacy in Resources */,
+				A10F17E55A7C400500000001 /* Montserrat-Regular.ttf in Resources */,
+				A10F17E55A7C400500000002 /* Montserrat-Medium.ttf in Resources */,
+				A10F17E55A7C400500000003 /* Montserrat-SemiBold.ttf in Resources */,
+				A10F17E55A7C400500000004 /* Montserrat-Bold.ttf in Resources */,
+				A10F17E55A7C400500000005 /* BebasNeue-Regular.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
+
 
 /* Begin PBXShellScriptBuildPhase section */
 		154FE08790C6BE5F9FE5A174 /* [CP] Check Pods Manifest.lock */ = {
@@ -382,11 +568,39 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				74858FB11ED2DC5600515811 /* StoryVideoExporter.swift in Sources */,
 				74858FB21ED2DC5600515812 /* SocialShare.swift in Sources */,
+				A10F17E55A7C400100000011 /* WatchBridge.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+
+		A10F17E55A7C400100000003 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10F17E55A7C400300000001 /* Models.swift in Sources */,
+				A10F17E55A7C400300000002 /* Rules.swift in Sources */,
+				A10F17E55A7C400300000003 /* SessionEngine.swift in Sources */,
+				A10F17E55A7C400300000004 /* SampleData.swift in Sources */,
+				A10F17E55A7C400300000005 /* ONEFitnessWatchApp.swift in Sources */,
+				A10F17E55A7C400300000006 /* Theme.swift in Sources */,
+				A10F17E55A7C400300000007 /* WatchSessionStore.swift in Sources */,
+				A10F17E55A7C400300000008 /* HomeViews.swift in Sources */,
+				A10F17E55A7C400300000009 /* WorkoutViews.swift in Sources */,
+				A10F17E55A7C40030000000A /* KeychainStore.swift in Sources */,
+				A10F17E55A7C40030000000B /* BackendClient.swift in Sources */,
+				A10F17E55A7C40030000000C /* WatchConnectivityBridge.swift in Sources */,
+				A10F17E55A7C40030000000D /* HealthWorkoutController.swift in Sources */,
+				A10F17E55A7C40030000000E /* TipDirector.swift in Sources */,
+				A10F17E55A7C400300000010 /* FixtureSeed.swift in Sources */,
+				A10F17E55A7C40030000000F /* TipOverlay.swift in Sources */,
+				A10F17E55A7C400300000011 /* EquipmentMap.swift in Sources */,
+				A10F17E55A7C400300000012 /* EquipmentIcons.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
 
 /* Begin PBXTargetDependency section */
 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
@@ -394,7 +608,14 @@
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
 		};
+
+		A10F17E55A7C40010000000A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10F17E55A7C400100000001 /* ONEFitnessWatch */;
+			targetProxy = A10F17E55A7C40010000000B /* PBXContainerItemProxy */;
+		};
 /* End PBXTargetDependency section */
+
 
 /* Begin PBXVariantGroup section */
 		97C146FA1CF9000F007C117D /* Main.storyboard */ = {
@@ -475,7 +696,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				DEVELOPMENT_TEAM = F8PFG9JGKF;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -499,7 +720,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = F8PFG9JGKF;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
@@ -519,7 +740,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = F8PFG9JGKF;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
@@ -537,7 +758,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = F8PFG9JGKF;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
 				GENERATE_INFOPLIST_FILE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				MARKETING_VERSION = 1.0;
@@ -666,7 +887,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				DEVELOPMENT_TEAM = F8PFG9JGKF;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -691,7 +912,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
-				DEVELOPMENT_TEAM = F8PFG9JGKF;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -707,6 +928,84 @@
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;
+		};
+
+		A10F17E55A7C40010000000C /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10F17E55A7C40010000001E /* Watch.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = ONEFitnessWatch/ONEFitnessWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ONEFitnessWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.onefitness.onefitness.watchkitapp;
+				PRODUCT_NAME = ONEFitnessWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Debug;
+		};
+
+		A10F17E55A7C40010000000D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10F17E55A7C40010000001E /* Watch.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = ONEFitnessWatch/ONEFitnessWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ONEFitnessWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.onefitness.onefitness.watchkitapp;
+				PRODUCT_NAME = ONEFitnessWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Release;
+		};
+
+		A10F17E55A7C40010000000E /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10F17E55A7C40010000001E /* Watch.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = ONEFitnessWatch/ONEFitnessWatch.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ONEFitnessWatch/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.onefitness.onefitness.watchkitapp;
+				PRODUCT_NAME = ONEFitnessWatch;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 4;
+				WATCHOS_DEPLOYMENT_TARGET = 10.0;
+			};
+			name = Profile;
 		};
 /* End XCBuildConfiguration section */
 
@@ -741,7 +1040,19 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+
+		A10F17E55A7C40010000000F /* Build configuration list for PBXNativeTarget "ONEFitnessWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A10F17E55A7C40010000000C /* Debug */,
+				A10F17E55A7C40010000000D /* Release */,
+				A10F17E55A7C40010000000E /* Profile */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
+
 /* Begin XCLocalSwiftPackageReference section */
 		781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */ = {
 			isa = XCLocalSwiftPackageReference;

@@ -51,3 +51,11 @@ app.*.map.json
 /website/node_modules/
 /website/dist/
 /website/.vite/
+
+ios/ONEFitnessWorkoutKit/.build/
+ios/ONEFitnessWorkoutKit/.swiftpm/
+
+# Local watch screenshot fixtures and captures. Never commit test-account data.
+/watch-screens-local/
+/docs/watch-v1-screenshots/
+**/test-account-program.json

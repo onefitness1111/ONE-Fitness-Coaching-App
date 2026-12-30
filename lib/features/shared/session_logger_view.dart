@@ -12,6 +12,8 @@ import "../trainer/boxing/shared_boxing_timer_screen.dart";
 import "workout_history_list.dart";
 import "../../core/live_log/live_log_store.dart";
 import "../../core/live_log/workout_attempt.dart";
+import "../../core/watch/watch_bridge.dart";
+import "../../core/watch/watch_handoff.dart";
 import "../../core/live_log/current_live_day.dart";
 import "../../core/motion/motion.dart";
 import "../../core/motion/pr_bus.dart";
@@ -261,6 +263,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    WatchHandoff.instance.finishTick.addListener(_onWatchFinish);
     _selectedProgId = widget.initialProgramId;
     _captureSavedPlace();
     if (widget.liveSync && widget.client.id.isNotEmpty) {
@@ -518,6 +521,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     _rationales.dispose();
     _live?.dispose();
     LiveActivity.revision.removeListener(_onLiveRevision);
+    WatchHandoff.instance.finishTick.removeListener(_onWatchFinish);
     final a = _activity;
     if (a != null) SupabaseService.client.removeChannel(a);
     super.dispose();
@@ -651,6 +655,8 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
           );
         }
       });
+      // The set grid leaves a focused box unchanged, so a remote set cannot
+      // replace what the client is typing. Other boxes still refresh.
       _seedDraftsFromStore();
       _syncTick++;
     });
@@ -1109,6 +1115,37 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     );
   }
 
+  /// The watch already saved this attempt. Close the open phone session
+  /// without writing a second log. No watch means this never fires.
+  void _onWatchFinish() {
+    final ended = WatchHandoff.instance.endedAttemptId;
+    if (!mounted || ended == null || ended != _attemptId || !_sessionStarted) return;
+    final day = _currentDay();
+    final prog = _currentProgram();
+    if (day == null || prog == null) return;
+    _detachLive();
+    widget._store.dropAttempt(
+      sessionId: widget.sessionId,
+      clientId: widget.client.id,
+      programId: prog.id,
+      dayId: day.id,
+      attemptId: _attemptId,
+    );
+    WorkoutAttemptStore.instance.clear(
+      clientId: widget.client.id,
+      programId: prog.id,
+      dayId: day.id,
+      sessionId: widget.sessionId,
+    );
+    setState(() {
+      _sessionData.clear();
+      _saved = true;
+      _sessionStarted = false;
+      _attemptId = "";
+      _restSecondsLeft = null;
+    });
+  }
+
   Future<void> _ensureAttempt(String dayId) async {
     final prog = _currentProgram();
     if (prog == null) return;
@@ -1121,6 +1158,14 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       sessionId: widget.sessionId,
     );
     _attemptId = attempt.id;
+    if (widget.loggedBy == "client") {
+      unawaited(WatchBridge.startWorkout(
+        clientId: widget.client.id,
+        programId: prog.id,
+        dayId: dayId,
+        attemptId: attempt.id,
+      ));
+    }
   }
 
   void _startDay(String dayId, {bool announce = true}) {
@@ -1632,6 +1677,9 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     }
     // The workout is done — it stops showing as "working out now".
     unawaited(LiveActivity.end(widget.client.id, isoToday(), dayId: day.id));
+    if (widget.loggedBy == "client" && _attemptId.isNotEmpty) {
+      unawaited(WatchBridge.finishWorkout(attemptId: _attemptId));
+    }
     if (!mounted) return;
     _detachLive();
     final progId = prog.id;

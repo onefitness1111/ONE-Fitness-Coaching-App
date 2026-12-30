@@ -1,0 +1,16 @@
+// Watch target versions follow the same Flutter build as Runner.
+// flutter build ios --build-name / --build-number writes those values into
+// Generated.xcconfig. Do not hardcode a marketing version or build number here.
+#include "Generated.xcconfig"
+
+MARKETING_VERSION = $(FLUTTER_BUILD_NAME)
+CURRENT_PROJECT_VERSION = $(FLUTTER_BUILD_NUMBER)
+
+// Generated.xcconfig is written for the iPhone target. Put the watch
+// platform settings back so iPhone arch exclusions cannot leak onto watchOS.
+SDKROOT = watchos
+SUPPORTED_PLATFORMS = watchos watchsimulator
+TARGETED_DEVICE_FAMILY = 4
+WATCHOS_DEPLOYMENT_TARGET = 10.0
+EXCLUDED_ARCHS[sdk=watchos*] =
+EXCLUDED_ARCHS[sdk=watchsimulator*] =
