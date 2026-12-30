@@ -18,10 +18,24 @@ class HubPurchaseTarget {
   final String entryKey;
   final bool slotPlan;
 
-  /// Omitted for the slot plan so the deployed cancel request stays the same.
+  /// Omitted when the slot plan has one active purchase, so the deployed
+  /// cancel request stays the same. Sent when two active purchases share
+  /// the slot plan id, so the cancel function can resolve that purchase.
   final String? entryId;
 
   String? get requestPlanId => slotPlan ? null : planId;
+}
+
+/// True when more than one active purchase uses [planId].
+bool slotPlanHasSeveralPurchases(ClientInfo info, String planId) =>
+    info.plans.where((entry) => entry.planId == planId && entry.status == "active").length > 1;
+
+/// Cancel key for a held purchase. The slot plan omits the key only while
+/// that plan has a single active purchase.
+String? hubCancelEntryId(ClientInfo info, String planId, String? entryKey) {
+  final slotPlan = planId == info.membershipPlanId;
+  if (slotPlan && !slotPlanHasSeveralPurchases(info, planId)) return null;
+  return membershipCancelWireKey(info.plans, entryKey);
 }
 
 HubPurchaseTarget hubPurchaseTarget(ClientInfo info, HeldMembership purchase) {
@@ -31,7 +45,7 @@ HubPurchaseTarget hubPurchaseTarget(ClientInfo info, HeldMembership purchase) {
     planName: purchase.plan.name,
     entryKey: purchase.key,
     slotPlan: slotPlan,
-    entryId: slotPlan ? null : membershipCancelWireKey(info.plans, purchase.key),
+    entryId: hubCancelEntryId(info, purchase.plan.id, purchase.key),
   );
 }
 

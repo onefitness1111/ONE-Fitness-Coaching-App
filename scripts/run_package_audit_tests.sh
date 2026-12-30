@@ -20,6 +20,19 @@ echo "== purchase identity =="
 bash "$ROOT/scripts/run_purchase_identity_tests.sh"
 
 echo
+echo "== purchase key contract and session review blockers =="
+for suite in purchase_key_contract session_review_blockers plan_save_snapshot; do
+  db="audit_${suite}"
+  sudo -u postgres dropdb --if-exists "$db"
+  sudo -u postgres createdb "$db"
+  (
+    cd "$ROOT"
+    sudo -u postgres psql -d "$db" -v ON_ERROR_STOP=1 -f "$ROOT/supabase/tests/${suite}.sql"
+  )
+  echo "${suite}: passed"
+done
+
+echo
 echo "== billing handlers =="
 bash "$ROOT/scripts/run_billing_e2e.sh"
 
@@ -126,6 +139,7 @@ echo "== Flutter package tests =="
   cd "$ROOT"
   flutter test \
     test/package_flutter_stage3_test.dart \
+    test/plan_save_snapshot_test.dart \
     test/purchase_key_contract_test.dart \
     test/plan_linked_session_count_test.dart \
     test/sessions_remaining_badge_test.dart \

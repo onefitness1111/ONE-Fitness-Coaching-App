@@ -272,7 +272,12 @@ class ClientInfo {
             : (bookingRestrictedReason ?? this.bookingRestrictedReason),
         packageEntryByBooking: packageEntryByBooking ?? this.packageEntryByBooking,
         packageEntryLoad: packageEntryLoad ?? this.packageEntryLoad,
-        plansJson: plans != null ? null : (plansJson ?? this.plansJson),
+        plansJson: plansJson ??
+            (plans == null
+                ? this.plansJson
+                : plans.every((entry) => entry.sourceJson != null)
+                    ? [for (final entry in plans) Map<String, dynamic>.from(entry.sourceJson!)]
+                    : null),
       );
 }
 

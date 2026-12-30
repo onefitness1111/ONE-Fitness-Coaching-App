@@ -7950,10 +7950,28 @@ class SupabaseService {
       }
     }
     // The primary-switch trigger can rewrite plans after the save. The next
-    // edit has to start from what the server actually stored.
-    final stored = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
-    final storedPlans = stored?["plans"];
-    return storedPlans is List ? List<dynamic>.from(storedPlans) : next;
+    // edit has to start from what the server actually stored. A failed
+    // reload does not undo the write, so the save still succeeds and the
+    // caller keeps the JSON that was written.
+    try {
+      final stored = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
+      final storedPlans = stored?["plans"];
+      if (storedPlans is List) return List<dynamic>.from(storedPlans);
+    } catch (_) {}
+    return next;
+  }
+
+  /// Plans a screen keeps after [updateClientPlans]. A failed reload keeps
+  /// the JSON that save returned, with each row's stored keys attached.
+  static Future<List<ClientPlanEnrollment>> plansAfterCommittedSave(
+    String clientId,
+    List<dynamic> stored,
+  ) async {
+    try {
+      final fresh = await loadClientById(clientId);
+      if (fresh != null) return fresh.plans;
+    } catch (_) {}
+    return enrollmentsFromJson(stored);
   }
 
   /// Owner only. Sets every client currently on this membership back to the

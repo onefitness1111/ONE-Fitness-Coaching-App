@@ -410,9 +410,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
   Future<void> _cancelHeld(MembershipPlan p, {String? entryKey}) async {
     final infoAtStart = ref.read(clientInfoProvider);
     final targetPlanId = p.id == infoAtStart.membershipPlanId ? null : p.id;
-    final targetEntryId = p.id == infoAtStart.membershipPlanId
-        ? null
-        : membershipCancelWireKey(infoAtStart.plans, entryKey);
+    final targetEntryId = hubCancelEntryId(infoAtStart, p.id, entryKey);
     final targetName = p.name;
     setState(() {
       _heldBusyPlanId = p.id;
@@ -506,7 +504,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
       await SupabaseService.cancelMembership(
         resume: true,
         planId: slot ? null : p.id,
-        entryId: slot ? null : membershipCancelWireKey(infoAtStart.plans, entryKey),
+        entryId: hubCancelEntryId(infoAtStart, p.id, entryKey),
       );
       ref.read(clientInfoProvider.notifier).update((i) => i.copyWith(plans: [
             for (var n = 0; n < i.plans.length; n++)

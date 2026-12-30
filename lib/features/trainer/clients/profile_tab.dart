@@ -347,19 +347,25 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 ? () async {
                     final catalog = ref.read(membershipPlansProvider);
                     final next = withPrimaryMembership(info, catalog, bookings, membership.key);
-                    await SupabaseService.updateClientPlans(info.id, next, expected: info.plans, expectedJson: info.plansJson);
+                    final stored = await SupabaseService.updateClientPlans(info.id, next, expected: info.plans, expectedJson: info.plansJson);
                     final marked = next.where((entry) => entry.primary).toList();
                     final planId = marked.isEmpty ? info.membershipPlanId : marked.first.planId;
                     if (planId != null && planId != info.membershipPlanId) {
                       await SupabaseService.updateClientRow(info.id, membershipPlanId: planId);
                     }
                     // The database may move primary again if the chosen
-                    // entry has no sessions left. Read the row back.
-                    final fresh = await SupabaseService.loadClientById(info.id);
+                    // entry has no sessions left. Read the row back. A
+                    // failed reload keeps the JSON the save returned.
+                    ClientInfo? fresh;
+                    try {
+                      fresh = await SupabaseService.loadClientById(info.id);
+                    } catch (_) {}
                     if (fresh != null) {
-                      update((_) => fresh);
+                      final loaded = fresh;
+                      update((_) => loaded);
                     } else {
-                      update((c) => c.copyWith(plans: next, membershipPlanId: planId));
+                      final kept = await SupabaseService.plansAfterCommittedSave(info.id, stored);
+                      update((c) => c.copyWith(plans: kept, plansJson: stored, membershipPlanId: planId));
                     }
                     if (mounted) setState(() => _openMembershipKey = null);
                   }

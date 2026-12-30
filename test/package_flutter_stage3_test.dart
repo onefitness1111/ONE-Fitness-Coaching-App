@@ -145,6 +145,16 @@ void main() {
     expect(hubShowsSlotControls(info.copyWith(membershipPlanId: "pack"), _package), isTrue);
   });
 
+  test("two active purchases of the slot plan send the entry id", () {
+    final info = _client(plans: const [
+      ClientPlanEnrollment(planId: "mem", status: "active", startDate: "2026-12-01", entryId: "mem-1"),
+      ClientPlanEnrollment(planId: "mem", status: "active", startDate: "2026-12-15", entryId: "mem-2"),
+      ClientPlanEnrollment(planId: "pack", status: "active", startDate: "2026-12-02", entryId: "pack-1", primary: true),
+    ]);
+    expect(hubCancelEntryId(info, "mem", "mem-2"), "mem-2");
+    expect(hubCancelEntryId(info, "pack", "pack-1"), "pack-1");
+  });
+
   test("saving plans keeps endedAt and expiredAt", () {
     final loaded = SupabaseService.enrollmentFromJson({
       "planId": "pack",

@@ -68,7 +68,9 @@ begin
   end loop;
 end $$;
 
--- The old app key, which includes the payment id, must not save as used = 0.
+-- The old app key includes the payment id. Installed cancel and count
+-- callers still send it. It resolves the one matching purchase and saves
+-- remaining 5. The stored override is remaining plus the session already used.
 insert into public.profiles (id, role, name) values
   ('30000000-0000-0000-0000-000000000099', 'client', 'Old Key');
 insert into public.clients (profile_id, membership_plan_id, plans) values
@@ -78,27 +80,20 @@ insert into public.bookings (client_id, date, slot_min, plan_id, attendance_stat
   ('30000000-0000-0000-0000-000000000099', '2026-12-02', 700, 'pkg-8', 'checked-in');
 select set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000001', false);
 select set_config('test.role', 'owner', false);
+select public.set_entry_sessions_remaining(
+  '30000000-0000-0000-0000-000000000099',
+  'legacy:pkg-8:2026-12-01:pi_123:0',
+  5
+);
 do $$
 begin
-  begin
-    perform public.set_entry_sessions_remaining(
-      '30000000-0000-0000-0000-000000000099',
-      'legacy:pkg-8:2026-12-01:pi_123:0',
-      5
-    );
-    raise exception 'payment-inclusive key was accepted';
-  exception
-    when others then
-      if sqlerrm = 'payment-inclusive key was accepted' then
-        raise;
-      end if;
-      if sqlerrm not like '%Remaining sessions on a membership%' and sqlerrm not like '%Purchase not found%' and sqlerrm not like '%No session count%' then
-        raise exception 'unexpected error for old key: %', sqlerrm;
-      end if;
-  end;
   if (select e->>'maxSessionsOverride' from public.clients c, jsonb_array_elements(plans) e
-      where profile_id = '30000000-0000-0000-0000-000000000099') <> '8' then
-    raise exception 'old key changed the allowance';
+      where profile_id = '30000000-0000-0000-0000-000000000099') <> '6' then
+    raise exception 'payment-inclusive key did not save remaining plus the used session';
+  end if;
+  if (select sessions_left from public.session_entry_counts('30000000-0000-0000-0000-000000000099')
+      where entry_key = 'legacy:pkg-8:2026-12-01:0') <> 5 then
+    raise exception 'payment-inclusive key did not leave 5 sessions';
   end if;
 end $$;
 
@@ -131,7 +126,9 @@ begin
   end if;
 end $$;
 
--- A legacy notice with no purchase key still dismisses when only one purchase matches.
+-- A dismiss with no purchase key resolves the one matching purchase and
+-- records that purchase key. A notice stored with a blank key is a
+-- different row and stays open.
 insert into public.profiles (id, role, name) values
   ('30000000-0000-0000-0000-000000000077', 'client', 'Legacy Notice');
 insert into public.clients (profile_id, membership_plan_id, plans) values
@@ -145,9 +142,17 @@ do $$
 begin
   if not exists (
     select 1 from public.client_notices
+    where client_id = '30000000-0000-0000-0000-000000000077'
+      and entry_key = 'legacy:pkg-8:2026-12-01:0'
+      and dismissed_at is not null
+  ) then
+    raise exception 'dismiss did not record the resolved purchase key';
+  end if;
+  if exists (
+    select 1 from public.client_notices
     where client_id = '30000000-0000-0000-0000-000000000077' and entry_key = '' and dismissed_at is not null
   ) then
-    raise exception 'legacy notice without a purchase key was not dismissed';
+    raise exception 'dismiss closed a notice stored under a blank key';
   end if;
 end $$;
 
@@ -164,11 +169,25 @@ insert into public.client_notices (client_id, kind, plan_id, enrollment_start, e
 select set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000066', false);
 select public.dismiss_package_renewal('pkg-8', '2026-11-08', 'package_discount', 'ended-buy');
 select public.dismiss_package_renewal('pkg-8', '2026-11-08', 'package_discount', 'ended-buy');
-select public.dismiss_package_renewal('pkg-8', '2026-10-01', 'package_full');
 do $$
 begin
-  if (select count(*) from public.client_notices where client_id = '30000000-0000-0000-0000-000000000066' and dismissed_at is null) <> 0 then
+  begin
+    perform public.dismiss_package_renewal('pkg-8', '2026-10-01', 'package_full');
+    raise exception 'dismiss with no matching purchase was accepted';
+  exception
+    when others then
+      if sqlerrm = 'dismiss with no matching purchase was accepted' then
+        raise;
+      end if;
+      if sqlerrm not like '%Update the app to close this reminder%' then
+        raise exception 'unexpected unmatched dismiss error: %', sqlerrm;
+      end if;
+  end;
+  if (select dismissed_at from public.client_notices where client_id = '30000000-0000-0000-0000-000000000066' and entry_key = 'ended-buy') is null then
     raise exception 'stale notice was not dismissed';
+  end if;
+  if (select dismissed_at from public.client_notices where client_id = '30000000-0000-0000-0000-000000000066' and entry_key = '') is not null then
+    raise exception 'unmatched dismiss closed the blank notice';
   end if;
   if (select count(*) from public.client_notices where client_id = '30000000-0000-0000-0000-000000000066') <> 2 then
     raise exception 'stale dismiss inserted another notice';

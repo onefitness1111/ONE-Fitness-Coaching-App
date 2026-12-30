@@ -168,38 +168,55 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
         clearRollover: !custom,
         rolloverMaxOverride: roll,
       );
+      List<dynamic>? stored;
       if (!savedByRpc || widget.plan.kind != PlanKind.package) {
-        await SupabaseService.updateClientPlans(widget.info.id, nextPlans, expected: widget.info.plans, expectedJson: widget.info.plansJson);
+        stored = await SupabaseService.updateClientPlans(widget.info.id, nextPlans, expected: widget.info.plans, expectedJson: widget.info.plansJson);
       } else if (custom) {
-        final freshClient = await SupabaseService.loadClientById(widget.info.id);
-        final freshPlans = freshClient?.plans ?? widget.info.plans;
-        final rolled = withPlanAllowance(
-          freshPlans,
-          planId: widget.plan.id,
-          today: isoTodayPacific(),
-          touchSessions: false,
-          touchRollover: true,
-          clearRollover: !custom,
-          rolloverMaxOverride: roll,
-          entryId: _enrollment?.entryId,
-        );
-        await SupabaseService.updateClientPlans(
-          widget.info.id,
-          rolled,
-          expected: freshPlans,
-          expectedJson: freshClient?.plansJson,
-        );
+        ClientInfo? freshClient;
+        try {
+          freshClient = await SupabaseService.loadClientById(widget.info.id);
+        } catch (_) {}
+        if (freshClient != null) {
+          final rolled = withPlanAllowance(
+            freshClient.plans,
+            planId: widget.plan.id,
+            today: isoTodayPacific(),
+            touchSessions: false,
+            touchRollover: true,
+            clearRollover: !custom,
+            rolloverMaxOverride: roll,
+            entryId: _enrollment?.entryId,
+          );
+          stored = await SupabaseService.updateClientPlans(
+            widget.info.id,
+            rolled,
+            expected: freshClient.plans,
+            expectedJson: freshClient.plansJson,
+          );
+        }
       }
       if (widget.info.sessionCountOverride != null) {
         await SupabaseService.updateClientRow(widget.info.id, clearSessionCountOverride: true);
       }
-      final fresh = await SupabaseService.loadClientById(widget.info.id);
-      widget.onChanged(fresh ?? widget.info.copyWith(plans: nextPlans, clearSessionCountOverride: true));
+      ClientInfo? fresh;
+      try {
+        fresh = await SupabaseService.loadClientById(widget.info.id);
+      } catch (_) {}
+      final kept = stored == null
+          ? (fresh?.plans ?? widget.info.plans)
+          : await SupabaseService.plansAfterCommittedSave(widget.info.id, stored);
+      widget.onChanged(fresh ?? widget.info.copyWith(
+        plans: kept,
+        plansJson: stored,
+        clearSessionCountOverride: true,
+      ));
     } catch (error) {
       final conflict = error.toString().contains("plans were just updated") || error.toString().contains("Plans changed");
       if (conflict) {
-        final fresh = await SupabaseService.loadClientById(widget.info.id);
-        if (fresh != null) widget.onChanged(fresh);
+        try {
+          final fresh = await SupabaseService.loadClientById(widget.info.id);
+          if (fresh != null) widget.onChanged(fresh);
+        } catch (_) {}
       }
       if (mounted) {
         setState(() => _error = conflict

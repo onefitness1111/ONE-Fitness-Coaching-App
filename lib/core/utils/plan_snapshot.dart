@@ -30,12 +30,15 @@ bool samePlansJson(Object? current, Object? expected) =>
 
 /// The JSON the editor started from. Each enrollment carries the row it
 /// was loaded from, so the locked write compares the stored document.
+/// The snapshot is that stored row, not a re-serialized copy: modeled
+/// defaults such as a null term, a zero rollover, or `primary: false`
+/// stay in the document the server returned.
 List<dynamic> originalPlansSnapshot({
   required List<ClientPlanEnrollment> expected,
   List<dynamic>? expectedJson,
 }) {
   if (expected.every((entry) => entry.sourceJson != null)) {
-    return [for (final entry in expected) entry.toJson()];
+    return [for (final entry in expected) Map<String, dynamic>.from(entry.sourceJson!)];
   }
   if (expectedJson != null) return expectedJson;
   return [for (final entry in expected) entry.toJson()];

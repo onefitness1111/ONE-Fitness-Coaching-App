@@ -49,9 +49,8 @@ class _PlanPriceRowState extends State<PlanPriceRow> {
           else
             e,
       ];
-      await SupabaseService.updateClientPlans(widget.info.id, next, expected: widget.info.plans, expectedJson: widget.info.plansJson);
-      final fresh = await SupabaseService.loadClientById(widget.info.id);
-      widget.onChanged(fresh?.plans ?? next);
+      final stored = await SupabaseService.updateClientPlans(widget.info.id, next, expected: widget.info.plans, expectedJson: widget.info.plansJson);
+      widget.onChanged(await SupabaseService.plansAfterCommittedSave(widget.info.id, stored));
       if (mounted) {
         final shown = resolveMembershipPrice(
           listPriceCents: widget.plan.priceCents,
@@ -72,8 +71,10 @@ class _PlanPriceRowState extends State<PlanPriceRow> {
     } catch (error) {
       final conflict = error.toString().contains("plans were just updated") || error.toString().contains("Plans changed");
       if (conflict) {
-        final fresh = await SupabaseService.loadClientById(widget.info.id);
-        if (fresh != null) widget.onChanged(fresh.plans);
+        try {
+          final fresh = await SupabaseService.loadClientById(widget.info.id);
+          if (fresh != null) widget.onChanged(fresh.plans);
+        } catch (_) {}
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(

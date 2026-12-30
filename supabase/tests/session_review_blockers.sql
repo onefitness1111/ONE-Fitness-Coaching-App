@@ -9,7 +9,8 @@
 
 update public.session_feature_flags
    set primary_switch_enabled = true,
-       session_low_alerts_enabled = true;
+       session_low_alerts_enabled = true,
+       package_end_removal_enabled = true;
 
 insert into public.profiles (id, role, name) values
   ('10000000-0000-0000-0000-000000000001', 'coach', 'Coach Test'),
@@ -122,8 +123,12 @@ begin
   end if;
 end $$;
 
--- Blocker 6: flags default off, and turning alerts off stops schedules.
-update public.session_feature_flags set session_low_alerts_enabled = false, primary_switch_enabled = false;
+-- Blocker 6: removal schedules are created only while removal is on.
+-- Turning alerts off does not stop removal. Turning removal off does.
+update public.session_feature_flags
+   set session_low_alerts_enabled = false,
+       primary_switch_enabled = false,
+       package_end_removal_enabled = false;
 insert into public.clients (profile_id, membership_plan_id, plans) values (
   '20000000-0000-0000-0000-000000000007',
   'pkg-8',
