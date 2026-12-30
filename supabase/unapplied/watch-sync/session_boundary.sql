@@ -12,8 +12,10 @@ create table if not exists public.bookings (
   slot_min integer not null,
   session_type text not null default 'training',
   cancelled_at timestamptz,
+  attendance_status text,
   duration_min integer
 );
+alter table public.bookings add column if not exists attendance_status text;
 create table if not exists public.session_runs (
   id uuid primary key default gen_random_uuid(),
   trainer_id uuid not null,

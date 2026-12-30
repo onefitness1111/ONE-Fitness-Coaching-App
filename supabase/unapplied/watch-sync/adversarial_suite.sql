@@ -108,40 +108,45 @@ DO $$
 DECLARE
   c1 uuid := '11111111-1111-1111-1111-111111111111';
   coach1 uuid := '33333333-3333-3333-3333-333333333333';
+  d date := (now() at time zone 'America/Los_Angeles')::date;
   cnt int;
   att_sets int;
 BEGIN
-  DELETE FROM public.watch_attempt_runs WHERE client_id = c1 AND log_date = '2026-12-20' AND day_id = 'day-adv2';
-  DELETE FROM public.watch_live_sets WHERE client_id = c1 AND log_date = '2026-12-20' AND day_id = 'day-adv2';
-  DELETE FROM public.live_set_logs WHERE client_id = c1 AND log_date = '2026-12-20' AND day_id = 'day-adv2';
+  DELETE FROM public.watch_attempt_runs WHERE client_id = c1 AND log_date = d AND day_id = 'day-adv2';
+  DELETE FROM public.watch_live_sets WHERE client_id = c1 AND log_date = d AND day_id = 'day-adv2';
+  DELETE FROM public.live_set_logs WHERE client_id = c1 AND log_date = d AND day_id = 'day-adv2';
 
   -- Coach session is what makes the watch attempt visible and mergeable.
   PERFORM set_config('request.jwt.claims', json_build_object('sub', coach1, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
-  PERFORM public.start_live_day(c1, '2026-12-20', 'day-adv2', 'prog1', 'coach', coach1);
+  PERFORM public.start_live_day(c1, d, 'day-adv2', 'prog1', 'coach', coach1);
   RESET ROLE;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', c1, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
-  PERFORM public.watch_upsert_own_set('2026-12-20', 'day-adv2', 'prog1', 'Bench', 1, 'reps', 10, '2026-12-20T10:00:00Z', 'att-adv2');
+  PERFORM public.watch_upsert_own_set(d, 'day-adv2', 'prog1', 'Bench', 1, 'reps', 10, now(), 'att-adv2');
   -- Watch finishes first
-  PERFORM public.watch_append_own_log('{
-    "id": "att-adv2", "date": "2026-12-20", "dayId": "day-adv2", "watchShared": true,
-    "exercises": [{"name": "Bench", "sets": [{"setNum": 1, "completedReps": 10, "repsAt": "2026-12-20T10:00:00Z"}]}]
-  }'::jsonb);
+  PERFORM public.watch_append_own_log(jsonb_build_object(
+    'id', 'att-adv2', 'date', d::text, 'dayId', 'day-adv2', 'watchShared', true,
+    'exercises', jsonb_build_array(jsonb_build_object(
+      'name', 'Bench', 'sets', jsonb_build_array(jsonb_build_object('setNum', 1, 'completedReps', 10))
+    ))
+  ));
 
   -- Coach finishes 5 seconds later on legacy app with Coach's own log id
   RESET ROLE;
   PERFORM set_config('request.jwt.claims', json_build_object('sub', coach1, 'role', 'authenticated')::text, true);
   SET LOCAL ROLE authenticated;
-  PERFORM public.append_workout_log(c1, '{
-    "id": "coach-adv2", "date": "2026-12-20", "dayId": "day-adv2",
-    "exercises": [{"name": "Bench", "sets": [{"setNum": 2, "completedReps": 8, "completedWeight": 155}]}]
-  }'::jsonb);
+  PERFORM public.append_workout_log(c1, jsonb_build_object(
+    'id', 'coach-adv2', 'date', d::text, 'dayId', 'day-adv2',
+    'exercises', jsonb_build_array(jsonb_build_object(
+      'name', 'Bench', 'sets', jsonb_build_array(jsonb_build_object('setNum', 2, 'completedReps', 8, 'completedWeight', 155))
+    ))
+  ));
 
   RESET ROLE;
   SELECT count(*) INTO cnt
     FROM public.client_records cr, jsonb_array_elements(cr.data->'workoutLogs') l
-   WHERE cr.profile_id = c1 AND l->>'dayId' = 'day-adv2' AND l->>'date' = '2026-12-20';
+   WHERE cr.profile_id = c1 AND l->>'dayId' = 'day-adv2' AND l->>'date' = d::text;
   SELECT jsonb_array_length(l->'exercises'->0->'sets') INTO att_sets
     FROM public.client_records cr, jsonb_array_elements(cr.data->'workoutLogs') l
    WHERE cr.profile_id = c1 AND l->>'id' = 'att-adv2';

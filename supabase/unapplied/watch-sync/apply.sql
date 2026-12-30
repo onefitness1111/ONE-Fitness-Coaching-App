@@ -153,6 +153,18 @@ exception when others then
 end;
 $$;
 
+-- Same booking the schedule treats as still on: not cancelled, and not an
+-- early cancel, late cancel, coach cancel, or no-show. Unmarked and
+-- checked-in bookings stay active.
+create or replace function public.watch_booking_counts(p_cancelled timestamptz, p_status text)
+returns boolean
+language sql
+immutable
+as $$
+  select p_cancelled is null
+     and (p_status is null or p_status = 'checked-in');
+$$;
+
 create or replace function public.watch_lock(p_client uuid)
 returns void
 language plpgsql
@@ -207,20 +219,24 @@ declare
   booking_trainer uuid;
   booking_date date;
 begin
+  zone := public.watch_business_timezone();
+  local_now := now() at time zone zone;
+
   if exists (
     select 1 from public.live_day_runs
      where client_id = p_client and log_date = p_date and day_id = p_day
        and ended_at is null and started_role in ('coach', 'owner')
+       and log_date = local_now::date
+       and started_at >= now() - interval '4 hours'
   ) then
     return true;
   end if;
   if to_regclass('public.bookings') is null then
     return false;
   end if;
-  zone := public.watch_business_timezone();
-  local_now := now() at time zone zone;
 
-  -- An open scheduled session the coach started counts even before a set is logged.
+  -- An open scheduled session counts only for today and only while its own
+  -- duration plus a short grace is still running. Old unclosed rows do not.
   if to_regclass('public.session_runs') is not null then
     execute $q$
       select exists (
@@ -228,9 +244,13 @@ begin
           from public.session_runs r
           join public.bookings b
             on b.trainer_id = r.trainer_id and b.date = r.date and b.slot_min = r.slot_min
-         where b.client_id = $1 and b.cancelled_at is null and r.ended_at is null
+         where b.client_id = $1
+           and public.watch_booking_counts(b.cancelled_at, b.attendance_status)
+           and r.ended_at is null
+           and r.date = $2::date
+           and r.started_at >= now() - make_interval(mins => coalesce(r.duration_min, 60) + 60)
       )
-    $q$ into booked using p_client;
+    $q$ into booked using p_client, local_now;
     if booked then
       return true;
     end if;
@@ -241,7 +261,7 @@ begin
            (b.date + make_interval(mins => b.slot_min)) - interval '15 minutes'
       from public.bookings b
      where b.client_id = $1
-       and b.cancelled_at is null
+       and public.watch_booking_counts(b.cancelled_at, b.attendance_status)
        and $2 >= ((b.date + make_interval(mins => b.slot_min)) - interval '15 minutes')
        and $2 < ((b.date + make_interval(mins => b.slot_min + coalesce(b.duration_min, 60))) + interval '15 minutes')
      order by b.slot_min
@@ -440,6 +460,73 @@ begin
 end;
 $$;
 
+-- Open attempt wins. A finished attempt matches only for a short window,
+-- and only when no newer attempt has started, so a second workout is not
+-- folded into the first. Coaches match a finished attempt only when it was
+-- visible during the session.
+create or replace function public.watch_match_attempt(p_client uuid, p_date date, p_day text, p_coach boolean)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  found text;
+begin
+  found := public.watch_open_attempt_id(p_client, p_date, p_day);
+  if found is not null then
+    if p_coach and not public.watch_session_active(p_client, p_date, p_day) then
+      return null;
+    end if;
+    return found;
+  end if;
+  select attempt_id into found
+    from public.watch_attempts a
+   where a.client_id = p_client
+     and a.log_date = p_date
+     and a.day_id = p_day
+     and a.status = 'finished'
+     and a.finished_at >= now() - interval '2 hours'
+     and (not p_coach or a.coach_visible)
+     and not exists (
+       select 1 from public.watch_attempts newer
+        where newer.client_id = a.client_id
+          and newer.log_date = a.log_date
+          and newer.day_id = a.day_id
+          and newer.opened_at > a.opened_at
+     )
+   order by a.finished_at desc nulls last
+   limit 1;
+  return found;
+end;
+$$;
+
+create or replace function public.watch_publish_attempt(p_attempt text)
+returns void
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  rec record;
+begin
+  update public.watch_attempts set coach_visible = true
+   where attempt_id = p_attempt and status = 'open';
+  for rec in
+    select * from public.watch_live_sets
+     where attempt_id = p_attempt and ended_at is null
+  loop
+    if rec.reps is not null then
+      perform public.watch_mirror_legacy_set(rec.client_id, rec.log_date, rec.day_id, rec.program_id, rec.exercise_name, rec.set_num, 'reps', rec.reps, coalesce(rec.reps_at, now()));
+    end if;
+    if rec.weight is not null then
+      perform public.watch_mirror_legacy_set(rec.client_id, rec.log_date, rec.day_id, rec.program_id, rec.exercise_name, rec.set_num, 'weight', rec.weight, coalesce(rec.weight_at, now()));
+    end if;
+  end loop;
+end;
+$$;
+
 create or replace function public.watch_open_attempt_id(p_client uuid, p_date date, p_day text)
 returns text
 language sql
@@ -483,20 +570,19 @@ begin
   -- Never rewrite an id that already belongs to a saved log.
   if public.watch_parse_date(p_entry->>'date') is not null
      and coalesce(p_entry->>'dayId', '') <> ''
-     and public.watch_session_active(p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId') then
-    open_attempt := public.watch_open_attempt_id(
-      p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId'
+     and (
+       auth.uid() = p_client
+       or public.watch_session_active(p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId')
+       or public.watch_match_attempt(
+         p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId', true
+       ) is not null
+     ) then
+    open_attempt := public.watch_match_attempt(
+      p_client,
+      public.watch_parse_date(p_entry->>'date'),
+      p_entry->>'dayId',
+      auth.uid() is distinct from p_client
     );
-    if open_attempt is null then
-      select attempt_id into open_attempt from public.watch_attempts
-       where client_id = p_client
-         and log_date = public.watch_parse_date(p_entry->>'date')
-         and day_id = p_entry->>'dayId'
-         and coach_visible
-         and status = 'finished'
-       order by finished_at desc nulls last
-       limit 1;
-    end if;
     if open_attempt is not null
        and p_entry->>'id' is distinct from open_attempt
        and not exists (
@@ -797,10 +883,11 @@ $$;
 create or replace function public.watch_open_attempt(p_client uuid, p_date date, p_day text)
 returns text
 language plpgsql
-stable
 security definer
 set search_path = public, pg_temp
 as $$
+declare
+  open_attempt text;
 begin
   if auth.uid() is null
      or (auth.uid() is distinct from p_client
@@ -814,7 +901,14 @@ begin
      and not public.watch_session_active(p_client, p_date, p_day) then
     return null;
   end if;
-  return public.watch_open_attempt_id(p_client, p_date, p_day);
+  open_attempt := public.watch_open_attempt_id(p_client, p_date, p_day);
+  -- A booking that opens mid-workout must publish sets logged before the window.
+  if open_attempt is not null
+     and auth.uid() is distinct from p_client
+     and public.watch_session_active(p_client, p_date, p_day) then
+    perform public.watch_publish_attempt(open_attempt);
+  end if;
+  return open_attempt;
 end;
 $$;
 
@@ -902,20 +996,21 @@ begin
   -- Empty or invalid dates stay on the legacy path. Never cast them.
   if public.watch_parse_date(p_entry->>'date') is not null
      and coalesce(p_entry->>'dayId', '') <> ''
-     and public.watch_session_active(
-       p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId'
+     and (
+       auth.uid() = p_client
+       or public.watch_session_active(
+         p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId'
+       )
+       or public.watch_match_attempt(
+         p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId', true
+       ) is not null
      ) then
-    open_attempt := public.watch_open_attempt_id(
-      p_client, public.watch_parse_date(p_entry->>'date'), p_entry->>'dayId'
+    open_attempt := public.watch_match_attempt(
+      p_client,
+      public.watch_parse_date(p_entry->>'date'),
+      p_entry->>'dayId',
+      auth.uid() is distinct from p_client
     );
-    if open_attempt is null then
-      select attempt_id into open_attempt from public.watch_attempts
-       where client_id = p_client
-         and log_date = public.watch_parse_date(p_entry->>'date')
-         and day_id = p_entry->>'dayId'
-         and coach_visible and status = 'finished'
-       order by finished_at desc nulls last limit 1;
-    end if;
     if open_attempt is not null then
       perform public.watch_lock(p_client);
       perform public.append_watch_workout_log(p_client, p_entry);
@@ -975,6 +1070,9 @@ begin
      where client_id = p_client and log_date = p_date and ended_at is null;
     update public.watch_attempt_runs set ended_at = now(), updated_at = now()
      where client_id = p_client and log_date = p_date and ended_at is null;
+    update public.watch_attempts
+       set status = 'finished', finished_at = coalesce(finished_at, now()), coach_visible = false
+     where client_id = p_client and log_date = p_date and status = 'open';
     return;
   end if;
   update public.live_set_logs set ended_at = now()
@@ -1117,6 +1215,28 @@ create policy live_set_logs_rw on public.live_set_logs
     or public.coach_works_with_client(client_id)
   );
 
+drop policy if exists watch_attempts_read on public.watch_attempts;
+create policy watch_attempts_read on public.watch_attempts
+  for select using (
+    client_id = (select auth.uid())
+    or (select public.is_owner())
+    or (
+      public.coach_works_with_client(client_id)
+      and public.watch_session_active(client_id, log_date, day_id)
+    )
+  );
+
+drop policy if exists watch_attempt_runs_read on public.watch_attempt_runs;
+create policy watch_attempt_runs_read on public.watch_attempt_runs
+  for select using (
+    client_id = (select auth.uid())
+    or (select public.is_owner())
+    or (
+      public.coach_works_with_client(client_id)
+      and public.watch_session_active(client_id, log_date, day_id)
+    )
+  );
+
 drop policy if exists watch_live_sets_rw on public.watch_live_sets;
 create policy watch_live_sets_rw on public.watch_live_sets
   for all using (
@@ -1124,11 +1244,7 @@ create policy watch_live_sets_rw on public.watch_live_sets
     or (select public.is_owner())
     or (
       public.coach_works_with_client(client_id)
-      and exists (
-        select 1 from public.watch_attempts a
-         where a.attempt_id = watch_live_sets.attempt_id
-           and public.watch_session_active(a.client_id, a.log_date, a.day_id)
-      )
+      and public.watch_session_active(client_id, log_date, day_id)
     )
   )
   with check (
@@ -1137,6 +1253,11 @@ create policy watch_live_sets_rw on public.watch_live_sets
     or public.coach_works_with_client(client_id)
   );
 
+revoke all on function public.watch_lock(uuid) from public, anon, authenticated;
+grant execute on function public.watch_lock(uuid) to service_role;
+revoke all on function public.watch_booking_counts(timestamptz, text) from public, anon;
+revoke all on function public.watch_match_attempt(uuid, date, text, boolean) from public, anon;
+revoke all on function public.watch_publish_attempt(text) from public, anon;
 revoke all on function public.watch_business_timezone() from public, anon;
 revoke all on function public.watch_session_active(uuid, date, text) from public, anon;
 grant execute on function public.watch_session_active(uuid, date, text) to authenticated, service_role;

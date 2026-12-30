@@ -22,13 +22,16 @@ public enum HTTPOutcome: String, Equatable, Sendable {
         case .success, .rejected:
             return false
         case .forbidden:
-            return true
+            return false
         }
     }
 
     /// Drop this operation from the live queue without treating it as saved.
+    /// A 403 while watch sync is on is one forbidden operation. Retrying it
+    /// forever would block every later set. Callers keep the queue intact
+    /// when capability is off, before any send.
     public var shouldQuarantine: Bool {
-        self == .rejected
+        self == .rejected || self == .forbidden
     }
 
     public static func classify(status: Int, body: String) -> HTTPOutcome {

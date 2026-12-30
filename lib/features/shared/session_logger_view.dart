@@ -1275,6 +1275,9 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       _sessionStarted = true;
       _openedAt = DateTime.now();
       _sessionData.clear();
+      _setLoggedAt.clear();
+      _fieldLoggedAt.clear();
+      _clearedFieldsBySet.clear();
       _focusIndex = 0;
       _saveFailed = false;
       _restSecondsLeft = null;
@@ -1821,7 +1824,11 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
           ? _live!.sharedAttempt
           : (_attemptId.isNotEmpty
               ? _attemptId
-              : DateTime.now().microsecondsSinceEpoch.toString()),
+              : ((WatchHandoff.instance.endedAttemptId ?? "").isNotEmpty &&
+                      WatchHandoff.instance.clientId == widget.client.id &&
+                      WatchHandoff.instance.dayId == day.id
+                  ? WatchHandoff.instance.endedAttemptId!
+                  : DateTime.now().microsecondsSinceEpoch.toString())),
       date: isoToday(),
       programId: prog.id,
       programName: prog.name,

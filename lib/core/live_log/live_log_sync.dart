@@ -149,8 +149,8 @@ class LiveLogOutbox {
       var i = 0;
       while (i < ops.length) {
         final op = ops[i];
-        if (op["by"] != me) {
-          i++; // another account's entry — leave it for them
+        if (op["by"] != me || op["held"] == true) {
+          i++; // another account's entry, or one forbidden op kept aside
           continue;
         }
         try {
@@ -158,8 +158,21 @@ class LiveLogOutbox {
           ops.removeAt(i);
           await _save();
         } catch (e) {
-          if (_transient(e) || _capabilityLost(e)) {
-            if (_capabilityLost(e)) await WatchSyncCapability.reprobe();
+          if (_capabilityLost(e)) {
+            final stillOn = await WatchSyncCapability.reprobe();
+            if (!stillOn) {
+              failed = true;
+              break;
+            }
+            // Capability is on, so this one operation is forbidden. Hold it
+            // aside so later sets can still send, and do not treat the queue
+            // as fully synced.
+            ops[i] = {...op, "held": true};
+            await _save();
+            i++;
+            continue;
+          }
+          if (_transient(e)) {
             failed = true;
             break;
           }

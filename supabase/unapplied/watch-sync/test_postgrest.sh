@@ -18,6 +18,12 @@ begin
 end $$;
 grant anon, authenticated, service_role to authenticator;
 grant usage on schema public to anon, authenticated, service_role;
+insert into public.profiles(id, role) values
+  ('11111111-1111-1111-1111-111111111111', 'client'),
+  ('33333333-3333-3333-3333-333333333333', 'coach')
+on conflict do nothing;
+insert into public.clients(profile_id) values ('11111111-1111-1111-1111-111111111111')
+on conflict do nothing;
 SQL
 
 CONF="$(mktemp)"
@@ -110,5 +116,67 @@ status, body = call("POST", "/rpc/watch_open_attempt", coach, {
 assert status == 200, (status, body)
 assert body.strip() in ("", "null"), body
 
+status, body = call("GET", "/watch_live_sets?attempt_id=eq.att-http&select=reps", coach)
+assert status == 200, (status, body)
+assert json.loads(body) == [], body
+
 print("postgrest contract checks passed")
+PY
+
+# Coach RLS over HTTP: a booked session lets the coach read watch_live_sets.
+psql -d "$DB" -v ON_ERROR_STOP=1 -q <<'SQL'
+delete from public.bookings where client_id = '11111111-1111-1111-1111-111111111111';
+insert into public.bookings(client_id, trainer_id, date, slot_min, duration_min, session_type)
+values (
+  '11111111-1111-1111-1111-111111111111',
+  '33333333-3333-3333-3333-333333333333',
+  (now() at time zone 'America/Los_Angeles')::date,
+  extract(hour from now() at time zone 'America/Los_Angeles')::int * 60
+    + extract(minute from now() at time zone 'America/Los_Angeles')::int,
+  60,
+  'semi-private'
+);
+SQL
+
+python3 - "$SECRET" "$PORT" <<'PY'
+import base64, hashlib, hmac, json, sys, time, urllib.request
+
+secret, port = sys.argv[1], sys.argv[2]
+
+def b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).rstrip(b"=").decode()
+
+def token(sub: str) -> str:
+    header = b64(json.dumps({"alg": "HS256", "typ": "JWT"}).encode())
+    payload = b64(json.dumps({"role": "authenticated", "sub": sub, "exp": int(time.time()) + 3600}).encode())
+    sig = hmac.new(secret.encode(), f"{header}.{payload}".encode(), hashlib.sha256).digest()
+    return f"{header}.{payload}.{b64(sig)}"
+
+def call(method, path, jwt, body=None):
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}{path}",
+        data=None if body is None else json.dumps(body).encode(),
+        method=method,
+        headers={"Authorization": f"Bearer {jwt}", "Content-Type": "application/json", "Accept": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req) as resp:
+            return resp.status, resp.read().decode()
+    except urllib.error.HTTPError as err:
+        return err.code, err.read().decode()
+
+client = token("11111111-1111-1111-1111-111111111111")
+coach = token("33333333-3333-3333-3333-333333333333")
+today = __import__("datetime").datetime.now().strftime("%Y-%m-%d")
+status, body = call("POST", "/rpc/watch_upsert_own_set", client, {
+    "p_date": today, "p_day": "http-booked", "p_program": "prog", "p_exercise": "Bench",
+    "p_set": 1, "p_field": "time", "p_value": None, "p_at": "2026-12-30T12:00:00Z",
+    "p_attempt": "att-http-booked", "p_text": "1:30", "p_cleared": False,
+})
+assert status == 200, (status, body)
+status, body = call("GET", "/watch_live_sets?attempt_id=eq.att-http-booked&select=time_text", coach)
+assert status == 200, (status, body)
+rows = json.loads(body)
+assert rows and rows[0]["time_text"] == "1:30", rows
+print("postgrest coach rls checks passed")
 PY
