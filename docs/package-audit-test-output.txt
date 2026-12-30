@@ -1,0 +1,1118 @@
+package audit runner
+started 2026-12-30T22:50:45Z
+
+== billing handlers ==
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:67: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1072: NOTICE:  trigger "trg_sync_primary_on_client" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1080: NOTICE:  trigger "trg_sync_primary_on_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:28: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:36: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:129: NOTICE:  policy "plan_session_adjustments_owner_select" for relation "public.plan_session_adjustments" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:164: NOTICE:  policy "package_end_schedules_owner_select" for relation "public.package_end_schedules" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1444: NOTICE:  trigger "trg_clients_session_state" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1479: NOTICE:  trigger "trg_bookings_session_state" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1546: NOTICE:  function public.dismiss_session_notice(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1693: NOTICE:  trigger "trg_session_feature_flags" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1969: NOTICE:  session-low-alerts was not scheduled because functions_base_url is empty.
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:3: NOTICE:  column "balance_cents" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:4: NOTICE:  column "redeem_points_next_renewal" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:5: NOTICE:  column "referred_by_trainer_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:6: NOTICE:  column "pending_plan_price_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:7: NOTICE:  column "membership_paused_days" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:9: NOTICE:  column "offer" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:10: NOTICE:  column "payment_intent_id" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:11: NOTICE:  column "amount_cents" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:12: NOTICE:  column "attempt" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:17: NOTICE:  relation "platform_settings" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:21: NOTICE:  relation "waiver_docs" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:35: NOTICE:  relation "charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:39: NOTICE:  relation "device_tokens" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:42: NOTICE:  relation "stripe_processed_events" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:53: NOTICE:  relation "points_ledger" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:25: NOTICE:  relation "package_purchase_archive" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:40: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:52: NOTICE:  function public.backfill_plan_entry_ids() does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:59: NOTICE:  function public.resolve_purchase_key(jsonb,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:70: NOTICE:  function public.package_booking_counts_now(uuid,text,uuid) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:156: NOTICE:  constraint "client_notices_client_id_kind_plan_id_enrollment_start_key" of relation "client_notices" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:157: NOTICE:  identifier "client_notices_client_id_kind_plan_id_enrollment_start_entry_key" will be truncated to "client_notices_client_id_kind_plan_id_enrollment_start_entry_ke"
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:157: NOTICE:  constraint "client_notices_client_id_kind_plan_id_enrollment_start_entry_ke" of relation "client_notices" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:3: NOTICE:  column "balance_cents" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:4: NOTICE:  column "redeem_points_next_renewal" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:5: NOTICE:  column "referred_by_trainer_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:6: NOTICE:  column "pending_plan_price_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:7: NOTICE:  column "membership_paused_days" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:9: NOTICE:  column "offer" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:10: NOTICE:  column "payment_intent_id" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:11: NOTICE:  column "amount_cents" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:12: NOTICE:  column "attempt" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:17: NOTICE:  relation "platform_settings" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:21: NOTICE:  relation "waiver_docs" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:35: NOTICE:  relation "charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:39: NOTICE:  relation "device_tokens" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:42: NOTICE:  relation "stripe_processed_events" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:53: NOTICE:  relation "points_ledger" already exists, skipping
+admin-cancel-membership: 00000000-0000-0000-0000-0000000000ee immediately cancelled 00000000-0000-0000-0000-0000000000b1's Eight
+PASS T-cancel-secondary
+admin-cancel-membership: 00000000-0000-0000-0000-0000000000ee immediately cancelled 00000000-0000-0000-0000-0000000000b2's Membership
+PASS T-cancel-slot-only
+admin-cancel-membership: 00000000-0000-0000-0000-0000000000ee immediately cancelled 00000000-0000-0000-0000-0000000000b3's Enrich
+PASS T-cancel-secondary-slot-sub
+PASS T-cancel-inactive
+cancel-membership failed: That membership was not found.
+PASS T-cancel-plan-mismatch
+admin-cancel-membership failed: retrieve failed
+PASS T-stripe-retrieve-fail
+admin-cancel-membership failed: cancel failed
+PASS T-stripe-cancel-fail
+admin-cancel-membership failed: Stripe did not confirm that billing will stop.
+PASS T-unconfirmed-period-end
+cancel-membership failed: Stripe did not confirm that billing will stop.
+PASS R-P0-3g
+PASS A1-a
+PASS T-renew-same-day
+sendEmail: No sender address configured (set EMAIL_FROM or SMTP_USER).
+PASS R-P1-1c
+create-payment-intent failed: Update the app to renew that purchase.
+PASS T-renew-ambiguous
+PASS T-renew-processing
+PASS R-P1-1b
+PASS R-P1-5a
+PASS R-P1-5b
+stripe-webhook: subscription sub_enrich ended, plan enrich cancelled
+PASS A4-b
+T-cancel-secondary
+T-cancel-slot-only
+T-cancel-secondary-slot-sub
+T-cancel-inactive
+T-cancel-plan-mismatch
+T-stripe-retrieve-fail
+T-stripe-cancel-fail
+T-unconfirmed-period-end
+R-P0-3g
+A1-a
+T-renew-same-day
+R-P1-1c
+T-renew-ambiguous
+T-renew-processing
+R-P1-1b
+R-P1-5a
+R-P1-5b
+A4-b
+billing e2e migrated passed
+admin-cancel-membership: 00000000-0000-0000-0000-0000000000ee immediately cancelled 00000000-0000-0000-0000-0000000000a1's Membership
+PASS T-premigration
+T-premigration
+admin-cancel-membership: 00000000-0000-0000-0000-0000000000ee immediately cancelled 00000000-0000-0000-0000-0000000000a2's Membership
+PASS T-post-rollback
+T-post-rollback
+billing e2e passed
+
+== stage 2 sql and alerts ==
+counting alone
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+counting alone applied
+counting plus switch
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:67: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1072: NOTICE:  trigger "trg_sync_primary_on_client" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1080: NOTICE:  trigger "trg_sync_primary_on_booking" for relation "public.bookings" does not exist, skipping
+counting plus switch applied
+counting plus alerts
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:28: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:36: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:129: NOTICE:  policy "plan_session_adjustments_owner_select" for relation "public.plan_session_adjustments" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:164: NOTICE:  policy "package_end_schedules_owner_select" for relation "public.package_end_schedules" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1444: NOTICE:  trigger "trg_clients_session_state" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1479: NOTICE:  trigger "trg_bookings_session_state" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1546: NOTICE:  function public.dismiss_session_notice(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1693: NOTICE:  trigger "trg_session_feature_flags" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1969: NOTICE:  session-low-alerts was not scheduled because functions_base_url is empty.
+counting plus alerts applied
+all three, rollback, reapply
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:67: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1072: NOTICE:  trigger "trg_sync_primary_on_client" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1080: NOTICE:  trigger "trg_sync_primary_on_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:28: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:36: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:129: NOTICE:  policy "plan_session_adjustments_owner_select" for relation "public.plan_session_adjustments" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:164: NOTICE:  policy "package_end_schedules_owner_select" for relation "public.package_end_schedules" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1444: NOTICE:  trigger "trg_clients_session_state" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1479: NOTICE:  trigger "trg_bookings_session_state" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1546: NOTICE:  function public.dismiss_session_notice(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1693: NOTICE:  trigger "trg_session_feature_flags" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1969: NOTICE:  session-low-alerts was not scheduled because functions_base_url is empty.
+INSERT 0 2
+INSERT 0 2
+INSERT 0 1
+INSERT 0 2
+INSERT 0 1
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_session_low_and_package_end.sql:24: NOTICE:  relation "package_purchase_archive" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_session_low_and_package_end.sql:59: NOTICE:  function public.dismiss_session_notice(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_session_low_and_package_end.sql:68: NOTICE:  function public.membership_refill_label(uuid,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_primary_follows_sessions.sql:31: NOTICE:  function public.sync_primary_membership_unlocked(uuid) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_primary_follows_sessions.sql:32: NOTICE:  function public.client_has_live_subscription(uuid) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:25: NOTICE:  relation "package_purchase_archive" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:40: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:52: NOTICE:  function public.backfill_plan_entry_ids() does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:59: NOTICE:  function public.resolve_purchase_key(jsonb,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:70: NOTICE:  function public.package_booking_counts_now(uuid,text,uuid) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:156: NOTICE:  constraint "client_notices_client_id_kind_plan_id_enrollment_start_key" of relation "client_notices" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:157: NOTICE:  identifier "client_notices_client_id_kind_plan_id_enrollment_start_entry_key" will be truncated to "client_notices_client_id_kind_plan_id_enrollment_start_entry_ke"
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:157: NOTICE:  constraint "client_notices_client_id_kind_plan_id_enrollment_start_entry_ke" of relation "client_notices" does not exist, skipping
+rollback left no listed orphans
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:29: NOTICE:  relation "package_booking_entries" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:32: NOTICE:  relation "package_booking_entries_client_plan" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:73: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:116: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1619: NOTICE:  column "attribution" of relation "package_booking_entries" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1627: NOTICE:  column "entry_key" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1641: NOTICE:  relation "purchase_identities" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1643: NOTICE:  relation "purchase_identities_client" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1657: NOTICE:  relation "package_purchase_archive" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:67: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1072: NOTICE:  trigger "trg_sync_primary_on_client" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1080: NOTICE:  trigger "trg_sync_primary_on_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:27: NOTICE:  column "cycle_key" of relation "client_notices" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:28: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:36: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:129: NOTICE:  policy "plan_session_adjustments_owner_select" for relation "public.plan_session_adjustments" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:164: NOTICE:  policy "package_end_schedules_owner_select" for relation "public.package_end_schedules" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1444: NOTICE:  trigger "trg_clients_session_state" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1479: NOTICE:  trigger "trg_bookings_session_state" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1546: NOTICE:  function public.dismiss_session_notice(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1693: NOTICE:  trigger "trg_session_feature_flags" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1702: NOTICE:  column "package_end_removal_enabled" of relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1704: NOTICE:  column "functions_base_url" of relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1969: NOTICE:  session-low-alerts was not scheduled because functions_base_url is empty.
+reapply restored notices and kept attribution
+UPDATE 1
+UPDATE 1
+INSERT 0 1
+ refresh_client_session_state 
+------------------------------
+ 
+(1 row)
+
+no schedules while removal is off
+UPDATE 1
+INSERT 0 1
+UPDATE 1
+ refresh_client_session_state 
+------------------------------
+ 
+(1 row)
+
+processing purchase was not marked used up
+INSERT 0 1
+UPDATE 1
+INSERT 0 1
+other-session helper ignored expired, frozen, and processing balances
+UPDATE 1
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-0000000000f2
+(1 row)
+
+ set_config 
+------------
+ owner
+(1 row)
+
+ set_entry_sessions_remaining 
+------------------------------
+ 
+(1 row)
+
+remaining-session edit named the second legacy purchase
+INSERT 0 2
+              set_config              
+--------------------------------------
+ 00000000-0000-0000-0000-0000000000f1
+(1 row)
+
+ dismiss_package_renewal 
+-------------------------
+ 
+(1 row)
+
+dismiss matched one purchase
+UPDATE 1
+UPDATE 1
+ sync_primary_membership 
+-------------------------
+ t
+(1 row)
+
+switch moved display primary and kept the billed subscription
+UPDATE 1
+ promote_after_package_end 
+---------------------------
+ 
+(1 row)
+
+promote kept the billed subscription
+pre-start attribution: preserved_historical
+stage2 sql passed
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:67: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1072: NOTICE:  trigger "trg_sync_primary_on_client" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1080: NOTICE:  trigger "trg_sync_primary_on_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:28: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:36: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:129: NOTICE:  policy "plan_session_adjustments_owner_select" for relation "public.plan_session_adjustments" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:164: NOTICE:  policy "package_end_schedules_owner_select" for relation "public.package_end_schedules" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1444: NOTICE:  trigger "trg_clients_session_state" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1479: NOTICE:  trigger "trg_bookings_session_state" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1546: NOTICE:  function public.dismiss_session_notice(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1693: NOTICE:  trigger "trg_session_feature_flags" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1969: NOTICE:  session-low-alerts was not scheduled because functions_base_url is empty.
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:3: NOTICE:  column "balance_cents" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:4: NOTICE:  column "redeem_points_next_renewal" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:5: NOTICE:  column "referred_by_trainer_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:6: NOTICE:  column "pending_plan_price_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:7: NOTICE:  column "membership_paused_days" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:9: NOTICE:  column "offer" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:10: NOTICE:  column "payment_intent_id" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:11: NOTICE:  column "amount_cents" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:12: NOTICE:  column "attempt" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:17: NOTICE:  relation "platform_settings" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:21: NOTICE:  relation "waiver_docs" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:35: NOTICE:  relation "charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:39: NOTICE:  relation "device_tokens" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:42: NOTICE:  relation "stripe_processed_events" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:53: NOTICE:  relation "points_ledger" already exists, skipping
+PASS A7-b
+PASS R-P1-3c
+PASS A2-e
+PASS R-P0-6a
+session-low-alerts failed
+PASS R-P0-6b
+session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
+session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
+session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
+PASS R-P0-6c
+session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
+sendPush: send failed for token …k-fail (500): nope
+sendPush: send error for token …k-fail: Push failed.
+session alert send failed: Push failed.
+PASS A11-b
+session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
+session alert send failed: No sender address configured (set EMAIL_FROM or SMTP_USER).
+PASS A11-c
+PASS A3-a
+stage2 e2e passed
+PASS R-P1-3c-premigration
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:25: NOTICE:  relation "package_purchase_archive" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:40: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:52: NOTICE:  function public.backfill_plan_entry_ids() does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:59: NOTICE:  function public.resolve_purchase_key(jsonb,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:70: NOTICE:  function public.package_booking_counts_now(uuid,text,uuid) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:156: NOTICE:  constraint "client_notices_client_id_kind_plan_id_enrollment_start_key" of relation "client_notices" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:157: NOTICE:  identifier "client_notices_client_id_kind_plan_id_enrollment_start_entry_key" will be truncated to "client_notices_client_id_kind_plan_id_enrollment_start_entry_ke"
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/manual/rollback_package_entry_session_count.sql:157: NOTICE:  constraint "client_notices_client_id_kind_plan_id_enrollment_start_entry_ke" of relation "client_notices" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:3: NOTICE:  column "balance_cents" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:4: NOTICE:  column "redeem_points_next_renewal" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:5: NOTICE:  column "referred_by_trainer_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:6: NOTICE:  column "pending_plan_price_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:7: NOTICE:  column "membership_paused_days" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:9: NOTICE:  column "offer" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:10: NOTICE:  column "payment_intent_id" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:11: NOTICE:  column "amount_cents" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:12: NOTICE:  column "attempt" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:17: NOTICE:  relation "platform_settings" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:21: NOTICE:  relation "waiver_docs" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:35: NOTICE:  relation "charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:39: NOTICE:  relation "device_tokens" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:42: NOTICE:  relation "stripe_processed_events" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:53: NOTICE:  relation "points_ledger" already exists, skipping
+PASS R-P1-3c-rollback
+stage2 tests passed
+
+== remaining backend rows ==
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:67: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1072: NOTICE:  trigger "trg_sync_primary_on_client" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230194500_primary_follows_sessions.sql:1080: NOTICE:  trigger "trg_sync_primary_on_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:28: NOTICE:  column "entry_key" of relation "client_notices" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:36: NOTICE:  relation "session_feature_flags" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:129: NOTICE:  policy "plan_session_adjustments_owner_select" for relation "public.plan_session_adjustments" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:164: NOTICE:  policy "package_end_schedules_owner_select" for relation "public.package_end_schedules" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1444: NOTICE:  trigger "trg_clients_session_state" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1479: NOTICE:  trigger "trg_bookings_session_state" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1546: NOTICE:  function public.dismiss_session_notice(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1693: NOTICE:  trigger "trg_session_feature_flags" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230220000_session_low_and_package_end.sql:1969: NOTICE:  session-low-alerts was not scheduled because functions_base_url is empty.
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230120000_package_expiry_warnings.sql:50: NOTICE:  policy "package_expiry_warning_log_select" for relation "public.package_expiry_warning_log" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:3: NOTICE:  column "balance_cents" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:4: NOTICE:  column "redeem_points_next_renewal" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:5: NOTICE:  column "referred_by_trainer_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:6: NOTICE:  column "pending_plan_price_id" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:7: NOTICE:  column "membership_paused_days" of relation "clients" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:9: NOTICE:  column "offer" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:10: NOTICE:  column "payment_intent_id" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:11: NOTICE:  column "amount_cents" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:12: NOTICE:  column "attempt" of relation "package_renewal_charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:17: NOTICE:  relation "platform_settings" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:21: NOTICE:  relation "waiver_docs" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:35: NOTICE:  relation "charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:39: NOTICE:  relation "device_tokens" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:42: NOTICE:  relation "stripe_processed_events" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/billing_e2e_schema.sql:53: NOTICE:  relation "points_ledger" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:3: NOTICE:  column "payment_method" of relation "charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:4: NOTICE:  column "recorded_by" of relation "charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:5: NOTICE:  column "idempotency_key" of relation "charges" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:17: NOTICE:  relation "cash_purchase_receipts" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:31: NOTICE:  relation "package_expiry_outbox" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:36: NOTICE:  relation "coupons" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:38: NOTICE:  schema "cron" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:44: NOTICE:  relation "job" already exists, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/tests/backend_final_schema.sql:69: NOTICE:  schema "net" already exists, skipping
+UPDATE 1
+                schedule_session_low_alerts                 
+------------------------------------------------------------
+ https://stage.example.test/functions/v1/session-low-alerts
+(1 row)
+
+PASS A12-a
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+UPDATE 1
+INSERT 0 1
+PASS R-P0-6f
+owner-subscription-terms: 00000000-0000-0000-0000-0000000000ee updated 00000000-0000-0000-0000-00000000c304: {"renewalPriceCents":7500}
+PASS R-P1-3c
+PASS R-P0-2
+admin-cancel-membership: 00000000-0000-0000-0000-0000000000ee immediately cancelled 00000000-0000-0000-0000-00000000c401's Membership
+PASS R-P0-4
+PASS R-P0-6d
+PASS A3-b
+PASS A6-b
+PASS A7-c
+PASS A9-b
+session alert send failed: Couldn't claim the session alert.
+session alert send failed: Couldn't claim the session alert.
+session alert send failed: Couldn't claim the session alert.
+PASS A11-a
+PASS A12-c
+backend final e2e passed
+backend final tests passed
+
+== PostgREST assignment row limit ==
+NOTICE:  database "package_entry_limit" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:39: NOTICE:  policy "package_booking_entries_own_or_staff" for relation "public.package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:84: NOTICE:  policy "session_feature_flags_staff_select" for relation "public.session_feature_flags" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:441: NOTICE:  trigger "trg_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:442: NOTICE:  trigger "trg_a_assign_package_booking" for relation "public.bookings" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:709: NOTICE:  trigger "dismiss_prior_package_renewal_notices" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1031: NOTICE:  trigger "guard_plan_session_override" for relation "public.clients" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1039: NOTICE:  function public.dismiss_package_renewal(text,date,text) does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1621: NOTICE:  constraint "package_booking_entries_attribution_check" of relation "package_booking_entries" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1628: NOTICE:  index "package_renewal_one_success" does not exist, skipping
+psql:/agent/repos/ONE-Fitness-Coaching-App/supabase/migrations/20261230190000_package_entry_session_count.sql:1648: NOTICE:  policy "purchase_identities_own_or_staff" for relation "public.purchase_identities" does not exist, skipping
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+INSERT 0 3
+GRANT
+PASS PostgREST max-rows caps an unpaged assignment read at 2
+PASS paged assignment read returns all 3 rows
+
+== Flutter package tests ==
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 111.0.0 (112.0.0 available)
+  _flutterfire_internals 1.3.77 (1.4.0 available)
+  analyzer 14.7.0 (14.8.0 available)
+  app_links 6.4.1 (7.2.2 available)
+  app_links_linux 1.0.3 (1.0.5 available)
+  app_links_platform_interface 2.0.2 (2.0.4 available)
+  app_links_web 1.0.4 (1.0.5 available)
+  app_settings 9.0.1 (9.1.0 available)
+  archive 4.0.9 (4.8.3 available)
+  audioplayers 6.7.1 (6.8.1 available)
+  audioplayers_android 5.2.1 (5.3.0 available)
+  audioplayers_darwin 6.4.0 (6.5.0 available)
+  audioplayers_linux 4.2.1 (4.3.0 available)
+  audioplayers_platform_interface 7.1.1 (7.2.0 available)
+  audioplayers_web 5.2.1 (5.3.0 available)
+  audioplayers_windows 4.3.1 (4.4.1 available)
+  camera 0.11.4 (0.12.2 available)
+  camera_android_camerax 0.6.30 (0.7.6+5 available)
+  camera_avfoundation 0.9.23+2 (0.11.1+1 available)
+  carp_serializable 2.0.1 (3.0.2 available)
+  cli_util 0.4.2 (0.6.2 available)
+  code_assets 1.2.1 (2.2.0 available)
+  coverage 1.15.1 (1.16.2 available)
+  cross_file 0.3.5+4 (0.4.1 available)
+  crypto 3.0.7 (3.0.8 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  dart_jsonwebtoken 3.4.1 (3.4.2 available)
+  dbus 0.7.15 (0.8.1 available)
+  device_info_plus 12.4.0 (13.3.0 available)
+  device_info_plus_platform_interface 7.0.3 (8.1.0 available)
+  facebook_app_events 0.35.0 (0.35.2 available)
+  file_picker 8.3.7 (13.6.3 available)
+  file_selector_linux 0.9.4 (0.9.4+1 available)
+  file_selector_macos 0.9.5 (0.9.5+2 available)
+  file_selector_windows 0.9.3+5 (0.9.3+6 available)
+  firebase_core 4.14.0 (5.3.0 available)
+  firebase_core_platform_interface 8.1.1 (8.2.0 available)
+  firebase_core_web 3.11.0 (4.3.0 available)
+  firebase_messaging 16.6.0 (17.2.0 available)
+  firebase_messaging_platform_interface 4.10.0 (4.12.1 available)
+  firebase_messaging_web 4.2.5 (4.4.0 available)
+  flutter_local_notifications 19.5.0 (23.2.0 available)
+  flutter_local_notifications_linux 6.0.0 (9.0.0 available)
+  flutter_local_notifications_platform_interface 9.1.0 (13.0.0 available)
+  flutter_local_notifications_windows 1.0.3 (4.1.0 available)
+  flutter_map 7.0.2 (8.4.0 available)
+  flutter_native_splash 2.4.7 (2.4.8 available)
+  flutter_riverpod 3.3.2 (3.5.0 available)
+  flutter_secure_storage 10.3.4 (11.2.0 available)
+  flutter_secure_storage_darwin 0.3.2 (0.4.3 available)
+  flutter_secure_storage_windows 4.1.0 (4.2.2 available)
+  flutter_stripe 13.0.0 (17.0.0 available)
+  frontend_server_client 4.0.0 (4.2.0 available)
+  functions_client 2.7.1 (2.7.2 available)
+  geocoding 3.0.0 (5.1.0 available)
+  geocoding_android 3.3.1 (5.1.1 available)
+  geocoding_platform_interface 3.2.0 (5.1.0 available)
+  geolocator 13.0.4 (14.2.0 available)
+  geolocator_android 4.6.2 (5.3.1 available)
+  geolocator_apple 2.3.14 (2.5.0 available)
+  geolocator_platform_interface 4.4.0 (4.5.0 available)
+  geolocator_web 4.1.4 (4.2.0 available)
+  geolocator_windows 0.2.5 (0.3.1 available)
+  glob 2.1.3 (2.2.0 available)
+  gotrue 2.27.1 (2.27.4 available)
+  health 13.3.1 (14.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  html 0.15.6 (0.15.8 available)
+  http 1.6.0 (1.7.0 available)
+  http_multi_server 3.2.2 (3.2.3 available)
+  http_parser 4.1.2 (4.1.3 available)
+  image 4.8.0 (4.15.1 available)
+  image_picker 1.2.3 (1.2.4 available)
+  image_picker_android 0.8.13+17 (0.8.13+26 available)
+  image_picker_ios 0.8.13+6 (0.8.13+16 available)
+  image_picker_platform_interface 2.11.1 (2.11.2 available)
+  io 1.0.5 (1.1.0 available)
+  jni 1.0.3 (1.3.0 available)
+  jni_flutter 1.0.2 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  latlong2 0.9.1 (0.10.1 available)
+  lucide_flutter 1.25.0 (1.97.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  mgrs_dart 2.0.0 (3.0.0 available)
+  mime 2.0.0 (2.1.0 available)
+  mobile_scanner 7.5.0 (7.5.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  package_config 2.2.0 (3.0.0 available)
+  package_info_plus 8.3.1 (10.2.2 available)
+  package_info_plus_platform_interface 3.2.1 (4.1.0 available)
+  passkeys_platform_interface 2.9.0 (2.11.0 available)
+  path_provider 2.1.6 (2.1.7 available)
+  path_provider_android 2.3.1 (2.3.2 available)
+  path_provider_foundation 2.6.0 (2.6.1 available)
+  path_provider_linux 2.2.2 (2.2.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  petitparser 7.0.2 (7.4.0 available)
+  platform 3.1.6 (3.2.0 available)
+  pool 1.5.2 (1.5.3 available)
+  posix 6.5.2 (6.5.4 available)
+  postgrest 2.9.1 (2.9.2 available)
+  proj4dart 2.1.0 (3.0.1 available)
+  pub_semver 2.2.0 (2.2.1 available)
+  realtime_client 2.13.0 (2.13.2 available)
+  record 6.2.1 (7.2.0 available)
+  record_android 1.5.2 (2.3.0 available)
+  record_ios 1.2.1 (2.1.1 available)
+  record_linux 1.3.1 (2.2.0 available)
+  record_macos 1.2.2 (2.1.1 available)
+  record_platform_interface 1.6.0 (2.2.0 available)
+  record_use 0.6.0 (1.1.1 available)
+  record_web 1.3.0 (2.2.1 available)
+  record_windows 1.0.7 (2.4.0 available)
+  riverpod 3.3.2 (3.5.0 available)
+  share_plus 11.1.0 (13.3.1 available)
+  share_plus_platform_interface 6.1.0 (7.2.0 available)
+  shared_preferences 2.5.5 (2.5.6 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  shelf 1.4.2 (1.4.3 available)
+  shelf_packages_handler 3.0.2 (3.0.3 available)
+  shelf_static 1.1.3 (1.2.1 available)
+  source_maps 0.10.13 (0.10.14 available)
+  storage_client 2.8.0 (2.8.1 available)
+  stripe_android 13.0.0 (17.0.0 available)
+  stripe_ios 13.0.0 (17.0.0 available)
+  stripe_platform_interface 13.0.0 (17.0.0 available)
+  supabase 2.16.0 (2.16.7 available)
+  supabase_flutter 2.17.1 (2.18.6 available)
+  synchronized 3.4.0 (3.6.1+3 available)
+  test 1.32.0 (1.34.0 available)
+  test_api 0.7.14 (0.7.16 available)
+  test_core 0.6.20 (0.6.22 available)
+  timezone 0.10.1 (0.11.2 available)
+  unicode 0.3.1 (1.1.9 available)
+  url_launcher 6.3.2 (6.3.3 available)
+  url_launcher_android 6.3.30 (6.3.36 available)
+  url_launcher_ios 6.4.1 (6.4.2 available)
+  url_launcher_linux 3.2.2 (3.2.3 available)
+  url_launcher_macos 3.2.5 (3.2.6 available)
+  url_launcher_windows 3.1.5 (3.1.7 available)
+  uuid 4.6.0 (4.7.0 available)
+  video_player 2.10.0 (2.14.1 available)
+  video_player_android 2.8.14 (2.13.1 available)
+  video_player_avfoundation 2.12.0 (2.12.6 available)
+  vm_service 15.2.0 (15.4.0 available)
+  wakelock_plus 1.3.3 (1.8.2 available)
+  web 1.1.1 (1.1.2 available)
+  win32 5.15.0 (6.4.0 available)
+  win32_registry 2.1.0 (3.0.3 available)
+  xml 6.6.1 (7.4.0 available)
+  yaml 3.1.3 (3.1.4 available)
+  yet_another_json_isolate 2.1.1 (2.1.2 available)
+Got dependencies!
+153 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart
+00:00 +0: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: R-P1-2a session-low notice load retries without entry_key
+00:00 +1: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: R-P1-2b roster and bootstrap loads attach package booking assignments
+00:00 +2: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: R-P1-3a and A7-a remaining-session save names the purchase and its used count
+00:00 +3: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: R-P1-6 local dismiss keeps the other purchase notice
+00:00 +4: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: A8-a and A8-b assignment load states do not add sessions
+00:00 +5: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: A8-c booking limit stays on the server assignment
+00:00 +6: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: Dart purchase keys match package_entry_match_key and purchase_identities
+00:00 +7: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: primary display follows plans[].primary when the slot differs
+00:00 +8: /agent/repos/ONE-Fitness-Coaching-App/test/package_flutter_stage3_test.dart: Dart plan writes compare the snapshot and fall back before the lock exists
+00:00 +9: /agent/repos/ONE-Fitness-Coaching-App/test/purchase_key_contract_test.dart: committed purchase keys match the app
+00:00 +10: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: an unlinked no-show does not count against the package
+00:00 +11: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a pre-start unlinked no-show leaves the live example at 8 remaining
+00:00 +12: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a 50-session package stays at 50 when the only visit is unlinked
+00:00 +13: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a checked-in physical assessment with no plan does not count
+00:00 +14: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a custom count of 6 with 5 used stays at 1 left
+00:00 +15: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: early and late cancels on the package do not consume; no-shows do
+00:00 +16: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: duplicate purchases of the same package ignore unlinked visits
+00:00 +17: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: dashboard next session and lifting-day skip early and late cancels
+00:01 +18: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +19: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +20: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +21: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +22: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +23: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +24: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +25: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +26: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +27: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +28: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +29: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +30: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +31: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +32: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +33: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +34: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +35: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
+00:01 +36: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
+00:01 +37: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: booking does not use a session, check-in and no-show do
+00:01 +38: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: early and late cancels give the session back immediately
+00:01 +39: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: a checked-in session is not counted twice
+00:01 +40: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: an unlinked booking does not count against the package
+00:01 +41: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: another client's booking does not count
+00:02 +42: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: the staff warning names the plan and does not block an open plan
+00:02 +43: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: staff are warned when nothing is left to book
+00:02 +44: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: the refill day follows the billing day in Pacific
+00:02 +45: All tests passed!
+
+== Flutter tests against main ==
+Preparing worktree (detached HEAD dd3cfed)
+branch:
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 111.0.0 (112.0.0 available)
+  _flutterfire_internals 1.3.77 (1.4.0 available)
+  analyzer 14.7.0 (14.8.0 available)
+  app_links 6.4.1 (7.2.2 available)
+  app_links_linux 1.0.3 (1.0.5 available)
+  app_links_platform_interface 2.0.2 (2.0.4 available)
+  app_links_web 1.0.4 (1.0.5 available)
+  app_settings 9.0.1 (9.1.0 available)
+  archive 4.0.9 (4.8.3 available)
+  audioplayers 6.7.1 (6.8.1 available)
+  audioplayers_android 5.2.1 (5.3.0 available)
+  audioplayers_darwin 6.4.0 (6.5.0 available)
+  audioplayers_linux 4.2.1 (4.3.0 available)
+  audioplayers_platform_interface 7.1.1 (7.2.0 available)
+  audioplayers_web 5.2.1 (5.3.0 available)
+  audioplayers_windows 4.3.1 (4.4.1 available)
+  camera 0.11.4 (0.12.2 available)
+  camera_android_camerax 0.6.30 (0.7.6+5 available)
+  camera_avfoundation 0.9.23+2 (0.11.1+1 available)
+  carp_serializable 2.0.1 (3.0.2 available)
+  cli_util 0.4.2 (0.6.2 available)
+  code_assets 1.2.1 (2.2.0 available)
+  coverage 1.15.1 (1.16.2 available)
+  cross_file 0.3.5+4 (0.4.1 available)
+  crypto 3.0.7 (3.0.8 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  dart_jsonwebtoken 3.4.1 (3.4.2 available)
+  dbus 0.7.15 (0.8.1 available)
+  device_info_plus 12.4.0 (13.3.0 available)
+  device_info_plus_platform_interface 7.0.3 (8.1.0 available)
+  facebook_app_events 0.35.0 (0.35.2 available)
+  file_picker 8.3.7 (13.6.3 available)
+  file_selector_linux 0.9.4 (0.9.4+1 available)
+  file_selector_macos 0.9.5 (0.9.5+2 available)
+  file_selector_windows 0.9.3+5 (0.9.3+6 available)
+  firebase_core 4.14.0 (5.3.0 available)
+  firebase_core_platform_interface 8.1.1 (8.2.0 available)
+  firebase_core_web 3.11.0 (4.3.0 available)
+  firebase_messaging 16.6.0 (17.2.0 available)
+  firebase_messaging_platform_interface 4.10.0 (4.12.1 available)
+  firebase_messaging_web 4.2.5 (4.4.0 available)
+  flutter_local_notifications 19.5.0 (23.2.0 available)
+  flutter_local_notifications_linux 6.0.0 (9.0.0 available)
+  flutter_local_notifications_platform_interface 9.1.0 (13.0.0 available)
+  flutter_local_notifications_windows 1.0.3 (4.1.0 available)
+  flutter_map 7.0.2 (8.4.0 available)
+  flutter_native_splash 2.4.7 (2.4.8 available)
+  flutter_riverpod 3.3.2 (3.5.0 available)
+  flutter_secure_storage 10.3.4 (11.2.0 available)
+  flutter_secure_storage_darwin 0.3.2 (0.4.3 available)
+  flutter_secure_storage_windows 4.1.0 (4.2.2 available)
+  flutter_stripe 13.0.0 (17.0.0 available)
+  frontend_server_client 4.0.0 (4.2.0 available)
+  functions_client 2.7.1 (2.7.2 available)
+  geocoding 3.0.0 (5.1.0 available)
+  geocoding_android 3.3.1 (5.1.1 available)
+  geocoding_platform_interface 3.2.0 (5.1.0 available)
+  geolocator 13.0.4 (14.2.0 available)
+  geolocator_android 4.6.2 (5.3.1 available)
+  geolocator_apple 2.3.14 (2.5.0 available)
+  geolocator_platform_interface 4.4.0 (4.5.0 available)
+  geolocator_web 4.1.4 (4.2.0 available)
+  geolocator_windows 0.2.5 (0.3.1 available)
+  glob 2.1.3 (2.2.0 available)
+  gotrue 2.27.1 (2.27.4 available)
+  health 13.3.1 (14.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  html 0.15.6 (0.15.8 available)
+  http 1.6.0 (1.7.0 available)
+  http_multi_server 3.2.2 (3.2.3 available)
+  http_parser 4.1.2 (4.1.3 available)
+  image 4.8.0 (4.15.1 available)
+  image_picker 1.2.3 (1.2.4 available)
+  image_picker_android 0.8.13+17 (0.8.13+26 available)
+  image_picker_ios 0.8.13+6 (0.8.13+16 available)
+  image_picker_platform_interface 2.11.1 (2.11.2 available)
+  io 1.0.5 (1.1.0 available)
+  jni 1.0.3 (1.3.0 available)
+  jni_flutter 1.0.2 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  latlong2 0.9.1 (0.10.1 available)
+  lucide_flutter 1.25.0 (1.97.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  mgrs_dart 2.0.0 (3.0.0 available)
+  mime 2.0.0 (2.1.0 available)
+  mobile_scanner 7.5.0 (7.5.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  package_config 2.2.0 (3.0.0 available)
+  package_info_plus 8.3.1 (10.2.2 available)
+  package_info_plus_platform_interface 3.2.1 (4.1.0 available)
+  passkeys_platform_interface 2.9.0 (2.11.0 available)
+  path_provider 2.1.6 (2.1.7 available)
+  path_provider_android 2.3.1 (2.3.2 available)
+  path_provider_foundation 2.6.0 (2.6.1 available)
+  path_provider_linux 2.2.2 (2.2.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  petitparser 7.0.2 (7.4.0 available)
+  platform 3.1.6 (3.2.0 available)
+  pool 1.5.2 (1.5.3 available)
+  posix 6.5.2 (6.5.4 available)
+  postgrest 2.9.1 (2.9.2 available)
+  proj4dart 2.1.0 (3.0.1 available)
+  pub_semver 2.2.0 (2.2.1 available)
+  realtime_client 2.13.0 (2.13.2 available)
+  record 6.2.1 (7.2.0 available)
+  record_android 1.5.2 (2.3.0 available)
+  record_ios 1.2.1 (2.1.1 available)
+  record_linux 1.3.1 (2.2.0 available)
+  record_macos 1.2.2 (2.1.1 available)
+  record_platform_interface 1.6.0 (2.2.0 available)
+  record_use 0.6.0 (1.1.1 available)
+  record_web 1.3.0 (2.2.1 available)
+  record_windows 1.0.7 (2.4.0 available)
+  riverpod 3.3.2 (3.5.0 available)
+  share_plus 11.1.0 (13.3.1 available)
+  share_plus_platform_interface 6.1.0 (7.2.0 available)
+  shared_preferences 2.5.5 (2.5.6 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  shelf 1.4.2 (1.4.3 available)
+  shelf_packages_handler 3.0.2 (3.0.3 available)
+  shelf_static 1.1.3 (1.2.1 available)
+  source_maps 0.10.13 (0.10.14 available)
+  storage_client 2.8.0 (2.8.1 available)
+  stripe_android 13.0.0 (17.0.0 available)
+  stripe_ios 13.0.0 (17.0.0 available)
+  stripe_platform_interface 13.0.0 (17.0.0 available)
+  supabase 2.16.0 (2.16.7 available)
+  supabase_flutter 2.17.1 (2.18.6 available)
+  synchronized 3.4.0 (3.6.1+3 available)
+  test 1.32.0 (1.34.0 available)
+  test_api 0.7.14 (0.7.16 available)
+  test_core 0.6.20 (0.6.22 available)
+  timezone 0.10.1 (0.11.2 available)
+  unicode 0.3.1 (1.1.9 available)
+  url_launcher 6.3.2 (6.3.3 available)
+  url_launcher_android 6.3.30 (6.3.36 available)
+  url_launcher_ios 6.4.1 (6.4.2 available)
+  url_launcher_linux 3.2.2 (3.2.3 available)
+  url_launcher_macos 3.2.5 (3.2.6 available)
+  url_launcher_windows 3.1.5 (3.1.7 available)
+  uuid 4.6.0 (4.7.0 available)
+  video_player 2.10.0 (2.14.1 available)
+  video_player_android 2.8.14 (2.13.1 available)
+  video_player_avfoundation 2.12.0 (2.12.6 available)
+  vm_service 15.2.0 (15.4.0 available)
+  wakelock_plus 1.3.3 (1.8.2 available)
+  web 1.1.1 (1.1.2 available)
+  win32 5.15.0 (6.4.0 available)
+  win32_registry 2.1.0 (3.0.3 available)
+  xml 6.6.1 (7.4.0 available)
+  yaml 3.1.3 (3.1.4 available)
+  yet_another_json_isolate 2.1.1 (2.1.2 available)
+Got dependencies!
+153 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart
+00:00 +0: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: an unlinked no-show does not count against the package
+00:00 +1: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a pre-start unlinked no-show leaves the live example at 8 remaining
+00:00 +2: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a 50-session package stays at 50 when the only visit is unlinked
+00:00 +3: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a checked-in physical assessment with no plan does not count
+00:00 +4: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: a custom count of 6 with 5 used stays at 1 left
+00:00 +5: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: early and late cancels on the package do not consume; no-shows do
+00:00 +6: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: duplicate purchases of the same package ignore unlinked visits
+00:00 +7: /agent/repos/ONE-Fitness-Coaching-App/test/plan_linked_session_count_test.dart: dashboard next session and lifting-day skip early and late cancels
+00:00 +8: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +9: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +10: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +11: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +12: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +13: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +14: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +15: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +16: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +17: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +18: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +19: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +20: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +21: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +22: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +23: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:00 +24: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:01 +25: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
+00:01 +26: /agent/repos/ONE-Fitness-Coaching-App/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
+00:01 +27: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: booking does not use a session, check-in and no-show do
+00:01 +28: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: early and late cancels give the session back immediately
+00:01 +29: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: a checked-in session is not counted twice
+00:01 +30: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: an unlinked booking does not count against the package
+00:01 +31: /agent/repos/ONE-Fitness-Coaching-App/test/session_allowance_test.dart: another client's booking does not count
+00:01 +32: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: the staff warning names the plan and does not block an open plan
+00:01 +33: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: staff are warned when nothing is left to book
+00:01 +34: /agent/repos/ONE-Fitness-Coaching-App/test/session_low_test.dart: the refill day follows the billing day in Pacific
+00:01 +35: All tests passed!
+main:
+Resolving dependencies...
+Downloading packages...
+  _fe_analyzer_shared 111.0.0 (112.0.0 available)
+  _flutterfire_internals 1.3.77 (1.4.0 available)
+  analyzer 14.7.0 (14.8.0 available)
+  app_links 6.4.1 (7.2.2 available)
+  app_links_linux 1.0.3 (1.0.5 available)
+  app_links_platform_interface 2.0.2 (2.0.4 available)
+  app_links_web 1.0.4 (1.0.5 available)
+  app_settings 9.0.1 (9.1.0 available)
+  archive 4.0.9 (4.8.3 available)
+  audioplayers 6.7.1 (6.8.1 available)
+  audioplayers_android 5.2.1 (5.3.0 available)
+  audioplayers_darwin 6.4.0 (6.5.0 available)
+  audioplayers_linux 4.2.1 (4.3.0 available)
+  audioplayers_platform_interface 7.1.1 (7.2.0 available)
+  audioplayers_web 5.2.1 (5.3.0 available)
+  audioplayers_windows 4.3.1 (4.4.1 available)
+  camera 0.11.4 (0.12.2 available)
+  camera_android_camerax 0.6.30 (0.7.6+5 available)
+  camera_avfoundation 0.9.23+2 (0.11.1+1 available)
+  carp_serializable 2.0.1 (3.0.2 available)
+  cli_util 0.4.2 (0.6.2 available)
+  code_assets 1.2.1 (2.2.0 available)
+  coverage 1.15.1 (1.16.2 available)
+  cross_file 0.3.5+4 (0.4.1 available)
+  crypto 3.0.7 (3.0.8 available)
+  cupertino_icons 1.0.9 (2.0.0 available)
+  dart_jsonwebtoken 3.4.1 (3.4.2 available)
+  dbus 0.7.15 (0.8.1 available)
+  device_info_plus 12.4.0 (13.3.0 available)
+  device_info_plus_platform_interface 7.0.3 (8.1.0 available)
+  facebook_app_events 0.35.0 (0.35.2 available)
+  file_picker 8.3.7 (13.6.3 available)
+  file_selector_linux 0.9.4 (0.9.4+1 available)
+  file_selector_macos 0.9.5 (0.9.5+2 available)
+  file_selector_windows 0.9.3+5 (0.9.3+6 available)
+  firebase_core 4.14.0 (5.3.0 available)
+  firebase_core_platform_interface 8.1.1 (8.2.0 available)
+  firebase_core_web 3.11.0 (4.3.0 available)
+  firebase_messaging 16.6.0 (17.2.0 available)
+  firebase_messaging_platform_interface 4.10.0 (4.12.1 available)
+  firebase_messaging_web 4.2.5 (4.4.0 available)
+  flutter_local_notifications 19.5.0 (23.2.0 available)
+  flutter_local_notifications_linux 6.0.0 (9.0.0 available)
+  flutter_local_notifications_platform_interface 9.1.0 (13.0.0 available)
+  flutter_local_notifications_windows 1.0.3 (4.1.0 available)
+  flutter_map 7.0.2 (8.4.0 available)
+  flutter_native_splash 2.4.7 (2.4.8 available)
+  flutter_riverpod 3.3.2 (3.5.0 available)
+  flutter_secure_storage 10.3.4 (11.2.0 available)
+  flutter_secure_storage_darwin 0.3.2 (0.4.3 available)
+  flutter_secure_storage_windows 4.1.0 (4.2.2 available)
+  flutter_stripe 13.0.0 (17.0.0 available)
+  frontend_server_client 4.0.0 (4.2.0 available)
+  functions_client 2.7.1 (2.7.2 available)
+  geocoding 3.0.0 (5.1.0 available)
+  geocoding_android 3.3.1 (5.1.1 available)
+  geocoding_platform_interface 3.2.0 (5.1.0 available)
+  geolocator 13.0.4 (14.2.0 available)
+  geolocator_android 4.6.2 (5.3.1 available)
+  geolocator_apple 2.3.14 (2.5.0 available)
+  geolocator_platform_interface 4.4.0 (4.5.0 available)
+  geolocator_web 4.1.4 (4.2.0 available)
+  geolocator_windows 0.2.5 (0.3.1 available)
+  glob 2.1.3 (2.2.0 available)
+  gotrue 2.27.1 (2.27.4 available)
+  health 13.3.1 (14.0.0 available)
+  hooks 2.0.2 (2.2.0 available)
+  html 0.15.6 (0.15.8 available)
+  http 1.6.0 (1.7.0 available)
+  http_multi_server 3.2.2 (3.2.3 available)
+  http_parser 4.1.2 (4.1.3 available)
+  image 4.8.0 (4.15.1 available)
+  image_picker 1.2.3 (1.2.4 available)
+  image_picker_android 0.8.13+17 (0.8.13+26 available)
+  image_picker_ios 0.8.13+6 (0.8.13+16 available)
+  image_picker_platform_interface 2.11.1 (2.11.2 available)
+  io 1.0.5 (1.1.0 available)
+  jni 1.0.3 (1.3.0 available)
+  jni_flutter 1.0.2 (1.1.1 available)
+  jni_util 1.0.0 (1.0.1 available)
+  latlong2 0.9.1 (0.10.1 available)
+  lucide_flutter 1.25.0 (1.97.0 available)
+  material_color_utilities 0.13.0 (0.13.1 available)
+  mgrs_dart 2.0.0 (3.0.0 available)
+  mime 2.0.0 (2.1.0 available)
+  mobile_scanner 7.5.0 (7.5.1 available)
+  objective_c 9.5.0 (9.6.4 available)
+  package_config 2.2.0 (3.0.0 available)
+  package_info_plus 8.3.1 (10.2.2 available)
+  package_info_plus_platform_interface 3.2.1 (4.1.0 available)
+  passkeys_platform_interface 2.9.0 (2.11.0 available)
+  path_provider 2.1.6 (2.1.7 available)
+  path_provider_android 2.3.1 (2.3.2 available)
+  path_provider_foundation 2.6.0 (2.6.1 available)
+  path_provider_linux 2.2.2 (2.2.3 available)
+  path_provider_windows 2.3.0 (2.3.1 available)
+  petitparser 7.0.2 (7.4.0 available)
+  platform 3.1.6 (3.2.0 available)
+  pool 1.5.2 (1.5.3 available)
+  posix 6.5.2 (6.5.4 available)
+  postgrest 2.9.1 (2.9.2 available)
+  proj4dart 2.1.0 (3.0.1 available)
+  pub_semver 2.2.0 (2.2.1 available)
+  realtime_client 2.13.0 (2.13.2 available)
+  record 6.2.1 (7.2.0 available)
+  record_android 1.5.2 (2.3.0 available)
+  record_ios 1.2.1 (2.1.1 available)
+  record_linux 1.3.1 (2.2.0 available)
+  record_macos 1.2.2 (2.1.1 available)
+  record_platform_interface 1.6.0 (2.2.0 available)
+  record_use 0.6.0 (1.1.1 available)
+  record_web 1.3.0 (2.2.1 available)
+  record_windows 1.0.7 (2.4.0 available)
+  riverpod 3.3.2 (3.5.0 available)
+  share_plus 11.1.0 (13.3.1 available)
+  share_plus_platform_interface 6.1.0 (7.2.0 available)
+  shared_preferences 2.5.5 (2.5.6 available)
+  shared_preferences_android 2.4.23 (2.5.5 available)
+  shared_preferences_foundation 2.5.6 (2.6.2 available)
+  shelf 1.4.2 (1.4.3 available)
+  shelf_packages_handler 3.0.2 (3.0.3 available)
+  shelf_static 1.1.3 (1.2.1 available)
+  source_maps 0.10.13 (0.10.14 available)
+  storage_client 2.8.0 (2.8.1 available)
+  stripe_android 13.0.0 (17.0.0 available)
+  stripe_ios 13.0.0 (17.0.0 available)
+  stripe_platform_interface 13.0.0 (17.0.0 available)
+  supabase 2.16.0 (2.16.7 available)
+  supabase_flutter 2.17.1 (2.18.6 available)
+  synchronized 3.4.0 (3.6.1+3 available)
+  test 1.32.0 (1.34.0 available)
+  test_api 0.7.14 (0.7.16 available)
+  test_core 0.6.20 (0.6.22 available)
+  timezone 0.10.1 (0.11.2 available)
+  unicode 0.3.1 (1.1.9 available)
+  url_launcher 6.3.2 (6.3.3 available)
+  url_launcher_android 6.3.30 (6.3.36 available)
+  url_launcher_ios 6.4.1 (6.4.2 available)
+  url_launcher_linux 3.2.2 (3.2.3 available)
+  url_launcher_macos 3.2.5 (3.2.6 available)
+  url_launcher_windows 3.1.5 (3.1.7 available)
+  uuid 4.6.0 (4.7.0 available)
+  video_player 2.10.0 (2.14.1 available)
+  video_player_android 2.8.14 (2.13.1 available)
+  video_player_avfoundation 2.12.0 (2.12.6 available)
+  vm_service 15.2.0 (15.4.0 available)
+  wakelock_plus 1.3.3 (1.8.2 available)
+  web 1.1.1 (1.1.2 available)
+  win32 5.15.0 (6.4.0 available)
+  win32_registry 2.1.0 (3.0.3 available)
+  xml 6.6.1 (7.4.0 available)
+  yaml 3.1.3 (3.1.4 available)
+  yet_another_json_isolate 2.1.1 (2.1.2 available)
+Got dependencies!
+153 packages have newer versions incompatible with dependency constraints.
+Try `flutter pub outdated` for more information.
+00:00 +0: loading /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart
+00:00 +0: /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart: an unlinked no-show does not count against the package
+00:00 +1: /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart: a pre-start unlinked no-show leaves the live example at 8 remaining
+00:00 +2: /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart: a 50-session package stays at 50 when the only visit is unlinked
+00:00 +3: /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart: a checked-in physical assessment with no plan does not count
+00:00 +4: /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart: a custom count of 6 with 5 used stays at 1 left
+00:00 +5: /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart: early and late cancels on the package do not consume; no-shows do
+00:00 +6: /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart: duplicate purchases of the same package ignore unlinked visits
+00:00 +7: /tmp/tmp.QCWrlNbE02/test/plan_linked_session_count_test.dart: dashboard next session and lifting-day skip early and late cancels
+00:07 +8: /tmp/tmp.QCWrlNbE02/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in dark theme
+00:07 +9: /tmp/tmp.QCWrlNbE02/test/sessions_remaining_badge_test.dart: low remaining and extra-package rows stay gold in light theme
+00:07 +10: /tmp/tmp.QCWrlNbE02/test/sessions_remaining_badge_test.dart: a custom count names the plan's own number
+00:07 +11: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: a package with more than 8 sessions left has no renewal offer
+00:07 +12: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: 8 sessions left on a larger package is 5% off
+00:07 +13: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: a brand-new package that still has every session is not offered
+00:07 +14: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: using one session of an 8-pack opens the 5% offer
+00:07 +15: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: skipping or dismissing the 5% offer forfeits it for that package
+00:07 +16: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: 2 sessions left is full price, even if the discount was never skipped
+00:07 +17: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: 1 or 0 sessions left is still the full-price renewal
+00:08 +18: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: a package that was already renewed is not charged again
+00:08 +19: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: a free package is never a renewal charge
+00:08 +20: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: the same renewal always builds the same idempotency key
+00:08 +21: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: 5% rounds to the nearest cent
+00:08 +22: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: a missing offer is today's 5% at 8 sessions left
+00:08 +23: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: a saved percent and threshold replace the old 5% and 8
+00:08 +24: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: turning the offer off removes the discount and keeps the full-price reminder
+00:08 +25: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: an out-of-range saved offer falls back to today's numbers
+00:08 +26: /tmp/tmp.QCWrlNbE02/test/package_renewal_test.dart: the client wording uses the saved percent
+00:08 +27: /tmp/tmp.QCWrlNbE02/test/session_allowance_test.dart: booking does not use a session, check-in and no-show do
+00:08 +28: /tmp/tmp.QCWrlNbE02/test/session_allowance_test.dart: early and late cancels give the session back immediately
+00:08 +29: /tmp/tmp.QCWrlNbE02/test/session_allowance_test.dart: a checked-in session is not counted twice
+00:08 +30: /tmp/tmp.QCWrlNbE02/test/session_allowance_test.dart: an unlinked booking does not count against the package
+00:08 +31: /tmp/tmp.QCWrlNbE02/test/session_allowance_test.dart: another client's booking does not count
+00:08 +32: /tmp/tmp.QCWrlNbE02/test/session_low_test.dart: the staff warning names the plan and does not block an open plan
+00:08 +33: /tmp/tmp.QCWrlNbE02/test/session_low_test.dart: staff are warned when nothing is left to book
+00:08 +34: /tmp/tmp.QCWrlNbE02/test/session_low_test.dart: the refill day follows the billing day in Pacific
+00:08 +35: All tests passed!
+main does not have test/package_flutter_stage3_test.dart
+main does not have test/purchase_key_contract_test.dart
+
+package audit runner passed
+finished 2026-12-30T22:51:44Z

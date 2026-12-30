@@ -5,6 +5,7 @@ import "../../../core/theme/app_colors.dart";
 import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/freeze_utils.dart";
+import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/membership_utils.dart";
 import "../../../core/utils/package_expiry.dart";
 import "../../../core/widgets/expired_package_notice.dart";
@@ -64,11 +65,11 @@ class SessionsRemainingBadge extends ConsumerWidget {
     // package takes the lead spot rather than the card vanishing.
     final held = heldAccessPlans(info, ref.watch(membershipPlansProvider));
     final slot = ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
-    // The slot can still name a package whose end date has passed. Showing
-    // that balance here, while Booking says there is no plan, told clients
-    // to buy access they already used up. Only a plan booking can still
-    // draw on is shown as remaining.
-    final plan = held.where((p) => p.id == info.membershipPlanId).firstOrNull ?? (held.isEmpty ? null : held.first);
+    final board = membershipBoard(info, ref.watch(membershipPlansProvider), bookings);
+    // plans[].primary is the displayed membership. membership_plan_id can
+    // stay on the billed plan after a switch, and an older app still shows
+    // that slot. This card follows the purchase marked primary.
+    final plan = board.primary?.plan ?? held.where((p) => p.id == info.membershipPlanId).firstOrNull ?? (held.isEmpty ? null : held.first);
     if (plan == null) {
       final expired = latestExpiredPackage(info, ref.watch(membershipPlansProvider));
       if (expired != null) {
@@ -152,9 +153,10 @@ class SessionsRemainingBadge extends ConsumerWidget {
       );
     }
 
-    final used = sessionsUsedThisPeriod(info, plan, bookings);
-    final booked = sessionsTowardBookingLimit(info, plan, bookings);
-    final max = effectiveMaxSessions(info, plan);
+    final primary = board.primary != null && board.primary!.plan.id == plan.id ? board.primary : null;
+    final used = primary?.used ?? sessionsUsedThisPeriod(info, plan, bookings);
+    final booked = primary?.occupying ?? sessionsTowardBookingLimit(info, plan, bookings);
+    final max = primary?.allowance ?? effectiveMaxSessions(info, plan);
     // Right after a freeze: the sessions held from it, until the billing day.
     final freezeHold = heldSessionsLeft(info, plan, bookings);
     final remaining = (max - used).clamp(0, max);

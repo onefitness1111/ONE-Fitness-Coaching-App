@@ -85,7 +85,15 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
 
   ClientPlanEnrollment? get _enrollment => activeEnrollment(widget.info, widget.plan.id);
 
-  int get _used => sessionsUsedThisPeriod(widget.info, widget.plan, widget.bookings);
+  int get _used {
+    if (widget.plan.kind == PlanKind.package) {
+      final board = membershipBoard(widget.info, [widget.plan], widget.bookings);
+      for (final row in board.all) {
+        if (row.plan.id == widget.plan.id) return row.used;
+      }
+    }
+    return sessionsUsedThisPeriod(widget.info, widget.plan, widget.bookings);
+  }
 
   String get _month => membershipOverrideStamp(widget.info, widget.plan);
 
@@ -136,13 +144,15 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
     try {
       var savedByRpc = false;
       if (widget.plan.kind == PlanKind.package) {
-        final enrollment = _enrollment;
-        final index = enrollment == null
-            ? -1
-            : widget.info.plans.indexWhere((entry) =>
-                identical(entry, enrollment) ||
-                (entry.entryId != null && entry.entryId == enrollment.entryId));
-        final entryKey = enrollment == null || index < 0 ? widget.plan.id : membershipEntryKey(enrollment, index);
+        final board = membershipBoard(widget.info, [widget.plan], widget.bookings);
+        HeldMembership? selected;
+        for (final row in board.all) {
+          if (row.plan.id == widget.plan.id) {
+            selected = row;
+            break;
+          }
+        }
+        final entryKey = selected?.key ?? widget.plan.id;
         savedByRpc = await SupabaseService.setEntrySessionsRemaining(
           clientId: widget.info.id,
           entryKey: entryKey,
@@ -162,7 +172,7 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
         rolloverMaxOverride: roll,
       );
       if (!savedByRpc || widget.plan.kind != PlanKind.package) {
-        await SupabaseService.updateClientPlans(widget.info.id, nextPlans);
+        await SupabaseService.updateClientPlans(widget.info.id, nextPlans, expected: widget.info.plans);
       } else if (custom) {
         final freshPlans = (await SupabaseService.loadClientById(widget.info.id))?.plans ?? widget.info.plans;
         final rolled = withPlanAllowance(
@@ -175,7 +185,7 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
           rolloverMaxOverride: roll,
           entryId: _enrollment?.entryId,
         );
-        await SupabaseService.updateClientPlans(widget.info.id, rolled);
+        await SupabaseService.updateClientPlans(widget.info.id, rolled, expected: freshPlans);
       }
       if (widget.info.sessionCountOverride != null) {
         await SupabaseService.updateClientRow(widget.info.id, clearSessionCountOverride: true);

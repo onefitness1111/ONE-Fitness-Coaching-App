@@ -344,7 +344,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 ? () async {
                     final catalog = ref.read(membershipPlansProvider);
                     final next = withPrimaryMembership(info, catalog, bookings, membership.key);
-                    await SupabaseService.updateClientPlans(info.id, next);
+                    await SupabaseService.updateClientPlans(info.id, next, expected: info.plans);
                     final marked = next.where((entry) => entry.primary).toList();
                     final planId = marked.isEmpty ? info.membershipPlanId : marked.first.planId;
                     if (planId != null && planId != info.membershipPlanId) {
@@ -946,18 +946,20 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                         info: info,
                         plan: plan,
                         bookings: bookings,
+                        used: board.primary?.plan.id == plan.id ? board.primary!.used : sessionsUsedThisPeriod(info, plan, bookings),
+                        allowance: board.primary?.plan.id == plan.id ? board.primary!.allowance : effectiveMaxSessions(info, plan),
                         showChangeNote: ref.watch(trainerAuthProvider) == "owner",
                         onSave: (remaining, month, clear) async {
-                          HeldMembership? selected;
-                          final matches = [
-                            for (final row in [if (board.primary != null) board.primary!, ...board.others])
-                              if (row.plan.id == plan.id) row,
-                          ];
-                          if (matches.length == 1) selected = matches.first;
-                          if (matches.length != 1) {
+                          final selected = board.primary != null && board.primary!.plan.id == plan.id
+                              ? board.primary
+                              : [
+                                  for (final row in board.all)
+                                    if (row.plan.id == plan.id) row,
+                                ].firstOrNull;
+                          if (selected == null) {
                             throw Exception("Choose the purchase to edit.");
                           }
-                          final entryKey = selected!.key;
+                          final entryKey = selected.key;
                           final savedByRpc = await SupabaseService.setEntrySessionsRemaining(
                             clientId: info.id,
                             entryKey: entryKey,
@@ -965,7 +967,6 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                           );
                           var next = info.plans;
                           if (!savedByRpc) {
-                            final enrollment = selected?.entry;
                             next = withPlanAllowance(
                               info.plans,
                               planId: plan.id,
@@ -974,9 +975,10 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                               clearSessions: clear,
                               maxSessionsOverride: remaining == null ? null : remaining + selected.used,
                               maxSessionsOverrideMonth: month,
-                              entryId: enrollment?.entryId,
+                              entryId: selected.entry.entryId,
+                              entryKey: entryKey,
                             );
-                            await SupabaseService.updateClientPlans(info.id, next);
+                            await SupabaseService.updateClientPlans(info.id, next, expected: info.plans);
                           }
                           if (info.sessionCountOverride != null) {
                             await SupabaseService.updateClientRow(
@@ -1852,11 +1854,15 @@ class _SessionOverrideRow extends StatefulWidget {
     required this.plan,
     required this.bookings,
     required this.onSave,
+    required this.used,
+    required this.allowance,
     this.showChangeNote = false,
   });
   final ClientInfo info;
   final MembershipPlan plan;
   final List<Booking> bookings;
+  final int used;
+  final int allowance;
 
   /// (total, month, clear) — clear:true means "remove the override entirely".
   final Future<void> Function(int? total, String? month, bool clear) onSave;
@@ -1870,14 +1876,13 @@ class _SessionOverrideRowState extends State<_SessionOverrideRow> {
   late final TextEditingController _draft;
   bool _busy = false;
 
-  int get _used =>
-      sessionsUsedThisPeriod(widget.info, widget.plan, widget.bookings);
+  int get _used => widget.used;
   int get _defaultRemaining =>
       ((widget.plan.maxSessions ?? 0) - _used).clamp(0, 1 << 30);
   bool get _hasOverride =>
       sessionOverrideIsSet(widget.info, widget.plan, membershipOverrideStamp(widget.info, widget.plan));
   int? get _currentRemaining => _hasOverride
-      ? (effectiveMaxSessions(widget.info, widget.plan) - _used).clamp(
+      ? (widget.allowance - _used).clamp(
           0,
           1 << 30,
         )

@@ -360,11 +360,18 @@ List<ClientPlanEnrollment> withPlanAllowance(
   int? rolloverMaxOverride,
   bool clearRollover = false,
   String? entryId,
+  String? entryKey,
 }) {
   var found = false;
   final next = <ClientPlanEnrollment>[];
-  for (final e in plans) {
-    final sameEntry = entryId == null || entryId.isEmpty || e.entryId == entryId;
+  for (var i = 0; i < plans.length; i++) {
+    final e = plans[i];
+    final rowKey = (e.entryId ?? "").trim().isNotEmpty
+        ? e.entryId!.trim()
+        : "legacy:${e.planId}:${e.startDate.length >= 10 ? e.startDate.substring(0, 10) : e.startDate}:$i";
+    final sameEntry = entryKey != null && entryKey.isNotEmpty
+        ? rowKey == entryKey
+        : entryId == null || entryId.isEmpty || e.entryId == entryId;
     if (!found && sameEntry && e.planId == planId && e.status == "active") {
       found = true;
       var updated = e;

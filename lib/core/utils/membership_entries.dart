@@ -70,6 +70,20 @@ String membershipEntryKey(ClientPlanEnrollment entry, int index) {
   return "legacy:${entry.planId}:$start:$index";
 }
 
+/// Side-table id stored in `purchase_identities` for a row with no entry id.
+/// Must match `purchase_fingerprint` and `sync_purchase_identities`.
+String purchaseIdentityId(String clientId, ClientPlanEnrollment entry, int index) {
+  final id = entry.entryId?.trim() ?? "";
+  if (id.isNotEmpty) return id;
+  final start = entry.startDate.length >= 10 ? entry.startDate.substring(0, 10) : entry.startDate;
+  final payment = (entry.paymentIntentId ?? "").trim().isNotEmpty
+      ? entry.paymentIntentId!.trim()
+      : (entry.cashReceiptKey ?? "").trim().isNotEmpty
+          ? entry.cashReceiptKey!.trim()
+          : (entry.subscriptionId ?? "").trim();
+  return "sid:$clientId:${entry.planId}|$start|$payment|$index";
+}
+
 /// Key the deployed cancel functions already resolve. Legacy rows include
 /// the payment id, which those functions still require.
 String membershipCancelKey(ClientPlanEnrollment entry, int index) {
@@ -150,15 +164,16 @@ MembershipBoard membershipBoard(
 
   HeldMembership view(({ClientPlanEnrollment entry, MembershipPlan plan, String key, int index}) row) {
     final count = counts[row.key]!;
+    final failedPackage = row.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.failed;
     return HeldMembership(
       key: row.key,
       entry: row.entry,
       plan: row.plan,
       primary: row.key == primaryRow.key,
-      allowance: count.allowance,
-      used: count.used,
-      occupying: count.occupying,
-      bookingIds: count.ids.toList(),
+      allowance: failedPackage ? 0 : count.allowance,
+      used: failedPackage ? 0 : count.used,
+      occupying: failedPackage ? 0 : count.occupying,
+      bookingIds: failedPackage ? const [] : count.ids.toList(),
     );
   }
 
@@ -228,15 +243,17 @@ Map<String, _Count> _assignBookings({
     final stored = group.first.plan.kind == PlanKind.package
         ? info.packageEntryByBooking[booking.id]
         : null;
-    if (group.first.plan.kind == PlanKind.package &&
-        (info.packageEntryLoad == PackageEntryLoad.failed || info.packageEntryLoad == PackageEntryLoad.partial)) {
-      for (final row in group) {
-        final count = counts[row.key];
-        if (count == null) continue;
-        count.ids.add(booking.id);
-        count.occupying += 1;
-        if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
-      }
+    if (group.first.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.failed) {
+      continue;
+    }
+    if (group.first.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.partial) {
+      final sticky = claimed[booking.id];
+      final key = sticky ?? _pickKey(group, counts, primaryKey, booking.date);
+      final count = counts[key];
+      if (count == null) continue;
+      count.ids.add(booking.id);
+      count.occupying += 1;
+      if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
       continue;
     }
     if (group.first.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.loaded) {

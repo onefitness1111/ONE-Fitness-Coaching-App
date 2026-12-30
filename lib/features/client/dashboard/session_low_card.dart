@@ -6,6 +6,7 @@ import "../../../core/payments/bank_payment_copy.dart";
 import "../../../core/payments/payment_sheet_service.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/utils/package_entry_load.dart";
 import "../../../core/utils/package_renewal.dart";
 import "../../../core/widgets/app_buttons.dart";
 import "../../../core/widgets/app_card.dart";
@@ -82,11 +83,16 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
         entryKey: notice.entryKey,
       );
       if (!mounted) return;
-      setState(() => _notices = _notices.where((n) =>
-          n.entryKey != notice.entryKey ||
-          n.kind != notice.kind ||
-          n.planId != notice.planId ||
-          n.enrollmentStart != notice.enrollmentStart).toList());
+      setState(() => _notices = _notices.where((n) => noticeSurvivesDismiss(
+            planId: n.planId,
+            enrollmentStart: n.enrollmentStart,
+            kind: n.kind,
+            entryKey: n.entryKey,
+            dismissedPlanId: notice.planId,
+            dismissedStart: notice.enrollmentStart,
+            dismissedKind: notice.kind,
+            dismissedEntryKey: notice.entryKey,
+          )).toList());
     } catch (_) {
       if (mounted) setState(() => _error = "Couldn't close that reminder.");
     } finally {

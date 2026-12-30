@@ -29,16 +29,16 @@ One row per finding in the independent review of `d0a212e`, and one row per sub-
 | R-P1-1a | REVIEW P1-1 | Renewal workers skip a purchase whose bank payment is processing in `plan_payment_grants` | billing | tested | T-renew-processing |
 | R-P1-1b | REVIEW P1-1 | Repo `package-renewal-alerts` counts one purchase and uses `entry_key` | billing | tested | R-P1-1b |
 | R-P1-1c | REVIEW P1-1 | `confirm-package-renewal` stores `entry_key` on the confirmation notice | billing | tested | R-P1-1c |
-| R-P1-2a | REVIEW P1-2 | Session-low notice load works before `entry_key` exists | later | open | |
-| R-P1-2b | REVIEW P1-2 | Roster load includes package booking assignments | later | open | |
-| R-P1-3a | REVIEW P1-3 | Remaining-session save uses the selected purchase and that purchase's used count | later | open | |
+| R-P1-2a | REVIEW P1-2 | Session-low notice load works before `entry_key` exists | later | tested | package_flutter_stage3 R-P1-2a |
+| R-P1-2b | REVIEW P1-2 | Roster load includes package booking assignments | later | tested | package_flutter_stage3 R-P1-2b |
+| R-P1-3a | REVIEW P1-3 | Remaining-session save uses the selected purchase and that purchase's used count | later | tested | package_flutter_stage3 R-P1-3a |
 | R-P1-3b | REVIEW P1-3 | `set_entry_sessions_remaining` accepts a non-zero legacy index | sql | tested | run_stage2_sql remaining |
 | R-P1-3c | REVIEW P1-3 | Freeze, rollover, plan change, expiry, and price writes are locked or compare-and-swap | billing | tested | run_backend_final_tests R-P1-3c |
 | R-P1-4a | REVIEW P1-4 | Rollbacks run in one transaction and drop functions they introduced | sql | tested | run_stage2_sql rollback |
 | R-P1-4b | REVIEW P1-4 | Duplicate notices are archived and can be restored on reapply | sql | tested | run_stage2_sql reapply |
 | R-P1-5a | REVIEW P1-5 | A paused membership does not hide another usable package | billing | tested | R-P1-5a |
 | R-P1-5b | REVIEW P1-5 | A future-start package is not treated as usable sessions | billing | tested | R-P1-5b |
-| R-P1-6 | REVIEW P1-6 | Local dismiss removes only the notice with the same plan, start, kind, and entry key | later | open | |
+| R-P1-6 | REVIEW P1-6 | Local dismiss removes only the notice with the same plan, start, kind, and entry key | later | tested | package_flutter_stage3 R-P1-6 |
 | A1-a | Audit 1 | Admin cancel uses the requested purchase's subscription, not the slot subscription | billing | tested | T-cancel-secondary |
 | A1-b | Audit 1 | Client cancel cannot select a key that belongs to a different plan than `planId` | billing | tested | T-cancel-plan-mismatch |
 | A1-c | Audit 1 | Stripe failure is not recorded as a successful cancellation | billing | tested | T-stripe-cancel-fail |
@@ -57,12 +57,12 @@ One row per finding in the independent review of `d0a212e`, and one row per sub-
 | A5-b | Audit 5 | Rollback followed by reapply does not reassign used sessions | sql | tested | run_stage2_sql reapply |
 | A6-a | Audit 6 | Pre-start bookings stay on the current purchase and keep the current balance | sql | tested | run_stage2_sql attribution |
 | A6-b | Audit 6 | Backfill and new assignment use the same eligibility and allowance rules | later | tested | run_backend_final_tests A6-b |
-| A7-a | Audit 7 | Remaining-session edit names the exact purchase | later | open | |
+| A7-a | Audit 7 | Remaining-session edit names the exact purchase | later | tested | package_flutter_stage3 A7-a |
 | A7-b | Audit 7 | A stale older-app write cannot remove a newer purchase | sql | tested | A7-b |
 | A7-c | Audit 7 | Staff can still add a second purchase | later | tested | run_backend_final_tests A7-c |
-| A8-a | Audit 8 | Assignment load distinguishes absent, loaded, partial, and failed | later | open | |
-| A8-b | Audit 8 | A failed or partial load does not show extra available sessions | later | open | |
-| A8-c | Audit 8 | Server booking limits stay authoritative for installed apps | later | open | |
+| A8-a | Audit 8 | Assignment load distinguishes absent, loaded, partial, and failed | later | tested | package_flutter_stage3 A8-a |
+| A8-b | Audit 8 | A failed or partial load does not show extra available sessions | later | tested | package_flutter_stage3 A8-b |
+| A8-c | Audit 8 | Server booking limits stay authoritative for installed apps | later | tested | package_flutter_stage3 A8-c |
 | A9-a | Audit 9 | Dismiss matches the exact purchase key | sql | tested | run_stage2_sql dismiss |
 | A9-b | Audit 9 | An ambiguous legacy dismiss is rejected | later | tested | run_backend_final_tests A9-b |
 | A10-a | Audit 10 | Other-session helper ignores expired, frozen, future, and processing balances | billing | tested | run_stage2_sql other sessions |

@@ -22,6 +22,7 @@ import "../programs/program_edit.dart";
 import "../calendar/calendar_sync_hooks.dart";
 import "../utils/challenge_utils.dart";
 import "../utils/date_utils.dart";
+import "../utils/package_entry_load.dart";
 import "../utils/chat_channels.dart";
 import "../utils/merge_token_utils.dart";
 import "../utils/open_spots.dart";
@@ -5918,27 +5919,17 @@ class SupabaseService {
         entryKey: entryKey,
       );
 
+  static Future<List<ClientInfo>> attachPackageEntries(List<ClientInfo> roster) => _attachPackageEntries(roster);
+
   static Future<List<ClientInfo>> _attachPackageEntries(List<ClientInfo> roster) async {
     if (roster.isEmpty) return roster;
     try {
-      final rows = await client.from("package_booking_entries").select("client_id, booking_id, entry_key").inFilter("client_id", [for (final c in roster) c.id]);
-      final byClient = <String, Map<String, String>>{};
-      var partial = false;
-      for (final row in rows) {
-        final clientId = row["client_id"]?.toString();
-        final bookingId = row["booking_id"]?.toString();
-        final key = row["entry_key"]?.toString();
-        if (clientId == null || bookingId == null || key == null) {
-          partial = true;
-          continue;
-        }
-        byClient.putIfAbsent(clientId, () => <String, String>{})[bookingId] = key;
-      }
+      final loaded = await _packageEntryRows([for (final c in roster) c.id]);
       return [
         for (final info in roster)
           info.copyWith(
-            packageEntryByBooking: byClient[info.id] ?? const {},
-            packageEntryLoad: partial ? PackageEntryLoad.partial : PackageEntryLoad.loaded,
+            packageEntryByBooking: loaded.byClient[info.id] ?? const {},
+            packageEntryLoad: loaded.state,
           ),
       ];
     } catch (error) {
@@ -5953,17 +5944,8 @@ class SupabaseService {
 
   static Future<({Map<String, String> entries, PackageEntryLoad state})> _packageEntriesFor(String clientId) async {
     try {
-      final rows = await client
-          .from("package_booking_entries")
-          .select("booking_id, entry_key")
-          .eq("client_id", clientId);
-      final entries = <String, String>{
-        for (final row in rows)
-          if (row["booking_id"] != null && row["entry_key"] != null)
-            row["booking_id"].toString(): row["entry_key"].toString(),
-      };
-      final missingKey = rows.any((row) => row["booking_id"] == null || row["entry_key"] == null);
-      return (entries: entries, state: missingKey ? PackageEntryLoad.partial : PackageEntryLoad.loaded);
+      final loaded = await _packageEntryRows([clientId]);
+      return (entries: loaded.byClient[clientId] ?? const <String, String>{}, state: loaded.state);
     } catch (error) {
       final text = error.toString();
       if (text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"))) {
@@ -5971,6 +5953,43 @@ class SupabaseService {
       }
       return (entries: const <String, String>{}, state: PackageEntryLoad.failed);
     }
+  }
+
+  /// Pages past the PostgREST row cap. A short page is the end. A row
+  /// missing a booking or key makes the load partial.
+  static Future<({Map<String, Map<String, String>> byClient, PackageEntryLoad state})> _packageEntryRows(
+    List<String> clientIds,
+  ) async {
+    final byClient = <String, Map<String, String>>{};
+    var partial = false;
+    for (var i = 0; i < clientIds.length; i += packageEntryClientBatch) {
+      final batch = clientIds.sublist(i, i + packageEntryClientBatch > clientIds.length ? clientIds.length : i + packageEntryClientBatch);
+      var from = 0;
+      while (true) {
+        final rows = await client
+            .from("package_booking_entries")
+            .select("client_id, booking_id, entry_key")
+            .inFilter("client_id", batch)
+            .order("booking_id")
+            .range(from, from + packageEntryPageSize - 1);
+        for (final row in rows) {
+          final clientId = row["client_id"]?.toString();
+          final bookingId = row["booking_id"]?.toString();
+          final key = row["entry_key"]?.toString();
+          if (clientId == null || bookingId == null || key == null || key.isEmpty) {
+            partial = true;
+            continue;
+          }
+          byClient.putIfAbsent(clientId, () => <String, String>{})[bookingId] = key;
+        }
+        if (!packageEntryPageIsFull(rows.length)) break;
+        from += packageEntryPageSize;
+      }
+    }
+    return (
+      byClient: byClient,
+      state: packageEntryLoadState(absent: false, failed: false, partial: partial),
+    );
   }
 
   /// Sets how many sessions are left on one purchase. The server adds back
@@ -7868,13 +7887,21 @@ class SupabaseService {
 
   /// Staff only (the database reverts it for anyone else): replaces the list
   /// of plans a client holds — used to change when access to one expires.
-  static Future<void> updateClientPlans(String clientId, List<ClientPlanEnrollment> plans) async {
+  static Future<void> updateClientPlans(
+    String clientId,
+    List<ClientPlanEnrollment> plans, {
+    List<ClientPlanEnrollment>? expected,
+  }) async {
     final next = plans.map((e) => e.toJson()).toList();
+    final current = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
+    final raw = current?["plans"] ?? [];
+    if (expected != null && !_samePlanSnapshot(enrollmentsFromJson(raw), expected)) {
+      throw Exception("Plans changed. Read them again.");
+    }
     try {
-      final current = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
       await client.rpc("replace_client_plans_locked", params: {
         "p_client": clientId,
-        "p_expected": current?["plans"] ?? [],
+        "p_expected": raw,
         "p_next": next,
         "p_slot": null,
       });
@@ -7886,6 +7913,17 @@ class SupabaseService {
       }
       rethrow;
     }
+  }
+
+  static bool _samePlanSnapshot(List<ClientPlanEnrollment> current, List<ClientPlanEnrollment> expected) {
+    if (current.length != expected.length) return false;
+    for (var i = 0; i < current.length; i++) {
+      if (current[i].planId != expected[i].planId) return false;
+      if (current[i].status != expected[i].status) return false;
+      if (current[i].startDate != expected[i].startDate) return false;
+      if ((current[i].entryId ?? "") != (expected[i].entryId ?? "")) return false;
+    }
+    return true;
   }
 
   /// Owner only. Sets every client currently on this membership back to the

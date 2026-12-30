@@ -6,6 +6,7 @@ import "../../../core/payments/bank_payment_copy.dart";
 import "../../../core/payments/payment_sheet_service.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/utils/package_entry_load.dart";
 import "../../../core/utils/package_renewal.dart";
 import "../../../core/widgets/app_buttons.dart";
 import "../../../core/widgets/app_card.dart";
@@ -97,7 +98,18 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
       );
       final extras = ref.read(dashboardExtrasProvider);
       ref.read(dashboardExtrasProvider.notifier).replace(extras.copyWith(
-            renewals: extras.renewals.where((row) => row["planId"]?.toString() != offer.planId).toList(),
+            renewals: extras.renewals.where((row) => noticeSurvivesDismiss(
+              planId: row["planId"]?.toString() ?? "",
+              enrollmentStart: row["enrollmentStart"]?.toString() ?? "",
+              kind: (row["offer"]?.toString() == "discount" || row["kind"]?.toString() == "package_discount")
+                  ? "package_discount"
+                  : "package_full",
+              entryKey: row["entryKey"]?.toString() ?? "",
+              dismissedPlanId: offer.planId,
+              dismissedStart: offer.enrollmentStart,
+              dismissedKind: offer.kind,
+              dismissedEntryKey: offer.entryKey,
+            )).toList(),
           ));
     } catch (_) {
       if (mounted) {

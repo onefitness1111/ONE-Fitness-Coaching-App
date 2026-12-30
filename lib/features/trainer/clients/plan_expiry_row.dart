@@ -67,7 +67,7 @@ class _PlanExpiryRowState extends State<PlanExpiryRow> {
           ),
         ];
       }
-      await SupabaseService.updateClientPlans(widget.info.id, next);
+      await SupabaseService.updateClientPlans(widget.info.id, next, expected: widget.info.plans);
       final fresh = await SupabaseService.loadClientById(widget.info.id);
       widget.onChanged(fresh?.plans ?? next);
       if (mounted) {
