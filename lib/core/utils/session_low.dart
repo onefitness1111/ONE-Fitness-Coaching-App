@@ -5,6 +5,7 @@ import "date_utils.dart";
 import "membership_billing_period.dart";
 import "membership_rollover.dart";
 import "membership_utils.dart";
+import "package_entry_load.dart";
 
 /// Owner profile label. A package is not a membership.
 String ownerPlanEyebrow(PlanKind kind) => switch (kind) {
@@ -104,5 +105,6 @@ bool sessionCountIsCapped(ClientInfo info, MembershipPlan plan) {
 /// The same stop that blocks a client from booking themselves.
 bool clientHasZeroSessionsLeft(ClientInfo info, MembershipPlan plan, List<Booking> bookings) {
   if (!sessionCountIsCapped(info, plan)) return false;
+  if (plan.kind == PlanKind.package && !packageCountsReady(info)) return false;
   return sessionsLeftToBook(info, plan, bookings) <= 0;
 }

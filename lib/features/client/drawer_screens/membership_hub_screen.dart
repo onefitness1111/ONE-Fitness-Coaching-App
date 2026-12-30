@@ -38,6 +38,7 @@ import "../shell/client_shell_state.dart";
 import "../../../core/utils/marketing_plan_slugs.dart";
 import "../../../core/web/portal_intent.dart";
 import "../../../core/utils/membership_entries.dart";
+import "../../../core/utils/shown_entry_state.dart";
 
 /// Mirrors MembershipsHub.jsx — current plan status (reusing the same badge
 /// shown on the Dashboard), plan details, browse-and-buy for a client with
@@ -784,7 +785,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
     // Regrouped from the *filtered* list, so the tiles only ever offer
     // categories that survive the current Memberships/Packages filter.
     final browseGroups = _groupByCategory(filteredBuyable, ref.watch(packageCategoriesProvider));
-    final cancelPending = info.membershipCancelsAt != null;
+    final cancelPending = shownEntryCancelsAt(info, plan, entry: board.primary?.entry) != null;
 
     // Adding a phone number, mid-purchase: once saved, the purchase carries
     // straight on with the same plan.
@@ -1085,7 +1086,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
               Container(
                 margin: const EdgeInsets.only(top: 10),
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
-                decoration: BoxDecoration(color: const Color(0x1AC97F7F), border: Border.all(color: const Color(0xFFA8632F)), borderRadius: BorderRadius.circular(8)),
+                decoration: BoxDecoration(color: AppColors.warning.withValues(alpha: 0.12), border: Border.all(color: AppColors.warning), borderRadius: BorderRadius.circular(8)),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -1098,7 +1099,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                       // A paid membership is cancelled at the end of the
                       // period already paid for (cancel-membership), so the
                       // client keeps what they paid for rather than losing it.
-                      "You won't be charged again. You've already paid through ${niceDate(info.membershipCancelsAt!)}, "
+                      "You won't be charged again. You've already paid through ${niceDate(shownEntryCancelsAt(info, plan, entry: board.primary?.entry)!)}, "
                       "so you can keep booking until then — after that the membership ends.",
                       style: TextStyle(fontSize: 12, color: AppColors.errorText, height: 1.4),
                     ),
@@ -1111,7 +1112,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                   ],
                 ),
               )
-            else if (info.membershipPaused)
+            else if (shownEntryFrozen(info, plan))
               Container(
                 margin: const EdgeInsets.only(top: 10),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1121,7 +1122,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                   style: TextStyle(fontSize: 12, color: AppColors.gold, fontWeight: FontWeight.w600),
                 ),
               )
-            else if (freezeScheduled(info))
+            else if (shownEntryFreezeScheduled(info, plan))
               Container(
                 margin: const EdgeInsets.only(top: 10),
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -1331,7 +1332,7 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
               // role check. No self-service action here; just a pointer to
               // who can actually do it, so a paused client isn't left
               // wondering how to resume.
-              if (info.membershipPaused)
+              if (shownEntryFrozen(info, plan))
                 Padding(
                   padding: EdgeInsets.only(bottom: 8),
                   child: Text(

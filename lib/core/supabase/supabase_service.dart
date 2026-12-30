@@ -23,6 +23,7 @@ import "../calendar/calendar_sync_hooks.dart";
 import "../utils/challenge_utils.dart";
 import "../utils/date_utils.dart";
 import "../utils/package_entry_load.dart";
+import "../utils/plan_snapshot.dart";
 import "../utils/chat_channels.dart";
 import "../utils/merge_token_utils.dart";
 import "../utils/open_spots.dart";
@@ -855,6 +856,14 @@ class SupabaseService {
     final info = _clientInfoFromRow(profile, clientRow);
     final loaded = await _packageEntriesFor(id);
     return info.copyWith(packageEntryByBooking: loaded.entries, packageEntryLoad: loaded.state);
+  }
+
+  /// Reload one client and keep the last complete session count if this
+  /// read fails.
+  static Future<ClientInfo?> reloadClientSessions(ClientInfo previous) async {
+    final fresh = await loadClientById(previous.id);
+    if (fresh == null) return null;
+    return keepLastGoodPackageEntries(previous, fresh);
   }
 
   static Future<List<ClientInfo>> loadRoster() async {
@@ -5923,36 +5932,50 @@ class SupabaseService {
 
   static Future<List<ClientInfo>> _attachPackageEntries(List<ClientInfo> roster) async {
     if (roster.isEmpty) return roster;
-    try {
-      final loaded = await _packageEntryRows([for (final c in roster) c.id]);
-      return [
-        for (final info in roster)
-          info.copyWith(
-            packageEntryByBooking: loaded.byClient[info.id] ?? const {},
-            packageEntryLoad: loaded.state,
-          ),
-      ];
-    } catch (error) {
-      final text = error.toString();
-      final absent = text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"));
-      return [
-        for (final info in roster)
-          info.copyWith(packageEntryLoad: absent ? PackageEntryLoad.absent : PackageEntryLoad.failed),
-      ];
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final loaded = await _packageEntryRows([for (final c in roster) c.id]);
+        return [
+          for (final info in roster)
+            keepLastGoodPackageEntries(
+              info,
+              info.copyWith(
+                packageEntryByBooking: loaded.byClient[info.id] ?? const {},
+                packageEntryLoad: loaded.state,
+              ),
+            ),
+        ];
+      } catch (error) {
+        final text = error.toString();
+        final absent = text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"));
+        if (absent) {
+          return [
+            for (final info in roster) info.copyWith(packageEntryLoad: PackageEntryLoad.absent),
+          ];
+        }
+        if (attempt < 2) await Future<void>.delayed(Duration(milliseconds: 200 * (attempt + 1)));
+      }
     }
+    return [
+      for (final info in roster)
+        keepLastGoodPackageEntries(info, info.copyWith(packageEntryLoad: PackageEntryLoad.failed)),
+    ];
   }
 
   static Future<({Map<String, String> entries, PackageEntryLoad state})> _packageEntriesFor(String clientId) async {
-    try {
-      final loaded = await _packageEntryRows([clientId]);
-      return (entries: loaded.byClient[clientId] ?? const <String, String>{}, state: loaded.state);
-    } catch (error) {
-      final text = error.toString();
-      if (text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"))) {
-        return (entries: const <String, String>{}, state: PackageEntryLoad.absent);
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final loaded = await _packageEntryRows([clientId]);
+        return (entries: loaded.byClient[clientId] ?? const <String, String>{}, state: loaded.state);
+      } catch (error) {
+        final text = error.toString();
+        if (text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"))) {
+          return (entries: const <String, String>{}, state: PackageEntryLoad.absent);
+        }
+        if (attempt < 2) await Future<void>.delayed(Duration(milliseconds: 200 * (attempt + 1)));
       }
-      return (entries: const <String, String>{}, state: PackageEntryLoad.failed);
     }
+    return (entries: const <String, String>{}, state: PackageEntryLoad.failed);
   }
 
   /// Pages past the PostgREST row cap. A short page is the end. A row
@@ -7653,6 +7676,7 @@ class SupabaseService {
       birthday: c["birthday"] as String?,
       membershipPlanId: c["membership_plan_id"] as String?,
       plans: _safeMap(plansRaw.whereType<Map>(), enrollmentFromJson),
+      plansJson: List<dynamic>.from(plansRaw),
       membershipPaused: c["membership_paused"] as bool? ?? false,
       membershipPausedAt: c["membership_paused_at"] as String?,
       membershipFreezeEndsAt: c["membership_freeze_ends_at"] as String?,
@@ -7891,39 +7915,39 @@ class SupabaseService {
     String clientId,
     List<ClientPlanEnrollment> plans, {
     List<ClientPlanEnrollment>? expected,
+    List<dynamic>? expectedJson,
   }) async {
     final next = plans.map((e) => e.toJson()).toList();
     final current = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
     final raw = current?["plans"] ?? [];
-    if (expected != null && !_samePlanSnapshot(enrollmentsFromJson(raw), expected)) {
+    if (expected != null && !samePlanSnapshot(enrollmentsFromJson(raw), expected)) {
       throw Exception("Plans changed. Read them again.");
     }
+    final snapshot = expected == null
+        ? raw
+        : originalPlansSnapshot(expected: expected, expectedJson: expectedJson);
     try {
       await client.rpc("replace_client_plans_locked", params: {
         "p_client": clientId,
-        "p_expected": raw,
+        "p_expected": snapshot,
         "p_next": next,
         "p_slot": null,
       });
     } catch (error) {
       final text = error.toString();
+      if (text.contains("Plans changed")) {
+        throw Exception("Plans changed. Read them again.");
+      }
       if (text.contains("PGRST202") || text.contains("Could not find the function")) {
+        final again = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
+        if (expected != null && !samePlanSnapshot(enrollmentsFromJson(again?["plans"] ?? []), expected)) {
+          throw Exception("Plans changed. Read them again.");
+        }
         await client.from("clients").update({"plans": next}).eq("profile_id", clientId);
         return;
       }
       rethrow;
     }
-  }
-
-  static bool _samePlanSnapshot(List<ClientPlanEnrollment> current, List<ClientPlanEnrollment> expected) {
-    if (current.length != expected.length) return false;
-    for (var i = 0; i < current.length; i++) {
-      if (current[i].planId != expected[i].planId) return false;
-      if (current[i].status != expected[i].status) return false;
-      if (current[i].startDate != expected[i].startDate) return false;
-      if ((current[i].entryId ?? "") != (expected[i].entryId ?? "")) return false;
-    }
-    return true;
   }
 
   /// Owner only. Sets every client currently on this membership back to the

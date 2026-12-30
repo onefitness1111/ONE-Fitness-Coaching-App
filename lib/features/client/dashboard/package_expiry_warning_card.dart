@@ -5,6 +5,8 @@ import "package:shared_preferences/shared_preferences.dart";
 import "../../../core/motion/crisp_entrance.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_entry_load.dart";
+import "../../../data/models/membership_plan.dart";
 import "../../../core/utils/package_expiry.dart";
 import "../../../core/widgets/app_card.dart";
 import "../../../data/providers/client_providers.dart";
@@ -51,7 +53,9 @@ class _PackageExpiryWarningCardState extends ConsumerState<PackageExpiryWarningC
     final notices = duePackageExpiryWarnings(
       info,
       plans,
-      (plan) => sessionsRemainingBalance(info, plan, bookings),
+      (plan) => plan.kind == PlanKind.package && !packageCountsReady(info)
+          ? 999
+          : sessionsRemainingBalance(info, plan, bookings),
     ).where((n) => !_dismissed.contains(n.dismissKey)).toList();
     if (notices.isEmpty) return const SizedBox.shrink();
 

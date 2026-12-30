@@ -23,6 +23,27 @@ PackageEntryLoad packageEntryLoadState({
   return PackageEntryLoad.loaded;
 }
 
+/// Package counts are safe to show only before the assignment table exists,
+/// or after a complete load. A failed or partial read is not a zero balance.
+bool packageCountsReady(ClientInfo info) =>
+    info.packageEntryLoad == PackageEntryLoad.absent ||
+    info.packageEntryLoad == PackageEntryLoad.loaded;
+
+/// Keep the last complete assignment read when a later read fails or stops
+/// early. With no earlier complete read, the caller shows the load error.
+ClientInfo keepLastGoodPackageEntries(ClientInfo previous, ClientInfo next) {
+  final nextBad = next.packageEntryLoad == PackageEntryLoad.failed ||
+      next.packageEntryLoad == PackageEntryLoad.partial;
+  if (!nextBad) return next;
+  if (previous.packageEntryLoad == PackageEntryLoad.loaded) {
+    return next.copyWith(
+      packageEntryByBooking: previous.packageEntryByBooking,
+      packageEntryLoad: PackageEntryLoad.loaded,
+    );
+  }
+  return next;
+}
+
 /// Local dismiss keeps a notice unless plan, start, kind, and entry key
 /// all match the one that was closed.
 bool noticeSurvivesDismiss({

@@ -13,6 +13,9 @@ import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/flag_utils.dart";
 import "../../../core/utils/membership_rollover.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_entry_load.dart";
+import "../../../core/utils/shown_entry_state.dart";
+import "../../../core/widgets/sessions_load_notice.dart";
 import "../../../core/utils/package_expiry.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/program_utils.dart";
@@ -344,7 +347,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 ? () async {
                     final catalog = ref.read(membershipPlansProvider);
                     final next = withPrimaryMembership(info, catalog, bookings, membership.key);
-                    await SupabaseService.updateClientPlans(info.id, next, expected: info.plans);
+                    await SupabaseService.updateClientPlans(info.id, next, expected: info.plans, expectedJson: info.plansJson);
                     final marked = next.where((entry) => entry.primary).toList();
                     final planId = marked.isEmpty ? info.membershipPlanId : marked.first.planId;
                     if (planId != null && planId != info.membershipPlanId) {
@@ -671,13 +674,13 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                             ),
                           if (ref.watch(trainerAuthProvider) == "owner" && plan != null && plan.kind == PlanKind.package)
                             PackageEndNote(clientId: info.id, planId: plan.id),
-                          if (ref.watch(trainerAuthProvider) == "owner" && plan != null && plan.kind == PlanKind.membership && !info.membershipPaused)
+                          if (ref.watch(trainerAuthProvider) == "owner" && plan != null && plan.kind == PlanKind.membership && !shownEntryFrozen(info, plan))
                             MembershipZeroNote(info: info, plan: plan, bookings: bookings),
-                          if (info.membershipCancelsAt != null)
+                          if (shownEntryCancelsAt(info, plan, entry: board.primary?.entry) != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
                               child: Text(
-                                "Cancelled · access ends ${niceDate(info.membershipCancelsAt!)}",
+                                "Cancelled · access ends ${niceDate(shownEntryCancelsAt(info, plan, entry: board.primary?.entry)!)}",
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: AppColors.errorText,
@@ -693,7 +696,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                                 style: TextStyle(fontSize: 11, color: AppColors.warning, fontWeight: FontWeight.w700),
                               ),
                             ),
-                          if (info.membershipPaused)
+                          if (shownEntryFrozen(info, plan))
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
                               child: Text(
@@ -705,7 +708,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                                 ),
                               ),
                             )
-                          else if (freezeScheduled(info))
+                          else if (shownEntryFreezeScheduled(info, plan))
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
                               child: Text(
@@ -928,78 +931,22 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                     child: PlanExpiryRow(
                       info: info,
                       plan: plan,
-                      sessionsLeft: plan.kind == PlanKind.package
+                      sessionsLeft: plan.kind == PlanKind.package && packageCountsReady(info)
                           ? sessionsRemainingBalance(info, plan, bookings)
                           : null,
                       onChanged: (plans) => update((c) => c.copyWith(plans: plans)),
                     ),
                   ),
-                if (plan != null && plan.kind == PlanKind.package && ref.watch(coachCanProvider(CoachPermission.editPlans))) ...[
+                if (plan != null && plan.kind == PlanKind.package && !packageCountsReady(info))
                   Padding(
                     padding: const EdgeInsets.only(top: 14),
-                    child: Container(
-                      padding: const EdgeInsets.only(top: 12),
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: AppColors.line)),
-                      ),
-                      child: _SessionOverrideRow(
-                        info: info,
-                        plan: plan,
-                        bookings: bookings,
-                        used: board.primary?.plan.id == plan.id ? board.primary!.used : sessionsUsedThisPeriod(info, plan, bookings),
-                        allowance: board.primary?.plan.id == plan.id ? board.primary!.allowance : effectiveMaxSessions(info, plan),
-                        showChangeNote: ref.watch(trainerAuthProvider) == "owner",
-                        onSave: (remaining, month, clear) async {
-                          final selected = board.primary != null && board.primary!.plan.id == plan.id
-                              ? board.primary
-                              : [
-                                  for (final row in board.all)
-                                    if (row.plan.id == plan.id) row,
-                                ].firstOrNull;
-                          if (selected == null) {
-                            throw Exception("Choose the purchase to edit.");
-                          }
-                          final entryKey = selected.key;
-                          final savedByRpc = await SupabaseService.setEntrySessionsRemaining(
-                            clientId: info.id,
-                            entryKey: entryKey,
-                            remaining: clear ? null : remaining,
-                          );
-                          var next = info.plans;
-                          if (!savedByRpc) {
-                            next = withPlanAllowance(
-                              info.plans,
-                              planId: plan.id,
-                              today: isoToday(),
-                              touchSessions: true,
-                              clearSessions: clear,
-                              maxSessionsOverride: remaining == null ? null : remaining + selected.used,
-                              maxSessionsOverrideMonth: month,
-                              entryId: selected.entry.entryId,
-                              entryKey: entryKey,
-                            );
-                            await SupabaseService.updateClientPlans(info.id, next, expected: info.plans);
-                          }
-                          if (info.sessionCountOverride != null) {
-                            await SupabaseService.updateClientRow(
-                              info.id,
-                              clearSessionCountOverride: true,
-                            );
-                          }
-                          final fresh = await SupabaseService.loadClientById(info.id);
-                          if (fresh != null) {
-                            update((_) => fresh);
-                          } else {
-                            update((c) => c.copyWith(
-                                  plans: next,
-                                  clearSessionCountOverride: true,
-                                ));
-                          }
-                        },
-                      ),
+                    child: SessionsLoadNotice(
+                      onRetry: () async {
+                        final fresh = await SupabaseService.reloadClientSessions(info);
+                        if (fresh != null) update((_) => fresh);
+                      },
                     ),
                   ),
-                ],
                 if (ref.watch(coachCanProvider(CoachPermission.editPlans)))
                   PlanAllowances(
                     info: info,

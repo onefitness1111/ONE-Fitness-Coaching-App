@@ -67,7 +67,7 @@ class _PlanExpiryRowState extends State<PlanExpiryRow> {
           ),
         ];
       }
-      await SupabaseService.updateClientPlans(widget.info.id, next, expected: widget.info.plans);
+      await SupabaseService.updateClientPlans(widget.info.id, next, expected: widget.info.plans, expectedJson: widget.info.plansJson);
       final fresh = await SupabaseService.loadClientById(widget.info.id);
       widget.onChanged(fresh?.plans ?? next);
       if (mounted) {
@@ -82,8 +82,15 @@ class _PlanExpiryRowState extends State<PlanExpiryRow> {
         );
       }
     } catch (e) {
+      final conflict = e.toString().contains("Plans changed");
+      if (conflict) {
+        final fresh = await SupabaseService.loadClientById(widget.info.id);
+        if (fresh != null) widget.onChanged(fresh.plans);
+      }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't save the expiration date — try again.")));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(conflict ? "Plans changed. Read them again." : "Couldn't save the expiration date — try again."),
+        ));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

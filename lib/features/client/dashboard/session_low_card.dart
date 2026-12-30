@@ -8,7 +8,10 @@ import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/package_entry_load.dart";
 import "../../../core/utils/package_renewal.dart";
-import "../../../core/widgets/app_buttons.dart";
+import "../../../core/motion/crisp_entrance.dart";
+import "../../../core/motion/smooth_collapse.dart";
+import "../../../core/motion/tactile_press.dart";
+import "../../../core/widgets/card_primary_button.dart";
 import "../../../core/widgets/app_card.dart";
 import "../../../core/widgets/billing_address_form.dart";
 import "../../../data/providers/client_providers.dart";
@@ -166,7 +169,16 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
     if (!mounted) return;
     setState(() {
       _busyId = null;
-      _notices = _notices.where((n) => n.planId != notice.planId || n.kind != notice.kind).toList();
+      _notices = _notices.where((n) => noticeSurvivesDismiss(
+            planId: n.planId,
+            enrollmentStart: n.enrollmentStart,
+            kind: n.kind,
+            entryKey: n.entryKey,
+            dismissedPlanId: notice.planId,
+            dismissedStart: notice.enrollmentStart,
+            dismissedKind: notice.kind,
+            dismissedEntryKey: notice.entryKey,
+          )).toList();
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(renewalConfirmedSentence(bankProcessing: result.bankProcessing, amount: renewalMoney(priceCents)))),
@@ -179,7 +191,10 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
     return Column(
       children: [
         for (final notice in _notices)
-          AppCard(
+          SmoothCollapse(
+            child: CrispEntrance(
+              child: TactilePress.card(
+                child: AppCard(
             borderColor: AppColors.goldDim,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -196,7 +211,7 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
                 ],
                 const SizedBox(height: 12),
                 if (notice.canBuy)
-                  BtnGold(
+                  CardPrimaryButton(
                     onPressed: _busyId == null ? () => _buy(notice) : null,
                     full: true,
                     child: Text(_busyId == notice.planId ? "Working…" : "Buy again"),
@@ -209,6 +224,9 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
                   ),
                 ),
               ],
+            ),
+                ),
+              ),
             ),
           ),
       ],

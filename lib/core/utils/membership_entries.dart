@@ -6,6 +6,7 @@ import "../payments/cash_purchase.dart";
 import "date_utils.dart";
 import "membership_billing_period.dart";
 import "membership_rollover.dart";
+import "package_entry_load.dart";
 
 /// One purchase the client still holds. Two purchases of the same plan are
 /// two of these, each with its own sessions.
@@ -19,6 +20,7 @@ class HeldMembership {
     required this.used,
     required this.occupying,
     required this.bookingIds,
+    this.countsKnown = true,
   });
 
   /// [ClientPlanEnrollment.entryId], or a key derived from the fields an
@@ -40,6 +42,10 @@ class HeldMembership {
 
   /// Bookings currently counted on this membership.
   final List<String> bookingIds;
+
+  /// False when the package assignment read failed or stopped early.
+  /// Callers must not treat [left] as a real zero in that case.
+  final bool countsKnown;
 
   int get left => allowance <= 0 ? 0 : (allowance - used).clamp(0, allowance);
 
@@ -164,16 +170,17 @@ MembershipBoard membershipBoard(
 
   HeldMembership view(({ClientPlanEnrollment entry, MembershipPlan plan, String key, int index}) row) {
     final count = counts[row.key]!;
-    final failedPackage = row.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.failed;
+    final countsKnown = row.plan.kind != PlanKind.package || packageCountsReady(info);
     return HeldMembership(
       key: row.key,
       entry: row.entry,
       plan: row.plan,
       primary: row.key == primaryRow.key,
-      allowance: failedPackage ? 0 : count.allowance,
-      used: failedPackage ? 0 : count.used,
-      occupying: failedPackage ? 0 : count.occupying,
-      bookingIds: failedPackage ? const [] : count.ids.toList(),
+      allowance: count.allowance,
+      used: countsKnown ? count.used : 0,
+      occupying: countsKnown ? count.occupying : 0,
+      bookingIds: countsKnown ? count.ids.toList() : const [],
+      countsKnown: countsKnown,
     );
   }
 
@@ -243,17 +250,7 @@ Map<String, _Count> _assignBookings({
     final stored = group.first.plan.kind == PlanKind.package
         ? info.packageEntryByBooking[booking.id]
         : null;
-    if (group.first.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.failed) {
-      continue;
-    }
-    if (group.first.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.partial) {
-      final sticky = claimed[booking.id];
-      final key = sticky ?? _pickKey(group, counts, primaryKey, booking.date);
-      final count = counts[key];
-      if (count == null) continue;
-      count.ids.add(booking.id);
-      count.occupying += 1;
-      if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
+    if (group.first.plan.kind == PlanKind.package && !packageCountsReady(info)) {
       continue;
     }
     if (group.first.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.loaded) {
@@ -357,7 +354,7 @@ int _allowance(ClientInfo info, MembershipPlan plan, ClientPlanEnrollment entry)
 
 /// True when any active membership still has a session the client may book.
 bool anyMembershipHasSessions(MembershipBoard board) =>
-    board.all.any((membership) => membership.leftToBook > 0);
+    board.all.any((membership) => !membership.countsKnown || membership.leftToBook > 0);
 
 /// Move [key] to the top. Sessions already counted stay on the membership
 /// they were counted against.

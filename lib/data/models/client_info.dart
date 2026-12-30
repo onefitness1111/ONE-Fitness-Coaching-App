@@ -43,6 +43,7 @@ class ClientInfo {
     this.bookingRestrictedReason,
     this.packageEntryByBooking = const {},
     this.packageEntryLoad = PackageEntryLoad.absent,
+    this.plansJson,
   });
 
   final String id;
@@ -184,6 +185,10 @@ class ClientInfo {
   /// Whether the assignment table was absent, loaded, partial, or failed.
   final PackageEntryLoad packageEntryLoad;
 
+  /// The plans document as loaded. A later save sends this back as the
+  /// snapshot the editor started from.
+  final List<dynamic>? plansJson;
+
   ClientInfo copyWith({
     String? name,
     String? email,
@@ -226,6 +231,7 @@ class ClientInfo {
     List<ClientPlanEnrollment>? plans,
     Map<String, String>? packageEntryByBooking,
     PackageEntryLoad? packageEntryLoad,
+    List<dynamic>? plansJson,
   }) =>
       ClientInfo(
         id: id,
@@ -266,6 +272,7 @@ class ClientInfo {
             : (bookingRestrictedReason ?? this.bookingRestrictedReason),
         packageEntryByBooking: packageEntryByBooking ?? this.packageEntryByBooking,
         packageEntryLoad: packageEntryLoad ?? this.packageEntryLoad,
+        plansJson: plans != null ? null : (plansJson ?? this.plansJson),
       );
 }
 

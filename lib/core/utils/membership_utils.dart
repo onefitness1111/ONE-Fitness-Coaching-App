@@ -7,6 +7,7 @@ import "date_utils.dart";
 import "membership_billing_period.dart";
 import "membership_entries.dart";
 import "membership_rollover.dart";
+import "package_entry_load.dart";
 
 /// Session-accounting helpers ported from src/lib/helpers.js and
 /// src/data/membershipPlans.js — trimmed to what the client dashboard needs.
@@ -258,11 +259,8 @@ Iterable<Booking> _planBookings(ClientInfo info, MembershipPlan plan, List<Booki
       b.status != "cancelled" &&
       b.planId == plan.id &&
       !b.planId!.startsWith("single:"));
-  if (plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.failed) {
+  if (plan.kind == PlanKind.package && !packageCountsReady(info)) {
     return const [];
-  }
-  if (plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.partial) {
-    return mine;
   }
   if (plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.loaded) {
     final open = <({ClientPlanEnrollment entry, int index})>[
@@ -317,14 +315,12 @@ int sessionsTowardBookingLimit(ClientInfo info, MembershipPlan plan, List<Bookin
 
 /// Sessions still on the balance — not yet checked in or marked no-show.
 int sessionsRemainingBalance(ClientInfo info, MembershipPlan plan, List<Booking> bookings) {
-  if (plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.failed) return 0;
   final max = effectiveMaxSessions(info, plan);
   return (max - sessionsUsedThisPeriod(info, plan, bookings)).clamp(0, max);
 }
 
 /// How many more sessions the client may book right now.
 int sessionsLeftToBook(ClientInfo info, MembershipPlan plan, List<Booking> bookings) {
-  if (plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.failed) return 0;
   final max = effectiveMaxSessions(info, plan);
   return (max - sessionsTowardBookingLimit(info, plan, bookings)).clamp(0, max);
 }

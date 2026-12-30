@@ -8,7 +8,10 @@ import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/package_entry_load.dart";
 import "../../../core/utils/package_renewal.dart";
-import "../../../core/widgets/app_buttons.dart";
+import "../../../core/motion/crisp_entrance.dart";
+import "../../../core/motion/smooth_collapse.dart";
+import "../../../core/motion/tactile_press.dart";
+import "../../../core/widgets/card_primary_button.dart";
 import "../../../core/widgets/app_card.dart";
 import "../../../core/widgets/billing_address_form.dart";
 import "../../../data/providers/client_providers.dart";
@@ -189,7 +192,18 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
     setState(() => _busyId = null);
     final extras = ref.read(dashboardExtrasProvider);
     ref.read(dashboardExtrasProvider.notifier).replace(extras.copyWith(
-          renewals: extras.renewals.where((row) => row["planId"]?.toString() != offer.planId).toList(),
+          renewals: extras.renewals.where((row) => noticeSurvivesDismiss(
+            planId: row["planId"]?.toString() ?? "",
+            enrollmentStart: row["enrollmentStart"]?.toString() ?? "",
+            kind: (row["offer"]?.toString() == "discount" || row["kind"]?.toString() == "package_discount")
+                ? "package_discount"
+                : "package_full",
+            entryKey: row["entryKey"]?.toString() ?? "",
+            dismissedPlanId: offer.planId,
+            dismissedStart: offer.enrollmentStart,
+            dismissedKind: offer.kind,
+            dismissedEntryKey: offer.entryKey,
+          )).toList(),
         ));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(renewalConfirmedSentence(
@@ -206,7 +220,10 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
     return Column(
       children: [
         for (final offer in offers)
-          AppCard(
+          SmoothCollapse(
+            child: CrispEntrance(
+              child: TactilePress.card(
+                child: AppCard(
             borderColor: AppColors.goldDim,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -227,7 +244,7 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
                   Text(_error!, style: TextStyle(color: AppColors.errorText, fontSize: 12)),
                 ],
                 const SizedBox(height: 12),
-                BtnGold(
+                CardPrimaryButton(
                   onPressed: _busyId == null ? () => _renew(offer) : null,
                   full: true,
                   child: Text(_busyId == offer.planId ? "Working…" : "Renew now"),
@@ -240,6 +257,9 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
                   ),
                 ),
               ],
+            ),
+                ),
+              ),
             ),
           ),
       ],

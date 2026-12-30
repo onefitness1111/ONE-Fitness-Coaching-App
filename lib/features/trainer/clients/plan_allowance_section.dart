@@ -35,17 +35,19 @@ class PlanAllowances extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final memberships = activeMembershipPlans(info, plans);
-    if (memberships.isEmpty) return const SizedBox.shrink();
+    final board = membershipBoard(info, plans, bookings);
+    final purchases = board.all.where((row) => row.plan.kind != PlanKind.program).toList();
+    if (purchases.isEmpty) return const SizedBox.shrink();
     return Column(
       children: [
-        for (final plan in memberships)
+        for (final row in purchases)
           Padding(
             padding: const EdgeInsets.only(top: 12),
             child: _PlanAllowanceCard(
-              key: ValueKey(plan.id),
+              key: ValueKey(row.key),
               info: info,
-              plan: plan,
+              plan: row.plan,
+              purchase: row,
               bookings: bookings,
               showChangeNote: showChangeNote,
               onChanged: onChanged,
@@ -61,6 +63,7 @@ class _PlanAllowanceCard extends StatefulWidget {
     super.key,
     required this.info,
     required this.plan,
+    required this.purchase,
     required this.bookings,
     required this.onChanged,
     this.showChangeNote = false,
@@ -68,6 +71,7 @@ class _PlanAllowanceCard extends StatefulWidget {
 
   final ClientInfo info;
   final MembershipPlan plan;
+  final HeldMembership purchase;
   final List<Booking> bookings;
   final void Function(ClientInfo next) onChanged;
   final bool showChangeNote;
@@ -83,17 +87,11 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
   bool _busy = false;
   String? _error;
 
-  ClientPlanEnrollment? get _enrollment => activeEnrollment(widget.info, widget.plan.id);
+  ClientPlanEnrollment? get _enrollment => widget.purchase.entry;
 
-  int get _used {
-    if (widget.plan.kind == PlanKind.package) {
-      final board = membershipBoard(widget.info, [widget.plan], widget.bookings);
-      for (final row in board.all) {
-        if (row.plan.id == widget.plan.id) return row.used;
-      }
-    }
-    return sessionsUsedThisPeriod(widget.info, widget.plan, widget.bookings);
-  }
+  int get _used => widget.purchase.countsKnown
+      ? widget.purchase.used
+      : sessionsUsedThisPeriod(widget.info, widget.plan, widget.bookings);
 
   String get _month => membershipOverrideStamp(widget.info, widget.plan);
 
@@ -123,6 +121,10 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
   }
 
   Future<void> _save() async {
+    if (widget.plan.kind == PlanKind.package && !widget.purchase.countsKnown) {
+      setState(() => _error = "Couldn't load your sessions");
+      return;
+    }
     final custom = _choice == 1;
     int? roll;
     if (custom) {
@@ -144,15 +146,7 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
     try {
       var savedByRpc = false;
       if (widget.plan.kind == PlanKind.package) {
-        final board = membershipBoard(widget.info, [widget.plan], widget.bookings);
-        HeldMembership? selected;
-        for (final row in board.all) {
-          if (row.plan.id == widget.plan.id) {
-            selected = row;
-            break;
-          }
-        }
-        final entryKey = selected?.key ?? widget.plan.id;
+        final entryKey = widget.purchase.key;
         savedByRpc = await SupabaseService.setEntrySessionsRemaining(
           clientId: widget.info.id,
           entryKey: entryKey,
@@ -167,12 +161,14 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
         clearSessions: !savedByRpc && clearSessions,
         maxSessionsOverride: savedByRpc ? null : base,
         maxSessionsOverrideMonth: savedByRpc ? null : _month,
+        entryId: widget.purchase.entry.entryId,
+        entryKey: widget.purchase.key,
         touchRollover: true,
         clearRollover: !custom,
         rolloverMaxOverride: roll,
       );
       if (!savedByRpc || widget.plan.kind != PlanKind.package) {
-        await SupabaseService.updateClientPlans(widget.info.id, nextPlans, expected: widget.info.plans);
+        await SupabaseService.updateClientPlans(widget.info.id, nextPlans, expected: widget.info.plans, expectedJson: widget.info.plansJson);
       } else if (custom) {
         final freshPlans = (await SupabaseService.loadClientById(widget.info.id))?.plans ?? widget.info.plans;
         final rolled = withPlanAllowance(
@@ -192,8 +188,17 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
       }
       final fresh = await SupabaseService.loadClientById(widget.info.id);
       widget.onChanged(fresh ?? widget.info.copyWith(plans: nextPlans, clearSessionCountOverride: true));
-    } catch (_) {
-      if (mounted) setState(() => _error = "Couldn't save — check your connection and try again.");
+    } catch (error) {
+      final conflict = error.toString().contains("Plans changed");
+      if (conflict) {
+        final fresh = await SupabaseService.loadClientById(widget.info.id);
+        if (fresh != null) widget.onChanged(fresh);
+      }
+      if (mounted) {
+        setState(() => _error = conflict
+            ? "Plans changed. Read them again."
+            : "Couldn't save — check your connection and try again.");
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -207,7 +212,7 @@ class _PlanAllowanceCardState extends State<_PlanAllowanceCard> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            widget.plan.name.toUpperCase(),
+            "${widget.plan.name} · ${widget.purchase.entry.startDate}".toUpperCase(),
             style: TextStyle(fontSize: 10, color: AppColors.mute, letterSpacing: 1, fontWeight: FontWeight.w700),
           ),
           const SizedBox(height: 2),
