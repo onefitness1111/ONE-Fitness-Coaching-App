@@ -77,7 +77,7 @@ struct SyncChip: View {
                     .font(.system(size: 10, weight: .medium))
             }
             .foregroundStyle(WatchTheme.mute)
-            .offset(y: -7)
+            .offset(y: -11)
             .accessibilityLabel("Saved locally")
         }
     }

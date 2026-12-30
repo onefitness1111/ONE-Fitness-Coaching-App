@@ -12,6 +12,7 @@ struct WorkoutPager: View {
             MetricsView().tag(1)
         }
         .tabViewStyle(.verticalPage)
+        .scrollIndicators(.hidden)
     }
 }
 
@@ -384,7 +385,7 @@ struct RestScreen: View {
     var body: some View {
         let engine = store.engine
         let exercise = engine.currentExercise
-        VStack(spacing: 6) {
+            VStack(spacing: 3) {
             Text(exercise?.name ?? "")
                 .font(.system(size: 13, weight: .bold))
                 .foregroundStyle(WatchTheme.txt)
@@ -395,14 +396,14 @@ struct RestScreen: View {
                 .foregroundStyle(WatchTheme.mute)
             ZStack {
                 Circle()
-                    .stroke(WatchTheme.track, lineWidth: 8)
+                    .stroke(WatchTheme.track, lineWidth: 7)
                 Circle()
                     .trim(from: 0, to: progress)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                    .stroke(Color.white, style: StrokeStyle(lineWidth: 7, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 1) {
                     Text(WorkoutRules.formatRestClock(engine.restRemaining ?? 0))
-                        .font(.system(size: 22, weight: .bold))
+                        .font(.system(size: 20, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(WatchTheme.txt)
                     Text("REST")
@@ -411,7 +412,7 @@ struct RestScreen: View {
                         .foregroundStyle(WatchTheme.txt)
                 }
             }
-            .frame(width: 86, height: 86)
+            .frame(width: 68, height: 68)
             HStack {
                 Text("NEXT")
                     .font(.system(size: 10, weight: .semibold))
@@ -423,13 +424,14 @@ struct RestScreen: View {
                     .foregroundStyle(WatchTheme.txt)
             }
             .padding(.horizontal, 10)
-            .frame(height: 34)
+            .frame(height: 32)
             .background(WatchTheme.card)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             WatchGhostButton(title: "Skip Rest") { store.skipRest() }
         }
         .padding(.horizontal, 10)
-        .padding(.top, 22)
+        .padding(.top, 34)
+        .padding(.bottom, 6)
     }
 
     private var progress: CGFloat {
