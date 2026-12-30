@@ -686,7 +686,7 @@ final class WatchSessionStore: ObservableObject {
                 guard let row = LiveSetRow.parse(raw) else { continue }
                 if LiveReconcile.shouldApplyRemoteFinish(row: row, currentAttemptId: engine.attempt?.id),
                    engine.phase == .active {
-                    applyRemoteFinish(attemptId: engine.attempt?.id ?? "")
+                    applyRemoteFinish(attemptId: engine.attempt?.id ?? "", senderClientId: clientId)
                     return
                 }
                 if !LiveReconcile.belongsToAttempt(
@@ -729,7 +729,8 @@ final class WatchSessionStore: ObservableObject {
                 serverId = try await BackendClient.shared.verifiedUserId(accessToken: token)
             } catch let failure as BackendFailure where failure.outcome == .unauthorized || failure.outcome == .forbidden {
                 guard self.authGeneration == startedGeneration, self.clientId == startedAccount else { return }
-                clearSession()
+                syncStatus = .pendingSync
+                statusMessage = "Reconnect iPhone"
                 return
             } catch {
                 // Offline or a transient error keeps the local workout.
@@ -778,16 +779,24 @@ final class WatchSessionStore: ObservableObject {
             let attempt = engine.attempt?.id ?? ""
             await BackendClient.shared.refreshCapability(accessToken: token)
             guard self.authGeneration == generation, self.clientId == account else { return }
+            if !BackendClient.shared.migrationApplied {
+                statusMessage = "Watch sync is not available yet."
+                syncStatus = .pendingSync
+                persist()
+                objectWillChange.send()
+                return
+            }
             let report = await sync.flush(
                 accessToken: token,
                 backend: BackendClient.shared,
-                includeAttempt: BackendClient.shared.migrationApplied
+                includeAttempt: true
             )
             guard self.authGeneration == generation, self.clientId == account else { return }
-            if !attempt.isEmpty, self.engine.attempt?.id != attempt { return }
-            engine.markSynced(sent: report.sentOps)
             for id in report.sentFinishes {
                 WatchConnectivityBridge.shared.sendFinish(attemptId: id)
+            }
+            if attempt.isEmpty || self.engine.attempt?.id == attempt {
+                engine.markSynced(sent: report.sentOps)
             }
             if report.unauthorized {
                 syncStatus = .pendingSync

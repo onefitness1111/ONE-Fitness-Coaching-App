@@ -130,6 +130,14 @@ public enum ProgramParser {
                         if let firstTime = set.firstSideTime { item["firstSideTime"] = firstTime }
                         if let otherTime = set.otherSideTime { item["otherSideTime"] = otherTime }
                         if let stamped = set.setLoggedAt { item["setLoggedAt"] = stamped }
+                        if let stamped = set.repsAt { item["repsAt"] = stamped }
+                        if let stamped = set.weightAt { item["weightAt"] = stamped }
+                        if let stamped = set.timeAt { item["timeAt"] = stamped }
+                        if let stamped = set.distanceAt { item["distanceAt"] = stamped }
+                        if !set.clearedFields.isEmpty {
+                            item["clearedFields"] = set.clearedFields
+                            for field in set.clearedFields { item[field] = NSNull() }
+                        }
                         return item
                     },
                 ]

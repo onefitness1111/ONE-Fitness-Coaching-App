@@ -28,6 +28,7 @@ import "core/updates/app_update.dart";
 import "core/watch/watch_auth.dart";
 import "core/watch/watch_bridge.dart";
 import "core/watch/watch_handoff.dart";
+import "core/watch/watch_sync_capability.dart";
 import "core/utils/weight_logging_prefs.dart";
 import "core/updates/app_update_sheet.dart";
 import "core/theme/palette_scope.dart";
@@ -451,6 +452,8 @@ Future<void> _syncWatchAuth(WidgetRef ref) async {
   }
   await WeightLoggingStore.instance.load();
   final prefs = WeightLoggingStore.instance.prefs;
+  if (!await WatchBridge.isWatchAvailable()) return;
+  if (!await WatchSyncCapability.probe()) return;
   await WatchBridge.authorizeWatch(
     clientId: session!.user.id,
     accessToken: session.accessToken,

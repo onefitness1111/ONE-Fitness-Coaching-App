@@ -7,6 +7,8 @@ import "package:uuid/uuid.dart";
 import "../supabase/supabase_service.dart";
 import "current_live_day.dart";
 import "../watch/watch_sync_capability.dart";
+import "../watch/watch_sync_requests.dart";
+import "../watch/watch_bridge.dart";
 
 /// One set's live values. Reps and weight each carry the time they were last
 /// changed, so the two fields merge independently and the newest edit wins.
@@ -162,42 +164,16 @@ class LiveLogOutbox {
   static Future<void> _send(Map<String, dynamic> op) async {
     final c = SupabaseService.client;
     if (op["t"] == "set") {
-      final params = <String, dynamic>{
-        "p_client": op["client"],
-        "p_date": op["date"],
-        "p_day": op["day"],
-        "p_program": op["program"],
-        "p_exercise": op["exercise"],
-        "p_set": op["set"],
-        "p_field": op["field"],
-        "p_value": op["value"],
-        "p_at": op["at"],
-      };
       final attempt = (op["attempt"] ?? "").toString();
-      if (attempt.isNotEmpty) params["p_attempt"] = attempt;
-      if (op["text"] != null) params["p_text"] = op["text"];
-      try {
-        if (attempt.isNotEmpty) {
-          params["p_cleared"] = op["value"] == null && (op["text"] == null || op["text"].toString().isEmpty);
-          final row = await c.rpc("upsert_watch_live_set", params: params).timeout(const Duration(seconds: 15));
-          LiveLogOutbox.lastAuthoritative = row;
-        } else {
-          await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
-        }
-      } catch (e) {
-        final missing = e is PostgrestException &&
-            (e.code == "PGRST202" || e.message.contains("Could not find the function"));
-        if (!missing) rethrow;
-        params.remove("p_text");
-        try {
-          await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
-        } catch (inner) {
-          final stillMissing = inner is PostgrestException &&
-              (inner.code == "PGRST202" || inner.message.contains("Could not find the function"));
-          if (!stillMissing || attempt.isEmpty) rethrow;
-          params.remove("p_attempt");
-          await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
-        }
+      if (attempt.isNotEmpty) {
+        final row = await c
+            .rpc(WatchSyncRequests.watchSetRpc, params: WatchSyncRequests.watchSetParams(op))
+            .timeout(const Duration(seconds: 15));
+        LiveLogOutbox.lastAuthoritative = row;
+      } else {
+        await c
+            .rpc(WatchSyncRequests.legacySetRpc, params: WatchSyncRequests.legacySetParams(op))
+            .timeout(const Duration(seconds: 15));
       }
       return;
     }
@@ -279,8 +255,9 @@ class LiveLogController {
     // attempt after the capability check has already succeeded.
     final me = SupabaseService.currentUser?.id ?? "";
     final coachView = me.isNotEmpty && me != clientId;
-    if (sharedAttempt.isEmpty && (WatchSyncCapability.cached == true || coachView)) {
-      if (coachView) await WatchSyncCapability.probe();
+    final ownWatch = me.isNotEmpty && me == clientId && await WatchBridge.isWatchAvailable();
+    if (sharedAttempt.isEmpty && (WatchSyncCapability.cached == true || coachView || ownWatch)) {
+      if (coachView || ownWatch) await WatchSyncCapability.probe();
       if (WatchSyncCapability.cached == true) {
         try {
           final found = await SupabaseService.client.rpc("watch_open_attempt", params: {
@@ -299,7 +276,9 @@ class LiveLogController {
     if (!SupabaseService.isReady || _disposed) return;
     final name = "live_log_${clientId}_${date}_${dayId.hashCode}_${DateTime.now().microsecondsSinceEpoch}";
     _channel = SupabaseService.client.channel(name);
-    for (final table in const ["live_set_logs", "live_log_notes"]) {
+    final tables = <String>["live_set_logs", "live_log_notes"];
+    if (sharedAttempt.isNotEmpty) tables.add("watch_live_sets");
+    for (final table in tables) {
       _channel!.onPostgresChanges(
         event: PostgresChangeEvent.all,
         schema: "public",
@@ -309,7 +288,7 @@ class LiveLogController {
           final rec = payload.newRecord;
           if (rec.isNotEmpty && (rec["log_date"]?.toString() != date || rec["day_id"]?.toString() != dayId)) return;
           if (rec.isNotEmpty && programId.isNotEmpty && rec["program_id"] != null && rec["program_id"].toString() != programId) return;
-          if (table == "live_set_logs") {
+          if (table == "live_set_logs" || table == "watch_live_sets") {
             if (rec.isNotEmpty) _applyRow(rec);
             _bumpRemote();
           } else {

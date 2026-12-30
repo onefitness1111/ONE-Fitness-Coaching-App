@@ -30,9 +30,14 @@ class WatchSyncCapability {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setBool(_key, true);
       }
-    } catch (_) {
-      // A missing function or a network error leaves sharing off for this
-      // call. The next watch or coach start can probe again.
+    } catch (error) {
+      final missing = error.toString().contains("PGRST202") ||
+          error.toString().contains("Could not find the function");
+      if (missing) {
+        _ready = false;
+        return false;
+      }
+      // A network or other error does not disable sharing.
       return false;
     }
     return _ready!;

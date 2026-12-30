@@ -344,7 +344,11 @@ public final class SessionEngine: @unchecked Sendable {
             completedTime: draft.time,
             completedDistance: draft.distance,
             completed: true,
-            setLoggedAt: WatchTimestamp.string(from: now)
+            setLoggedAt: WatchTimestamp.string(from: now),
+            repsAt: WatchTimestamp.string(from: now),
+            weightAt: WatchTimestamp.string(from: now),
+            timeAt: WatchTimestamp.string(from: now),
+            distanceAt: WatchTimestamp.string(from: now)
         )
         if kind == .boxing {
             set.completedReps = draft.reps ?? 1
@@ -360,7 +364,13 @@ public final class SessionEngine: @unchecked Sendable {
         if let previous = undo.previous {
             store(exerciseId: undo.exerciseId, set: previous)
         } else {
-            logged[undo.exerciseId]?[undo.setNum] = nil
+            var cleared = LoggedSet(setNum: undo.setNum, completed: false, setLoggedAt: WatchTimestamp.string(from: now))
+            cleared.clearedFields = ["completedReps", "completedWeight", "completedTime", "completedDistance"]
+            cleared.repsAt = cleared.setLoggedAt
+            cleared.weightAt = cleared.setLoggedAt
+            cleared.timeAt = cleared.setLoggedAt
+            cleared.distanceAt = cleared.setLoggedAt
+            logged[undo.exerciseId]?[undo.setNum] = cleared
         }
         if let exercise = exercises.first(where: { $0.id == undo.exerciseId }), let attempt {
             localStamps["\(exercise.id)|\(undo.setNum)|reps"] = now

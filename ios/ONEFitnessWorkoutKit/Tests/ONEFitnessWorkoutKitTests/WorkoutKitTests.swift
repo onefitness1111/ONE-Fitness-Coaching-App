@@ -102,7 +102,8 @@ final class WorkoutKitTests: XCTestCase {
         engine.editWeightLbs(35)
         XCTAssertTrue(engine.logSet())
         engine.undoLastSet()
-        XCTAssertNil(engine.logged["rx-bench"]?[1])
+        XCTAssertNil(engine.logged["rx-bench"]?[1]?.completedReps)
+        XCTAssertEqual(engine.logged["rx-bench"]?[1]?.clearedFields.contains("completedReps"), true)
         XCTAssertEqual(engine.setNum, 1)
     }
 

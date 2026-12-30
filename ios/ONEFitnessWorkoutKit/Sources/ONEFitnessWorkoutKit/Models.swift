@@ -235,6 +235,11 @@ public struct LoggedSet: Codable, Equatable, Sendable {
     public var firstSideTime: String?
     public var otherSideTime: String?
     public var setLoggedAt: String?
+    public var repsAt: String?
+    public var weightAt: String?
+    public var timeAt: String?
+    public var distanceAt: String?
+    public var clearedFields: [String]
 
     public init(
         setNum: Int,
@@ -250,7 +255,12 @@ public struct LoggedSet: Codable, Equatable, Sendable {
         otherSideWeight: Double? = nil,
         firstSideTime: String? = nil,
         otherSideTime: String? = nil,
-        setLoggedAt: String? = nil
+        setLoggedAt: String? = nil,
+        repsAt: String? = nil,
+        weightAt: String? = nil,
+        timeAt: String? = nil,
+        distanceAt: String? = nil,
+        clearedFields: [String] = []
     ) {
         self.setNum = setNum
         self.targetReps = targetReps
@@ -266,6 +276,11 @@ public struct LoggedSet: Codable, Equatable, Sendable {
         self.firstSideTime = firstSideTime
         self.otherSideTime = otherSideTime
         self.setLoggedAt = setLoggedAt
+        self.repsAt = repsAt
+        self.weightAt = weightAt
+        self.timeAt = timeAt
+        self.distanceAt = distanceAt
+        self.clearedFields = clearedFields
     }
 }
 

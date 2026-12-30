@@ -16,6 +16,11 @@ class LoggedSet {
     this.otherSideWeight,
     this.firstSideTime,
     this.otherSideTime,
+    this.repsAt,
+    this.weightAt,
+    this.timeAt,
+    this.distanceAt,
+    this.clearedFields = const [],
   });
 
   final int setNum;
@@ -37,6 +42,11 @@ class LoggedSet {
   final double? otherSideWeight;
   final String? firstSideTime;
   final String? otherSideTime;
+  final String? repsAt;
+  final String? weightAt;
+  final String? timeAt;
+  final String? distanceAt;
+  final List<String> clearedFields;
 }
 
 /// One exercise's logged sets within a WorkoutLogEntry.

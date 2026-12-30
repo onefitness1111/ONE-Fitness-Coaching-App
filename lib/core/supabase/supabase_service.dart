@@ -7002,6 +7002,11 @@ class SupabaseService {
     if (s.otherSideWeight != null) "otherSideWeight": s.otherSideWeight,
     if (s.firstSideTime != null) "firstSideTime": s.firstSideTime,
     if (s.otherSideTime != null) "otherSideTime": s.otherSideTime,
+    if (s.repsAt != null) "repsAt": s.repsAt,
+    if (s.weightAt != null) "weightAt": s.weightAt,
+    if (s.timeAt != null) "timeAt": s.timeAt,
+    if (s.distanceAt != null) "distanceAt": s.distanceAt,
+    if (s.clearedFields.isNotEmpty) "clearedFields": s.clearedFields,
   };
 
   static Map<String, dynamic> _measurementToJson(Measurement m) => {

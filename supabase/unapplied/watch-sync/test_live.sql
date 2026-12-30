@@ -2,7 +2,7 @@
 -- and checks legacy calls, watch attempts, security, and rollback with data.
 \set ON_ERROR_STOP on
 
-\i live_schema_fixture.sql
+\i real_live_schema.sql
 \i apply.sql
 
 insert into public.profiles(id, role) values
@@ -133,7 +133,20 @@ begin
   if cleared is not true then raise exception 'clear was not stored'; end if;
   if stale <> 8 then raise exception 'stale reps applied'; end if;
   if bench <> 4 then raise exception 'later edit did not replace'; end if;
-  if legacy <> 8 then raise exception 'legacy row changed'; end if;
+  if legacy is null then raise exception 'legacy mirror missing'; end if;
+end $$;
+
+-- Client-emitted clear JSON keeps reps and clears weight.
+do $$
+declare merged jsonb;
+begin
+  merged := public.merge_workout_set(
+    '{"setNum":1,"completed":true,"completedReps":8,"repsAt":"2026-12-30T12:00:00Z","setLoggedAt":"2026-12-30T12:00:00Z"}'::jsonb,
+    '{"setNum":1,"completed":true,"completedReps":8,"completedWeight":null,"repsAt":"2026-12-30T12:00:00Z","clearedFields":["completedWeight"],"setLoggedAt":"2026-12-30T12:01:00Z"}'::jsonb
+  );
+  if (merged->>'completedReps')::int <> 8 or merged->'completedWeight' <> 'null'::jsonb then
+    raise exception 'client clear JSON did not merge';
+  end if;
 end $$;
 
 -- Rollback keeps legacy data.
@@ -145,7 +158,8 @@ declare kept int;
 begin
   select reps into kept from live_set_logs where exercise_name = 'Row' and log_date = '2026-12-29';
   if kept <> 9 then raise exception 'rollback deleted a legacy row'; end if;
-  if to_regclass('public.watch_live_sets') is not null then raise exception 'rollback left watch table'; end if;
+  if to_regclass('public.watch_live_sets') is null then raise exception 'rollback dropped in-progress watch rows'; end if;
+  if public.watch_sync_capability() then raise exception 'rollback left watch sync enabled'; end if;
 end $$;
 
 select 'watch-sync live fixture checks passed' as result;

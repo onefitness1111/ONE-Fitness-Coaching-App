@@ -46,17 +46,18 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
 
     func refreshCapability(accessToken: String) async {
         if capabilityChecked { return }
-        var request = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/watch_sync_capability"))
+        var request = URLRequest(url: base.appendingPathComponent(WatchSyncRequests.capabilityPath()))
         request.httpMethod = "POST"
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data("{}".utf8)
         do {
-            _ = try await send(request)
-            migrationApplied = true
+            let data = try await send(request)
+            let text = String(data: data, encoding: .utf8) ?? ""
+            migrationApplied = text.contains("true")
             capabilityChecked = true
-        } catch let failure as BackendFailure where failure.outcome == .missingFunction {
+        } catch let failure as BackendFailure where WatchSyncRequests.capabilityMissing(status: failure.status, body: failure.body) {
             migrationApplied = false
             capabilityChecked = true
         } catch {
@@ -66,18 +67,15 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
 
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws {
         await refreshCapability(accessToken: accessToken)
-        let path = migrationApplied ? "rest/v1/rpc/watch_append_own_log" : "rest/v1/rpc/append_workout_log"
-        var request = URLRequest(url: base.appendingPathComponent(path))
+        guard migrationApplied else {
+            throw BackendFailure(outcome: .missingFunction, body: "Watch sync is not available yet.")
+        }
+        var request = URLRequest(url: base.appendingPathComponent(WatchSyncRequests.ownLogPath()))
         request.httpMethod = "POST"
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var entryJSON = ProgramParser.workoutLogJSON(entry)
-        if migrationApplied { entryJSON["watchShared"] = true }
-        let payload: [String: Any] = migrationApplied
-            ? ["p_entry": entryJSON]
-            : ["p_client": clientId, "p_entry": entryJSON]
-        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        request.httpBody = try JSONSerialization.data(withJSONObject: WatchSyncRequests.ownLogBody(entry))
         _ = try await send(request)
     }
 
@@ -86,53 +84,24 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
     }
 
     func loadLiveSets(clientId: String, dayId: String, programId: String, date: String, accessToken: String) async throws -> [[String: Any]] {
+        await refreshCapability(accessToken: accessToken)
         var request = URLRequest(url: base.appendingPathComponent("rest/v1/live_set_logs"))
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
-        components.queryItems = [
-            URLQueryItem(name: "client_id", value: "eq.\(clientId)"),
-            URLQueryItem(name: "day_id", value: "eq.\(dayId)"),
-            URLQueryItem(name: "program_id", value: "eq.\(programId)"),
-            URLQueryItem(name: "log_date", value: "eq.\(date)"),
-            URLQueryItem(name: "select", value: "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at,attempt_id,time_text,time_at,distance_text,distance_at,revision"),
-        ]
+        components.queryItems = WatchSyncRequests.legacyLiveQuery(clientId: clientId, dayId: dayId, programId: programId, date: date)
         request.url = components.url
-        do {
-            let data = try await send(request)
-            let legacy = (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
-            if migrationApplied {
-                var shared = URLComponents(url: base.appendingPathComponent("rest/v1/watch_live_sets"), resolvingAgainstBaseURL: false)!
-                shared.queryItems = [
-                    URLQueryItem(name: "client_id", value: "eq.\(clientId)"),
-                    URLQueryItem(name: "day_id", value: "eq.\(dayId)"),
-                    URLQueryItem(name: "log_date", value: "eq.\(date)"),
-                    URLQueryItem(name: "select", value: "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at,attempt_id,time_text,time_at,distance_text,distance_at,revision"),
-                ]
-                var sharedRequest = request
-                sharedRequest.url = shared.url
-                if let sharedData = try? await send(sharedRequest),
-                   let sharedRows = try? JSONSerialization.jsonObject(with: sharedData) as? [[String: Any]] {
-                    // Coach rows written before the watch attempt opened stay
-                    // on the legacy table until the first shared write adopts them.
-                    return legacy + sharedRows
-                }
-            }
-            return legacy
-        } catch let failure as BackendFailure where failure.outcome == .rejected || failure.outcome == .missingFunction {
-            components.queryItems = [
-                URLQueryItem(name: "client_id", value: "eq.\(clientId)"),
-                URLQueryItem(name: "day_id", value: "eq.\(dayId)"),
-                URLQueryItem(name: "program_id", value: "eq.\(programId)"),
-                URLQueryItem(name: "log_date", value: "eq.\(date)"),
-                URLQueryItem(name: "select", value: "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at"),
-            ]
-            request.url = components.url
-            let data = try await send(request)
-            migrationApplied = false
-            return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
-        }
+        let data = try await send(request)
+        let legacy = (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+        guard migrationApplied else { return [] }
+        var shared = URLComponents(url: base.appendingPathComponent("rest/v1/watch_live_sets"), resolvingAgainstBaseURL: false)!
+        shared.queryItems = WatchSyncRequests.watchLiveQuery(clientId: clientId, dayId: dayId, date: date)
+        var sharedRequest = request
+        sharedRequest.url = shared.url
+        let sharedData = try await send(sharedRequest)
+        let sharedRows = (try JSONSerialization.jsonObject(with: sharedData) as? [[String: Any]]) ?? []
+        return legacy + sharedRows
     }
 
     func flush(ops: [OutboxOp], accessToken: String) async throws {
@@ -142,63 +111,17 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
     }
 
     func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws {
-        if includeAttempt {
-            var request = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/watch_upsert_own_set"))
-            request.httpMethod = "POST"
-            request.setValue(publishableKey, forHTTPHeaderField: "apikey")
-            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            let body: [String: Any] = [
-                "p_date": op.date,
-                "p_day": op.dayId,
-                "p_program": op.programId,
-                "p_exercise": op.exerciseId,
-                "p_set": op.setNum,
-                "p_field": op.field,
-                "p_value": op.value ?? NSNull(),
-                "p_at": WatchTimestamp.string(from: op.at),
-                "p_attempt": op.attemptId,
-                "p_text": op.text ?? NSNull(),
-                "p_cleared": op.value == nil && (op.text == nil || op.text?.isEmpty == true),
-            ]
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-            _ = try await send(request)
-            migrationApplied = true
-            return
+        await refreshCapability(accessToken: accessToken)
+        guard migrationApplied else {
+            throw BackendFailure(outcome: .missingFunction, body: "Watch sync is not available yet.")
         }
-        var request = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/upsert_live_set"))
+        var request = URLRequest(url: base.appendingPathComponent(WatchSyncRequests.ownSetPath()))
         request.httpMethod = "POST"
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
         request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body: [String: Any] = [
-            "p_client": op.clientId,
-            "p_date": op.date,
-            "p_day": op.dayId,
-            "p_program": op.programId,
-            "p_exercise": op.exerciseId,
-            "p_set": op.setNum,
-            "p_field": op.field,
-            "p_value": op.value ?? NSNull(),
-            "p_at": WatchTimestamp.string(from: op.at),
-        ]
-        if includeAttempt {
-            body["p_attempt"] = op.attemptId
-            if op.field == "time" || op.field == "distance" {
-                body["p_text"] = op.text ?? NSNull()
-            }
-        }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        do {
-            _ = try await send(request)
-            if includeAttempt { migrationApplied = true }
-        } catch let failure as BackendFailure where failure.outcome == .missingFunction && includeAttempt {
-            if op.field == "reps" || op.field == "weight" {
-                try await upsert(op: op, accessToken: accessToken, includeAttempt: false)
-            } else {
-                throw failure
-            }
-        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: WatchSyncRequests.ownSetBody(op))
+        _ = try await send(request)
     }
 
     private func send(_ request: URLRequest) async throws -> Data {

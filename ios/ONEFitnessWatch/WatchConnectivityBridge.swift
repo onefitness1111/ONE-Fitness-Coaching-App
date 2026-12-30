@@ -95,6 +95,10 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
                     senderClientId: message["clientId"] as? String ?? ""
                 )
             } else if type == "programs",
+                      WatchSyncCoordinator.acceptMessage(
+                        senderClientId: message["clientId"] as? String ?? "",
+                        currentClientId: store.clientId
+                      ),
                       let data = message["programs"] as? Data,
                       let programs = try? JSONDecoder().decode([SavedProgram].self, from: data) {
                 store.programs = programs
