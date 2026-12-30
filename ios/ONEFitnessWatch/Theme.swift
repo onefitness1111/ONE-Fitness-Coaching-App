@@ -25,6 +25,19 @@ enum WatchScale {
     static var bottomPad: CGFloat { max(6, py(8)) }
     static var gap: CGFloat { max(5, py(6)) }
     static var metricNumeral: CGFloat { pf(26) }
+
+    /// Gap and padding follow the laid-out view, so 40mm through 49mm stay proportional.
+    static func gap(in size: CGSize) -> CGFloat {
+        max(4, (6 * size.height / 242).rounded())
+    }
+
+    static func bottomPad(in size: CGSize) -> CGFloat {
+        max(6, (8 * size.height / 242).rounded())
+    }
+
+    static func sidePad(in size: CGSize) -> CGFloat {
+        max(8, (10 * size.width / 198).rounded())
+    }
 }
 
 enum WatchTheme {

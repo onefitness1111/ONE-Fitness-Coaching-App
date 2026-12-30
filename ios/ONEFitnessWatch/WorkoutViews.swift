@@ -31,27 +31,31 @@ struct ExerciseView: View {
     private func workoutBody(engine: SessionEngine) -> some View {
         let exercise = engine.displayedExercise
         return GeometryReader { geo in
+            let gap = WatchScale.gap(in: geo.size)
+            let pageHeight = geo.size.height + geo.safeAreaInsets.bottom
             ScrollView {
                 VStack(spacing: 0) {
-                    VStack(spacing: WatchScale.gap) {
+                    VStack(spacing: gap) {
                         Spacer(minLength: 0)
                         infoBlock(engine: engine, exercise: exercise)
                         if engine.currentExercise.map(WorkoutRules.logKind) == .boxing || engine.day?.boxing != nil {
-                            timedAndBoxingControls
+                            timedAndBoxingControls(available: geo.size)
                         } else {
                             valuesRow(engine: engine)
-                                .padding(.bottom, WatchScale.py(8))
+                                .padding(.bottom, max(4, gap))
                             WatchPrimaryButton(title: "Log Set") { store.logSet() }
                                 .accessibilityLabel(logSetLabel(engine))
                         }
                     }
-                    .padding(.horizontal, WatchScale.sidePad)
-                    .padding(.bottom, WatchScale.bottomPad)
-                    .frame(minHeight: geo.size.height, alignment: .bottom)
+                    .padding(.horizontal, WatchScale.sidePad(in: geo.size))
+                    .padding(.top, max(geo.safeAreaInsets.top, gap))
+                    .padding(.bottom, WatchScale.bottomPad(in: geo.size))
+                    .frame(width: geo.size.width, height: pageHeight, alignment: .bottom)
                     if showsBelowFold {
                         belowFold
                             .padding(.top, WatchScale.py(12))
-                            .padding(.bottom, WatchScale.bottomPad)
+                            .padding(.bottom, WatchScale.bottomPad(in: geo.size))
+                            .frame(width: geo.size.width)
                     }
                 }
             }
@@ -82,7 +86,7 @@ struct ExerciseView: View {
     }
 
     private func infoBlock(engine: SessionEngine, exercise: ExercisePrescription?) -> some View {
-        VStack(spacing: 4) {
+        VStack(spacing: WatchScale.gap > 5 ? 3 : 2) {
             chipRow(engine: engine)
             Text(displayTitle(engine: engine, exercise: exercise))
                 .font(.system(size: WatchScale.title, weight: .bold))
@@ -127,12 +131,12 @@ struct ExerciseView: View {
         if engine.supersetLabel != nil || side != nil {
             HStack(spacing: 4) {
                 if let label = engine.supersetLabel {
-                    Text(label.replacingOccurrences(of: "SUPERSET", with: "SUPERSET").uppercased())
+                    Text(label.uppercased())
                         .font(.system(size: WatchScale.chip, weight: .bold))
                         .foregroundStyle(WatchTheme.txt)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .padding(.horizontal, 8)
+                        .minimumScaleFactor(0.65)
+                        .padding(.horizontal, max(5, WatchScale.px(6)))
                         .padding(.vertical, 4)
                         .background(WatchTheme.chip)
                         .clipShape(Capsule())
@@ -142,7 +146,8 @@ struct ExerciseView: View {
                         .font(.system(size: WatchScale.chip, weight: .bold))
                         .foregroundStyle(Color.black)
                         .lineLimit(1)
-                        .padding(.horizontal, 8)
+                        .minimumScaleFactor(0.65)
+                        .padding(.horizontal, max(5, WatchScale.px(6)))
                         .padding(.vertical, 4)
                         .background(Color.white)
                         .clipShape(Capsule())
@@ -304,7 +309,7 @@ struct ExerciseView: View {
     }
 
     @ViewBuilder
-    private var timedAndBoxingControls: some View {
+    private func timedAndBoxingControls(available: CGSize) -> some View {
         let kind = store.engine.currentExercise.map(WorkoutRules.logKind)
         if kind == .timed {
             if store.exerciseTimerRunning {
@@ -321,7 +326,7 @@ struct ExerciseView: View {
             let total = clock?.totalRounds ?? store.engine.currentExercise?.rounds ?? 1
             let roundSeconds = store.boxingSecondsLeft ?? clock?.roundSeconds ?? 0
             let roundTotal = store.boxingPhase == "break" ? (clock?.breakSeconds ?? 90) : (clock?.roundSeconds ?? max(roundSeconds, 1))
-            let ring = WatchScale.py(78)
+            let ring = min(WatchScale.py(78), max(56, available.height * 0.34))
             ZStack {
                 Circle().stroke(WatchTheme.track, lineWidth: 8)
                 Circle()
@@ -343,7 +348,7 @@ struct ExerciseView: View {
             Text("ROUND \(store.boxingRound) OF \(total)")
                 .font(.system(size: WatchScale.meta, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
-                .padding(.bottom, WatchScale.py(8))
+                .padding(.bottom, WatchScale.gap(in: available))
             if store.boxingTimerRunning || store.boxingPhase == "done" {
                 WatchGhostButton(title: "Skip") { store.skipBoxingPhase() }
             } else {
@@ -411,12 +416,13 @@ struct RestScreen: View {
         let engine = store.engine
         let exercise = engine.currentExercise
         GeometryReader { geo in
-            let gap = WatchScale.gap
+            let gap = max(6, WatchScale.gap(in: geo.size))
+            let stroke = max(6, WatchScale.pf(7))
             let nextHeight = max(28, WatchScale.py(30))
             let skipHeight = WatchScale.ghostHeight
             let titleBlock = WatchScale.py(34)
-            let reserved = titleBlock + nextHeight + skipHeight + gap * 4 + WatchScale.bottomPad
-            let ring = min(WatchScale.py(86), max(56, geo.size.height - reserved))
+            let reserved = titleBlock + nextHeight + skipHeight + gap * 5 + WatchScale.bottomPad(in: geo.size) + stroke
+            let ring = min(WatchScale.py(72), max(48, geo.size.height - reserved))
             VStack(spacing: gap) {
                 VStack(spacing: 2) {
                     Text(exercise?.name ?? "")
@@ -432,10 +438,10 @@ struct RestScreen: View {
                 }
                 ZStack {
                     Circle()
-                        .stroke(WatchTheme.track, lineWidth: max(6, WatchScale.pf(7)))
+                        .stroke(WatchTheme.track, lineWidth: stroke)
                     Circle()
                         .trim(from: 0, to: progress)
-                        .stroke(Color.white, style: StrokeStyle(lineWidth: max(6, WatchScale.pf(7)), lineCap: .round))
+                        .stroke(Color.white, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
                         .rotationEffect(.degrees(-90))
                     VStack(spacing: 1) {
                         Text(WorkoutRules.formatRestClock(engine.restRemaining ?? 0))
@@ -448,6 +454,7 @@ struct RestScreen: View {
                             .foregroundStyle(WatchTheme.txt)
                     }
                 }
+                .padding(stroke / 2)
                 .frame(width: ring, height: ring)
                 HStack {
                     Text("NEXT")
@@ -475,9 +482,12 @@ struct RestScreen: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .padding(.top, 0)
+                Spacer(minLength: 0)
             }
-            .padding(.horizontal, WatchScale.sidePad)
-            .padding(.bottom, WatchScale.bottomPad)
+            .padding(.horizontal, WatchScale.sidePad(in: geo.size))
+            .padding(.top, gap)
+            .padding(.bottom, WatchScale.bottomPad(in: geo.size))
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
     }
