@@ -15,7 +15,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@17.4.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { nextSlotHolder } from "../_shared/planEnrollments.ts";
-import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches } from "../_shared/membershipEntries.mjs";
+import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches, requireCancelKey } from "../_shared/membershipEntries.mjs";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -56,6 +56,7 @@ serve(async (req) => {
     const { data: clientRow, error: clientErr } = await admin.from("clients")
       .select("stripe_subscription_id, membership_plan_id, plans").eq("profile_id", user.id).maybeSingle();
     if (clientErr) throw clientErr;
+    requireCancelKey(clientRow?.plans, entryId);
 
     const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
 

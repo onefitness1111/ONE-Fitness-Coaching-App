@@ -940,6 +940,14 @@ begin
         and coalesce(e->>'paymentIntentId', e->>'cashReceiptKey', '') is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
       limit 1;
     end if;
+    if old_elem is null
+       and jsonb_array_length(old.plans) = jsonb_array_length(new.plans)
+       and (old.plans -> i)->>'planId' is not distinct from new_elem->>'planId' then
+      -- Same position, same plan. A start date or payment id change in this
+      -- write must not hide a remaining-sessions edit. Appends change the
+      -- array length, so they do not use this match.
+      old_elem := old.plans -> i;
+    end if;
     if old_elem is null and nullif(new_elem->>'entryId', '') is null then
       -- Start date is part of the legacy identity. A write that changes the
       -- start date and the remaining sessions together would otherwise skip

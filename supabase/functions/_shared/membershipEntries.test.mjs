@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches } from "./membershipEntries.mjs";
+import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches, requireCancelKey } from "./membershipEntries.mjs";
 
 function deployedCancelKey(entry, index) {
   const id = String(entry?.entryId || "").trim();
@@ -83,4 +83,13 @@ test("an old cancel key still resolves on the new function", () => {
   assert.equal(cancelled.plans[1].status, "active");
   assert.equal(cancelOneMembership(plans, "legacy:mem:2026-11-08:0").plans[0].status, "cancelled");
   assert.equal(cancelOneMembership(plans, "legacy:missing:2026-11-08::0"), null);
+});
+
+test("a supplied cancel key is checked before any cancel work", () => {
+  const plans = [
+    { planId: "mem", status: "active", startDate: "2026-11-08", paymentIntentId: "pi_live", primary: true },
+  ];
+  requireCancelKey(plans, "legacy:mem:2026-11-08:pi_live:0");
+  requireCancelKey(plans, null);
+  assert.throws(() => requireCancelKey(plans, "legacy:missing:2026-11-08::0"), /not found/);
 });

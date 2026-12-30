@@ -242,18 +242,34 @@ serve(async (req) => {
         }), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
       }
 
-      const { data: discountNotices } = await admin.from("client_notices")
+      const keyedNotices = await admin.from("client_notices")
         .select("forfeited, entry_key")
         .eq("client_id", buyerId)
         .eq("kind", "package_discount")
         .eq("plan_id", planId)
         .eq("enrollment_start", renewalStart);
+      let discountNotices = keyedNotices.data as { forfeited?: boolean; entry_key?: string }[] | null;
+      let scoped = true;
+      if (keyedNotices.error) {
+        const missingKey = /entry_key/i.test(keyedNotices.error.message || "");
+        if (!missingKey) throw new Error("Couldn't read the renewal offer. Please try again.");
+        const legacyNotices = await admin.from("client_notices")
+          .select("forfeited")
+          .eq("client_id", buyerId)
+          .eq("kind", "package_discount")
+          .eq("plan_id", planId)
+          .eq("enrollment_start", renewalStart);
+        if (legacyNotices.error) throw new Error("Couldn't read the renewal offer. Please try again.");
+        discountNotices = legacyNotices.data;
+        scoped = false;
+      }
       // The percent is read here. A percent on the request is ignored.
       if (settingsErr) throw new Error("Couldn't read the renewal offer. Please try again.");
       renewalConfig = renewalOfferFromSettings(settingsRow?.data);
-      const discountForfeited = (discountNotices || []).some((notice: { forfeited?: boolean; entry_key?: string }) =>
+      const discountForfeited = (discountNotices || []).some((notice) =>
         notice.forfeited === true && (
-          String(notice.entry_key || "") === heldKey
+          !scoped
+          || String(notice.entry_key || "") === heldKey
           || (String(notice.entry_key || "") === "" && sameStartCount === 1)
         )
       );

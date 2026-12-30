@@ -57,12 +57,19 @@ The patched copy counts each purchase, skips a purchase at 0, and skips a client
 4. The web app from this pull request can be merged before or after the database and function deploys. Cancel, dismiss, remaining-session saves, and renewal checkout stay compatible with the database and functions that are live now, and with a rollback.
 5. Apply the counting migration. Leave both flags off.
 6. Apply the switch migration and the alert migration only for the features the owner wants installed.
-7. Deploy `session-low-alerts`, the patched renewal file, `create-payment-intent`, `cancel-membership`, and `admin-cancel-membership` when those changes are wanted.
+7. Deploy the changed functions when those changes are wanted:
+   - `session-low-alerts`
+   - the patched renewal file, not main's `package-renewal-alerts`
+   - `create-payment-intent`. Safe before the counting migration: if `client_notices.entry_key` is missing, it uses the previous notice query. Any other notice read error stops checkout instead of granting a forfeited discount.
+   - `cancel-membership` and `admin-cancel-membership`. Both check a supplied key before any Stripe call or write. Safe before the migration.
+   - `stripe-webhook`. Required once the primary switch is on, so a renewal rollover does not write back plans from before the switch. The extra plans read is safe before the migration.
+   - `enroll-free-plan` and `record-cash-purchase` import `_shared/bankPaymentGrant.mjs`, which now stamps `startedAt` on a new purchase. `stripe-webhook` imports that file too. The stamp is safe before and after the migration. Counting does not read `startedAt`. Redeploy those three if new purchases should carry the stamp. They are not required for the session counts.
+   - `create-payment-intent`, `cancel-membership`, and `admin-cancel-membership` import the changed `_shared/membershipEntries.mjs`. Redeploy those three together with that file.
 8. Turn on the chosen flags. Check `package_booking_entries`, `session_alert_outbox`, `package_end_schedules`, and `primary_switch_errors` after the first runs.
 
 ## Rollback
 
-- Counting: `supabase/manual/rollback_package_entry_session_count.sql`, then restore the saved count functions.
+- Counting: `supabase/manual/rollback_package_entry_session_count.sql`. That file restores the live `dismiss_package_renewal` body and grants. Then restore the saved count functions.
 - Primary switch: `supabase/manual/rollback_primary_follows_sessions.sql`.
 - Alerts and 48-hour removal: `supabase/manual/rollback_session_low_and_package_end.sql`.
 - Put back the saved renewal function if the patched copy was deployed.

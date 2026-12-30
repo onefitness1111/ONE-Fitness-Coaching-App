@@ -25,7 +25,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@17.4.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { nextSlotHolder } from "../_shared/planEnrollments.ts";
-import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches } from "../_shared/membershipEntries.mjs";
+import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches, requireCancelKey } from "../_shared/membershipEntries.mjs";
 import { requireCoachPermission } from "../_shared/coachPermissions.ts";
 
 const CORS_HEADERS = {
@@ -83,6 +83,7 @@ serve(async (req) => {
     if (!clientRow.membership_plan_id) {
       return json({ error: "This client has no active membership to cancel." }, 400);
     }
+    requireCancelKey(clientRow.plans, entryId);
 
     const subId = clientRow.stripe_subscription_id as string | null;
 

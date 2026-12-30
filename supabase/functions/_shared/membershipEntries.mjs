@@ -9,6 +9,16 @@ export function membershipEntryKey(entry, index) {
   return `legacy:${entry?.planId || ""}:${start}:${index}`;
 }
 
+/// A supplied cancel key must match one entry before Stripe or the database
+/// is changed. An omitted key keeps the older slot behavior.
+export function requireCancelKey(plans, entryId) {
+  if (typeof entryId !== "string" || entryId === "") return;
+  const list = Array.isArray(plans) ? plans : [];
+  if (!list.some((entry, index) => membershipEntryKeyMatches(entry, index, entryId))) {
+    throw new Error("That membership was not found.");
+  }
+}
+
 /// Installed apps still send the older key that includes the payment id.
 export function membershipEntryKeyMatches(entry, index, key) {
   if (membershipEntryKey(entry, index) === key) return true;

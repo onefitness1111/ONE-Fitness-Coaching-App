@@ -216,4 +216,46 @@ begin
   end if;
 end $$;
 
+-- Shared payment id, including none, and a payment id change in the same write.
+insert into public.profiles (id, role, name) values
+  ('30000000-0000-0000-0000-000000000044', 'client', 'Shared Pay');
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('30000000-0000-0000-0000-000000000044', 'pkg-8',
+   '[{"planId":"pkg-8","status":"ended","startDate":"2026-10-01"},
+     {"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8}]');
+set role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', false);
+select set_config('test.role', 'owner', false);
+do $$
+begin
+  begin
+    update public.clients
+       set plans = '[{"planId":"pkg-8","status":"ended","startDate":"2026-10-01"},
+                     {"planId":"pkg-8","status":"active","startDate":"2026-12-15","primary":true,"maxSessionsOverride":16}]'
+     where profile_id = '30000000-0000-0000-0000-000000000044';
+    raise exception 'shared payment rebuy save should have failed';
+  exception when others then
+    if sqlerrm not like '%rebought package%' then raise; end if;
+  end;
+  begin
+    update public.clients
+       set plans = '[{"planId":"pkg-8","status":"ended","startDate":"2026-10-01"},
+                     {"planId":"pkg-8","status":"active","startDate":"2026-12-01","paymentIntentId":"pi_changed","primary":true,"maxSessionsOverride":16}]'
+     where profile_id = '30000000-0000-0000-0000-000000000044';
+    raise exception 'payment change rebuy save should have failed';
+  exception when others then
+    if sqlerrm not like '%rebought package%' then raise; end if;
+  end;
+end $$;
+update public.clients
+   set plans = plans || '[{"planId":"pkg-8","status":"active","startDate":"2026-12-20","maxSessionsOverride":4}]'::jsonb
+ where profile_id = '30000000-0000-0000-0000-000000000044';
+reset role;
+do $$
+begin
+  if jsonb_array_length((select plans from public.clients where profile_id = '30000000-0000-0000-0000-000000000044')) <> 3 then
+    raise exception 'appending a purchase was blocked';
+  end if;
+end $$;
+
 select 'purchase key contract passed' as result;
