@@ -29,7 +29,7 @@ struct TipOverlay: View {
                 tipButtons
             }
             .padding(8)
-            .padding(.trailing, tip.usesCrownDemo ? 62 : 0)
+            .padding(.trailing, tip.usesCrownDemo ? 78 : 0)
             .background(WatchTheme.card)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
@@ -150,10 +150,12 @@ struct CrownDemoArt: View {
                 CrownLineArt(ridgePhase: ridgePhase, pulse: pulse)
                     .frame(width: compact ? 28 : 42, height: compact ? 32 : 48)
                 Text("TURN THE CROWN")
-                    .font(WatchTheme.body(compact ? 5 : 7))
-                    .tracking(0.3)
+                    .font(WatchTheme.body(compact ? 5 : 6))
+                    .tracking(0.2)
                     .foregroundStyle(WatchTheme.txt)
-                    .lineLimit(1)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(width: compact ? 36 : 52)
                     .minimumScaleFactor(0.7)
             }
         }
