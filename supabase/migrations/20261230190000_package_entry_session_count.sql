@@ -1972,6 +1972,7 @@ set search_path to 'public'
 as $$
 declare
   v_plans jsonb;
+  unknown_keys text;
 begin
   if auth.role() is distinct from 'service_role'
      and session_user not in ('postgres', 'supabase_admin')
@@ -1983,13 +1984,71 @@ begin
   if v_plans is distinct from p_expected then
     raise exception 'Plans changed. Read them again.';
   end if;
+  -- Every key a caller puts in p_slot is applied. An absent key leaves the
+  -- column alone. An explicit null clears it. Anything else is refused.
+  if p_slot is not null and jsonb_typeof(p_slot) = 'object' then
+    select string_agg(key, ', ' order by key) into unknown_keys
+    from jsonb_object_keys(p_slot) as key
+    where key not in (
+      'membership_plan_id',
+      'stripe_subscription_id',
+      'stripe_customer_id',
+      'membership_cancels_at',
+      'pending_plan_id',
+      'pending_plan_effective_at',
+      'stripe_schedule_id',
+      'billing_anchor_day',
+      'session_count_override',
+      'session_count_override_month'
+    );
+    if unknown_keys is not null then
+      raise exception 'Unknown plans slot key: %', unknown_keys;
+    end if;
+  elsif p_slot is not null then
+    raise exception 'Unknown plans slot key: p_slot must be an object';
+  end if;
   update public.clients
      set plans = p_next,
-         membership_plan_id = case when p_slot ? 'membership_plan_id' then nullif(p_slot->>'membership_plan_id', '') else membership_plan_id end,
-         stripe_subscription_id = case when p_slot ? 'stripe_subscription_id' then nullif(p_slot->>'stripe_subscription_id', '') else stripe_subscription_id end,
-         membership_cancels_at = case when p_slot ? 'membership_cancels_at' then nullif(p_slot->>'membership_cancels_at', '')::date else membership_cancels_at end,
-         pending_plan_id = case when p_slot ? 'pending_plan_id' then nullif(p_slot->>'pending_plan_id', '') else pending_plan_id end,
-         stripe_schedule_id = case when p_slot ? 'stripe_schedule_id' then nullif(p_slot->>'stripe_schedule_id', '') else stripe_schedule_id end
+         membership_plan_id = case
+           when p_slot ? 'membership_plan_id' then nullif(p_slot->>'membership_plan_id', '')
+           else membership_plan_id
+         end,
+         stripe_subscription_id = case
+           when p_slot ? 'stripe_subscription_id' then nullif(p_slot->>'stripe_subscription_id', '')
+           else stripe_subscription_id
+         end,
+         stripe_customer_id = case
+           when p_slot ? 'stripe_customer_id' then nullif(p_slot->>'stripe_customer_id', '')
+           else stripe_customer_id
+         end,
+         membership_cancels_at = case
+           when p_slot ? 'membership_cancels_at' then nullif(p_slot->>'membership_cancels_at', '')::date
+           else membership_cancels_at
+         end,
+         pending_plan_id = case
+           when p_slot ? 'pending_plan_id' then nullif(p_slot->>'pending_plan_id', '')
+           else pending_plan_id
+         end,
+         pending_plan_effective_at = case
+           when p_slot ? 'pending_plan_effective_at' then nullif(p_slot->>'pending_plan_effective_at', '')::date
+           else pending_plan_effective_at
+         end,
+         stripe_schedule_id = case
+           when p_slot ? 'stripe_schedule_id' then nullif(p_slot->>'stripe_schedule_id', '')
+           else stripe_schedule_id
+         end,
+         billing_anchor_day = case
+           when p_slot ? 'billing_anchor_day' then nullif(p_slot->>'billing_anchor_day', '')::integer
+           else billing_anchor_day
+         end,
+         session_count_override = case
+           when p_slot ? 'session_count_override' then nullif(p_slot->>'session_count_override', '')::integer
+           else session_count_override
+         end,
+         session_count_override_month = case
+           when p_slot ? 'session_count_override_month' then nullif(p_slot->>'session_count_override_month', '')
+           else session_count_override_month
+         end
    where profile_id = p_client;
   perform public.sync_purchase_identities(p_client);
   return p_next;

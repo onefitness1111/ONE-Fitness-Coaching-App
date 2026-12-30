@@ -49,8 +49,10 @@ export async function purchaseSubscriptionId(admin, clientId, key) {
     p_client: clientId,
     p_key: key,
   });
-  if (!error) return data || null;
-  const missing = /purchase_subscription_id|PGRST202|Could not find the function/i.test(error.message || "");
+  if (!error) return data ?? null;
+  const code = String(error.code || "");
+  const missing = code === "PGRST202" || code === "42883"
+    || /Could not find the function/i.test(error.message || "");
   if (!missing) throw error;
   return undefined;
 }

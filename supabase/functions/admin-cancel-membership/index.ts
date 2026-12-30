@@ -109,9 +109,17 @@ export async function handleAdminCancel(req: Request): Promise<Response> {
     const target = located ?? { entry: slotActives[0], index: (clientRow.plans as any[]).indexOf(slotActives[0]) };
     const targetPlanId = target.entry?.planId || clientRow.membership_plan_id;
     const resolvedSub = await purchaseSubscriptionId(admin, clientId, membershipEntryKey(target.entry, target.index));
-    const subId = resolvedSub !== undefined && resolvedSub !== null
+    const { data: targetPlanRow } = await admin
+      .from("membership_plans").select("data").eq("id", target.entry?.planId || clientRow.membership_plan_id).maybeSingle();
+    const subId = resolvedSub !== undefined
       ? resolvedSub
-      : (legacyOwnedSubscription(clientRow.plans, target.entry, clientRow.membership_plan_id, clientRow.stripe_subscription_id) || null);
+      : (legacyOwnedSubscription(
+        clientRow.plans,
+        target.entry,
+        clientRow.membership_plan_id,
+        clientRow.stripe_subscription_id,
+        (targetPlanRow?.data as { kind?: string } | null)?.kind,
+      ) || null);
 
     let periodEndsAt: string | null = null;
     if (subId) {

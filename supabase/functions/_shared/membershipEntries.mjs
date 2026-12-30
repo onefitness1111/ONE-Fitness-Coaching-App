@@ -64,10 +64,11 @@ export async function resolvePurchaseForClient(admin, clientId, plans, key) {
 /// Before purchase_subscription_id exists, a slot subscription with no
 /// entry owner belongs to the one active slot membership, or to the one
 /// active purchase that has no subscription of its own.
-export function legacyOwnedSubscription(plans, entry, slotPlanId, slotSubId) {
+export function legacyOwnedSubscription(plans, entry, slotPlanId, slotSubId, kind) {
   if (!entry) return null;
   const own = String(entry.subscriptionId || "").trim();
   if (own) return own;
+  if (kind !== "membership") return null;
   const slot = String(slotSubId || "").trim();
   if (!slot) return null;
   const list = Array.isArray(plans) ? plans : [];

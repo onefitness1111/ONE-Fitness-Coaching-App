@@ -10,6 +10,7 @@ PORT=54322
 
 mkdir -p "$(dirname "$OUT")"
 exec > >(tee "$OUT") 2>&1
+trap 'status=$?; if [[ $status -ne 0 ]]; then echo "package audit runner failed: $status"; fi' EXIT
 
 echo "package audit runner"
 echo "started $(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -25,6 +26,22 @@ bash "$ROOT/scripts/run_stage2_tests.sh"
 echo
 echo "== remaining backend rows =="
 bash "$ROOT/scripts/run_backend_final_tests.sh"
+
+echo
+echo "== primary switch node test =="
+node --test "$ROOT/supabase/migrations/primary_follows_sessions.test.mjs"
+
+echo
+echo "== replace_client_plans_locked caller payloads =="
+sudo -u postgres dropdb --if-exists slot_callers
+sudo -u postgres createdb slot_callers
+sudo -u postgres psql -v ON_ERROR_STOP=1 -d slot_callers -f "$ROOT/supabase/tests/session_low_live_schema.sql" >/dev/null
+sudo -u postgres psql -v ON_ERROR_STOP=1 -d slot_callers -f "$ROOT/supabase/migrations/20261230190000_package_entry_session_count.sql" >/dev/null
+sudo -u postgres psql -v ON_ERROR_STOP=1 -d slot_callers -f "$ROOT/supabase/tests/replace_plans_slot_callers.sql"
+
+echo
+echo "== cancel subscription fallback =="
+node --test "$ROOT/supabase/functions/_shared/membershipEntries.test.mjs" "$ROOT/supabase/tests/edge_handler_contracts.test.mjs"
 
 echo
 echo "== PostgREST assignment row limit =="

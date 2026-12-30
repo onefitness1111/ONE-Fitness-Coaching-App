@@ -86,9 +86,16 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
       if (!entry || entry.planId !== planId || entry.status !== "active") throw new Error("You don't currently hold that plan.");
       if (typeof entryId === "string" && entryId && entry.status !== "active") throw new Error("That membership was not found.");
       const resolvedSub = await purchaseSubscriptionId(admin, user.id, membershipEntryKey(entry, entryIndex));
-      const subId: string | null = resolvedSub !== undefined && resolvedSub !== null
+      const { data: extraKindRow } = await admin.from("membership_plans").select("data").eq("id", planId).maybeSingle();
+      const subId: string | null = resolvedSub !== undefined
         ? resolvedSub
-        : (legacyOwnedSubscription(enrollments, entry, clientRow?.membership_plan_id, clientRow?.stripe_subscription_id) || null);
+        : (legacyOwnedSubscription(
+          enrollments,
+          entry,
+          clientRow?.membership_plan_id,
+          clientRow?.stripe_subscription_id,
+          extraKindRow?.data?.kind,
+        ) || null);
 
       const { data: extraPlanRow } = await admin.from("membership_plans").select("data").eq("id", planId).maybeSingle();
       const extraPlan = extraPlanRow?.data ?? null;
@@ -159,9 +166,15 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
       .filter((entry: { planId?: string; status?: string }) => entry?.planId === clientRow?.membership_plan_id && entry?.status === "active");
     const slotTarget = slotLocated?.entry
       ?? (!entryId && slotActives.length === 1 ? slotActives[0] : null);
-    const slotSubId = slotResolved !== undefined && slotResolved !== null
+    const slotSubId = slotResolved !== undefined
       ? slotResolved
-      : (legacyOwnedSubscription(clientRow?.plans, slotTarget, clientRow?.membership_plan_id, clientRow?.stripe_subscription_id) || null);
+      : (legacyOwnedSubscription(
+        clientRow?.plans,
+        slotTarget,
+        clientRow?.membership_plan_id,
+        clientRow?.stripe_subscription_id,
+        plan?.kind,
+      ) || null);
     const hasSubscription = !!slotSubId;
 
     // "Keep my membership" — undoes a cancellation that's only scheduled

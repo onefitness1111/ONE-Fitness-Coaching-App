@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches, requireCancelKey, resolvePurchase } from "./membershipEntries.mjs";
+import { cancelOneMembership, legacyOwnedSubscription, membershipEntryKey, membershipEntryKeyMatches, requireCancelKey, resolvePurchase } from "./membershipEntries.mjs";
 
 function deployedCancelKey(entry, index) {
   const id = String(entry?.entryId || "").trim();
@@ -56,4 +56,12 @@ test("a key that matches no purchase is rejected", () => {
 test("the deployed cancel key is still the entry id when one is stored", () => {
   const entry = { planId: "pkg", entryId: "dec10", startDate: "2026-12-10" };
   assert.equal(deployedCancelKey(entry, 0), membershipEntryKey(entry, 0));
+});
+
+test("legacy slot subscription fallback stays on a membership", () => {
+  const membership = { planId: "mem", status: "active", startDate: "2026-12-01" };
+  const pack = { planId: "pack", status: "active", startDate: "2026-12-01" };
+  assert.equal(legacyOwnedSubscription([membership], membership, "mem", "sub_slot", "membership"), "sub_slot");
+  assert.equal(legacyOwnedSubscription([pack], pack, "pack", "sub_slot", "package"), null);
+  assert.equal(legacyOwnedSubscription([pack], pack, "pack", "sub_slot"), null);
 });

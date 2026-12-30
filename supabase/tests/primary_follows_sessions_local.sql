@@ -23,6 +23,7 @@ create table public.clients (
   profile_id uuid primary key references public.profiles(id),
   plans jsonb not null default '[]'::jsonb,
   membership_plan_id text,
+  stripe_subscription_id text,
   session_count_override integer,
   session_count_override_month text,
   membership_paused boolean not null default false,
@@ -510,6 +511,24 @@ select public.expect(
 select public.expect(
   not has_function_privilege('authenticated', 'public.sync_primary_membership(uuid)', 'execute'),
   'authenticated cannot execute sync'
+);
+
+-- A live slot subscription stays on the billed membership. Display primary
+-- can still move to the package that has sessions.
+update public.clients set
+  membership_plan_id = 'mem8',
+  stripe_subscription_id = 'sub_live',
+  plans = '[
+    {"planId":"mem8","status":"active","startDate":"2026-12-01","entryId":"live-mem","subscriptionId":"sub_live","primary":true,"maxSessionsOverride":0},
+    {"planId":"pack36","status":"active","startDate":"2026-12-30","entryId":"open-pkg","maxSessionsOverride":36}
+  ]'::jsonb
+where profile_id = '00000000-0000-0000-0000-000000000017';
+select public.sync_primary_membership('00000000-0000-0000-0000-000000000017');
+select public.expect(public.primary_of('00000000-0000-0000-0000-000000000017') = 'open-pkg', 'billed membership yields display primary to the package');
+select public.expect(public.slot_of('00000000-0000-0000-0000-000000000017') = 'mem8', 'billed membership keeps membership_plan_id');
+select public.expect(
+  (select stripe_subscription_id from public.clients where profile_id = '00000000-0000-0000-0000-000000000017') = 'sub_live',
+  'billed membership keeps the slot subscription'
 );
 
 select 'all primary-session checks passed' as result;
