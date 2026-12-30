@@ -10,7 +10,9 @@ Native watchOS SwiftUI app, companion to the existing Flutter iPhone app.
 - The watch talks to the existing Supabase project with the signed-in user's access token. It never stores a password. The iPhone sends the current session over Watch Connectivity after sign-in.
 - Sets save locally first, then queue `upsert_live_set`. Offline edits stay pending until the network returns.
 - HealthKit runs a strength-training workout session on the watch for heart rate, elapsed time, and estimated calories. Watch Connectivity carries workout identity and auth. The iPhone does not start HealthKit mirroring.
-- The iPhone Start Workout screen is unchanged in this PR. Phone logging stays exactly as it was. A later approved phone hook can send the attempt id to a paired watch.
+- Start Workout on the iPhone looks the same. A hidden hook sends the open attempt to a paired watch. With no watch paired, the phone does nothing extra.
+- The watch opens that same attempt at the first unfinished exercise. Sets, edits, and undos sync through the existing live-set rows. Finish on either device ends the other. The saved log uses the shared attempt id, so a second save replaces the first instead of duplicating the workout.
+- The phone sends only its current access token. It does not send the phone refresh token. The watch never refreshes that token, so it cannot sign the iPhone out. Phone sign-out clears the watch session. A separate watch session is an unapplied later step in `supabase/unapplied/watch-session/`.
 - The exercise screen shows a centered equipment icon row under the exercise name. Icons are white line art with no gold. The mapping lives in `EquipmentMap`. These icons stay on the watch. This PR does not change the phone.
 
 ## Minimum versions
@@ -31,7 +33,8 @@ The Xcode project currently signs with team `F8PFG9JGKF`. The standing instructi
 
 ## Live steps later
 
-- No migration is required for V1. The watch uses existing `client_records`, `upsert_live_set`, `start_live_day`, and `append_workout_log`.
+- No migration is required for V1 set sync. The watch uses existing `client_records`, `upsert_live_set`, and `append_workout_log`.
+- Later live step, not applied: issue a separate watch session so the watch can refresh without using the phone refresh token. Files are in `supabase/unapplied/watch-session/`. Do not apply them until approved.
 - Optional later: persist unilateral side values on the server. V1 keeps side values on the watch and writes the completed set's canonical reps and weight through the existing live-set fields.
 - Do not apply anything to live Supabase `rivhgutksyddeckieknc` until you approve.
 
@@ -68,7 +71,7 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 2. Open Choose Workout Day. Confirm a small hint says "Choose any workout day."
 3. Start a workout on the watch. Confirm the first full-screen tile is the exercise swipe. Dismiss it. Confirm the next full-screen tile does not appear immediately.
 4. Tap reps or weight. Confirm one combined Crown demo covers both, not two separate tiles.
-5. Start a workout on the watch. Confirm phone Start Workout still looks and behaves as before. A later phone hook can open the same attempt on the watch.
+5. Start a workout on the iPhone. Confirm the phone screen looks the same, and the paired watch opens that same workout at the first unfinished exercise. With no watch paired, confirm Start Workout behaves as before.
 6. Log set 1 with history. Confirm the hold tile appears only when a previous value exists. Hold the field and confirm last-workout recall.
 7. Log a later set. Hold and confirm previous-set recall.
 8. Finish a non-final set. Confirm rest starts, a small rest hint appears, and Skip Rest works. Confirm no full-screen tile covers the countdown, and the hint does not reset it.
@@ -85,7 +88,7 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 19. Turn on airplane mode mid-workout. Log a set. Confirm it stays saved locally and later syncs once.
 20. Repeat the workout. Confirm dismissed tips do not return. Replay one tutorial and one hint from Help, then Reset all tips.
 21. Test 41mm, 45mm, and Ultra sizes, VoiceOver, Reduce Motion, haptics, and battery over a full session.
-22. Switch from watch to iPhone mid-workout and back. Confirm no duplicate sets or workouts.
+22. Switch from watch to iPhone mid-workout and back. Confirm sets, edits, and undos appear on the other device, the phone does not replace a field being typed, and finish on either device ends the other without a duplicate workout.
 23. Have a coach edit a live set while the client logs on the watch. Confirm the newer timestamp wins and nothing is silently overwritten.
 24. Change units and bar settings, including the 20 lb EZ bar. Confirm newly entered values convert, and every displayed saved weight stays canonical pounds with a matching lbs label.
 25. GPS-only watch away from the phone, then cellular. Confirm the downloaded program still logs offline.

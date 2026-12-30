@@ -12,11 +12,23 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
+    func sendFinish(attemptId: String) {
+        guard WCSession.default.activationState == .activated else { return }
+        let payload: [String: Any] = ["type": "finish", "attemptId": attemptId]
+        try? WCSession.default.updateApplicationContext(payload)
+        if WCSession.default.isReachable {
+            WCSession.default.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+        } else {
+            WCSession.default.transferUserInfo(payload)
+        }
+    }
+
     func sendSession() {
         guard WCSession.default.activationState == .activated else { return }
         guard let store else { return }
         let payload: [String: Any] = [
             "type": "session",
+            "clientId": store.clientId,
             "attemptId": store.engine.attempt?.id ?? "",
             "dayId": store.engine.day?.id ?? "",
             "programId": store.engine.program?.id ?? "",
@@ -50,9 +62,12 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
             if type == "auth" {
                 store.applyAuth(
                     clientId: message["clientId"] as? String ?? "",
-                    accessToken: message["accessToken"] as? String ?? "",
-                    refreshToken: message["refreshToken"] as? String ?? ""
+                    accessToken: message["accessToken"] as? String ?? ""
                 )
+            } else if type == "signOut" {
+                store.clearSession()
+            } else if type == "finish" {
+                store.applyRemoteFinish(attemptId: message["attemptId"] as? String ?? "")
             } else if type == "start" {
                 store.applyRemoteStart(
                     programId: message["programId"] as? String ?? "",

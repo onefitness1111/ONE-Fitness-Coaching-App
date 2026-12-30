@@ -49,7 +49,7 @@ struct WatchPrimaryButton: View {
                 .font(WatchTheme.title(13))
                 .foregroundStyle(WatchTheme.onAccent)
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+                .padding(.vertical, 5)
                 .background(WatchTheme.txt)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         }

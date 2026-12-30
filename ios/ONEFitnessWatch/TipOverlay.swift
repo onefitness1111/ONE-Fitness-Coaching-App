@@ -276,7 +276,6 @@ struct HelpView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text("Help")
                     .font(WatchTheme.title(15))
                     .foregroundStyle(WatchTheme.txt)

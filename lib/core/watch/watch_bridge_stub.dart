@@ -5,8 +5,13 @@ class WatchBridge {
   static Future<void> authorizeWatch({
     required String clientId,
     required String accessToken,
-    required String refreshToken,
   }) async {}
+
+  static Future<void> clearWatchSession() async {}
+
+  static Future<void> finishWorkout({required String attemptId}) async {}
+
+  static void listenForWatchEvents() {}
 
   static Future<void> startWorkout({
     required String clientId,

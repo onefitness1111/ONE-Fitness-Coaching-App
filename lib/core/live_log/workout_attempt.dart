@@ -3,6 +3,8 @@ import "dart:convert";
 import "package:shared_preferences/shared_preferences.dart";
 import "package:uuid/uuid.dart";
 
+import "../watch/watch_handoff.dart";
+
 /// One open workout attempt. Drafts and live rows stay under this id so a
 /// later workout on the same day cannot overwrite the earlier one.
 class WorkoutAttempt {
@@ -105,8 +107,13 @@ class WorkoutAttemptStore {
     );
     final existing = _open[scope];
     if (existing != null) return existing;
+    final shared = WatchHandoff.instance.attemptFor(
+      clientId: clientId,
+      programId: programId,
+      dayId: dayId,
+    );
     final created = WorkoutAttempt(
-      id: const Uuid().v4(),
+      id: shared ?? const Uuid().v4(),
       clientId: clientId,
       programId: programId,
       dayId: dayId,

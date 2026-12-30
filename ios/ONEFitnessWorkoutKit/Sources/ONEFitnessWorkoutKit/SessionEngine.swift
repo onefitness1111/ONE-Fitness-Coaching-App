@@ -20,6 +20,7 @@ public final class SessionEngine: @unchecked Sendable {
     public private(set) var lastUndo: UndoSnapshot?
     public private(set) var syncStatus: SyncStatus = .savedLocally
     public private(set) var pendingOps: [OutboxOp] = []
+    private var remoteStamps: [String: Date] = [:]
     public private(set) var healthKitSavedAttemptIds: Set<String> = []
     public private(set) var finishedEntry: WorkoutLogEntry?
     public private(set) var crownPreviewPartner: Bool = false
@@ -93,6 +94,7 @@ public final class SessionEngine: @unchecked Sendable {
         self.finishedEntry = nil
         self.phase = .active
         self.syncStatus = .savedLocally
+        self.remoteStamps = [:]
         self.exerciseIndex = WorkoutRules.firstUnfinishedExerciseIndex(exercises: day.exercises, logged: logged)
         openCurrentExerciseAtNextUnfinishedSet()
     }
@@ -336,12 +338,40 @@ public final class SessionEngine: @unchecked Sendable {
         return true
     }
 
-    public func undoLastSet() {
+    public func undoLastSet(now: Date = Date()) {
         guard let undo = lastUndo else { return }
         if let previous = undo.previous {
             store(exerciseId: undo.exerciseId, set: previous)
         } else {
             logged[undo.exerciseId]?[undo.setNum] = nil
+        }
+        if let exercise = exercises.first(where: { $0.id == undo.exerciseId }), let attempt {
+            let restored = undo.previous
+            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+                clientId: clientId,
+                date: logDate,
+                dayId: day?.id ?? "",
+                programId: program?.id ?? "",
+                exerciseId: exercise.id,
+                setNum: undo.setNum,
+                field: "reps",
+                value: restored?.completedReps.map(Double.init),
+                at: now,
+                attemptId: attempt.id
+            ))
+            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+                clientId: clientId,
+                date: logDate,
+                dayId: day?.id ?? "",
+                programId: program?.id ?? "",
+                exerciseId: exercise.id,
+                setNum: undo.setNum,
+                field: "weight",
+                value: restored?.completedWeight,
+                at: now,
+                attemptId: attempt.id
+            ))
+            syncStatus = .pendingSync
         }
         drafts = undo.drafts
         exerciseIndex = undo.exerciseIndex
@@ -415,7 +445,15 @@ public final class SessionEngine: @unchecked Sendable {
         syncStatus = pendingOps.isEmpty ? .savedLocally : .pendingSync
     }
 
+    public func jumpToFirstUnfinished() {
+        exerciseIndex = WorkoutRules.firstUnfinishedExerciseIndex(exercises: exercises, logged: logged)
+        openCurrentExerciseAtNextUnfinishedSet()
+    }
+
     public func applyRemote(exerciseId: String, setNum: Int, field: String, value: Double?, at: Date) {
+        let stampKey = "\(exerciseId)|\(setNum)|\(field)"
+        if let previous = remoteStamps[stampKey], at <= previous { return }
+        remoteStamps[stampKey] = at
         var sets = logged[exerciseId] ?? [:]
         var set = sets[setNum] ?? LoggedSet(setNum: setNum)
         switch field {

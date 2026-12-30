@@ -84,6 +84,24 @@ final class BackendClient {
         return json
     }
 
+    func loadLiveSets(clientId: String, dayId: String, programId: String, date: String, accessToken: String) async throws -> [[String: Any]] {
+        var request = URLRequest(url: base.appendingPathComponent("rest/v1/live_set_logs"))
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            URLQueryItem(name: "client_id", value: "eq.\(clientId)"),
+            URLQueryItem(name: "day_id", value: "eq.\(dayId)"),
+            URLQueryItem(name: "program_id", value: "eq.\(programId)"),
+            URLQueryItem(name: "log_date", value: "eq.\(date)"),
+            URLQueryItem(name: "select", value: "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at"),
+        ]
+        request.url = components.url
+        let (data, _) = try await URLSession.shared.data(for: request)
+        return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+    }
+
     func flush(ops: [OutboxOp], accessToken: String) async throws {
         for op in ops {
             var request = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/upsert_live_set"))
@@ -99,7 +117,7 @@ final class BackendClient {
                 "p_exercise": op.exerciseId,
                 "p_set": op.setNum,
                 "p_field": op.field,
-                "p_value": op.value as Any,
+                "p_value": op.value ?? NSNull(),
                 "p_at": ISO8601DateFormatter().string(from: op.at),
             ]
             request.httpBody = try JSONSerialization.data(withJSONObject: body)

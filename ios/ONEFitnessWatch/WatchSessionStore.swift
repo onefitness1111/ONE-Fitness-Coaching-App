@@ -31,6 +31,8 @@ final class WatchSessionStore: ObservableObject {
     @Published var boxingTimerRunning = false
     @Published var offline = false
     @Published var handoffFromPhone = false
+    private var pendingStart: (String, String, String)?
+    private var livePoll: Timer?
 
     private var timer: Timer?
     private let snapshotKey = "onefitness.watch.session.v1"
@@ -139,6 +141,7 @@ final class WatchSessionStore: ObservableObject {
         handoffFromPhone = false
         persist()
         WatchConnectivityBridge.shared.sendSession()
+        startLivePoll()
         HealthWorkoutController.shared.start()
         haptic(.click)
         objectWillChange.send()
@@ -160,6 +163,7 @@ final class WatchSessionStore: ObservableObject {
             WatchConnectivityBridge.shared.sendSession()
             objectWillChange.send()
             refreshTips()
+            startLivePoll()
         } else {
             haptic(.retry)
         }
@@ -168,6 +172,7 @@ final class WatchSessionStore: ObservableObject {
     func undo() {
         engine.undoLastSet()
         persist()
+        flushOutbox()
         haptic(.click)
         objectWillChange.send()
     }
@@ -210,7 +215,7 @@ final class WatchSessionStore: ObservableObject {
             persistPrograms()
             HealthWorkoutController.shared.end(attemptId: engine.attempt?.id ?? "")
             persist()
-            WatchConnectivityBridge.shared.sendSession()
+            WatchConnectivityBridge.shared.sendFinish(attemptId: entry.id)
             saveFinishedWorkout(entry)
             haptic(.success)
         }
@@ -484,20 +489,109 @@ final class WatchSessionStore: ObservableObject {
 
     func applyRemoteStart(programId: String, dayId: String, attemptId: String) {
         guard let program = programs.first(where: { $0.id == programId }),
-              let day = program.programDays.first(where: { $0.id == dayId }) else { return }
-        if engine.attempt?.id == attemptId { return }
+              let day = program.programDays.first(where: { $0.id == dayId }) else {
+            pendingStart = (programId, dayId, attemptId)
+            return
+        }
+        if engine.attempt?.id == attemptId, engine.phase == .active || engine.phase == .paused { return }
         let attempt = WorkoutAttempt(id: attemptId, clientId: clientId, programId: programId, dayId: dayId)
         engine.start(program: program, day: day, attempt: attempt, history: history, clientId: clientId)
         handoffFromPhone = true
         persist()
+        startLivePoll()
+        Task { await pullLiveSets(jump: true) }
     }
 
-    func applyAuth(clientId: String, accessToken: String, refreshToken: String) {
+    func applyRemoteFinish(attemptId: String) {
+        guard engine.attempt?.id == attemptId else { return }
+        guard engine.phase == .active || engine.phase == .paused || engine.phase == .finishing else { return }
+        _ = engine.finish(early: true, heartRate: heartRate, calories: calories)
+        persist()
+        objectWillChange.send()
+    }
+
+    func applyAuth(clientId: String, accessToken: String) {
         self.clientId = clientId
         signedIn = true
         KeychainStore.save(accessToken, account: "access")
-        KeychainStore.save(refreshToken, account: "refresh")
-        Task { await refreshFromBackendIfPossible() }
+        KeychainStore.delete(account: "refresh")
+        Task {
+            await refreshFromBackendIfPossible()
+            if let pending = pendingStart {
+                pendingStart = nil
+                applyRemoteStart(programId: pending.0, dayId: pending.1, attemptId: pending.2)
+            }
+        }
+    }
+
+    func clearSession() {
+        KeychainStore.delete(account: "access")
+        KeychainStore.delete(account: "refresh")
+        signedIn = false
+        clientId = ""
+        programs = []
+        history = []
+        engine = SessionEngine()
+        persist()
+        objectWillChange.send()
+    }
+
+    func startLivePoll() {
+        livePoll?.invalidate()
+        livePoll = Timer.scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                await self?.pullLiveSets()
+            }
+        }
+        Task { await pullLiveSets() }
+    }
+
+    func pullLiveSets(jump: Bool = false) async {
+        guard !sampleData, !testAccountData else { return }
+        guard let token = KeychainStore.read(account: "access"),
+              let day = engine.day,
+              let program = engine.program,
+              !clientId.isEmpty else { return }
+        do {
+            let rows = try await BackendClient.shared.loadLiveSets(
+                clientId: clientId,
+                dayId: day.id,
+                programId: program.id,
+                date: engine.logDate,
+                accessToken: token
+            )
+            let editing = editingField
+            for row in rows {
+                if row["ended_at"] is String, engine.attempt != nil, engine.phase == .active {
+                    applyRemoteFinish(attemptId: engine.attempt?.id ?? "")
+                    return
+                }
+                let exerciseKey = row["exercise_name"] as? String ?? ""
+                let setNum = row["set_num"] as? Int ?? 0
+                guard setNum > 0 else { continue }
+                let exerciseId = engine.exercises.first(where: {
+                    $0.id == exerciseKey || $0.exerciseId == exerciseKey || $0.name == exerciseKey
+                })?.id ?? exerciseKey
+                if editing == nil || engine.setNum != setNum || engine.currentExercise?.id != exerciseId {
+                    if let reps = row["reps"] as? NSNumber, let at = Self.parseDate(row["reps_at"]) {
+                        engine.applyRemote(exerciseId: exerciseId, setNum: setNum, field: "reps", value: reps.doubleValue, at: at)
+                    }
+                    if let weight = row["weight"] as? NSNumber, let at = Self.parseDate(row["weight_at"]) {
+                        engine.applyRemote(exerciseId: exerciseId, setNum: setNum, field: "weight", value: weight.doubleValue, at: at)
+                    }
+                }
+            }
+            if jump { engine.jumpToFirstUnfinished() }
+            persist()
+            objectWillChange.send()
+        } catch {
+            syncStatus = engine.pendingOps.isEmpty ? syncStatus : .pendingSync
+        }
+    }
+
+    private static func parseDate(_ raw: Any?) -> Date? {
+        guard let text = raw as? String else { return nil }
+        return ISO8601DateFormatter().date(from: text)
     }
 
     func refreshFromBackendIfPossible() async {

@@ -52,6 +52,7 @@ struct RootView: View {
                 if store.showingWorkout {
                     ToolbarItem(placement: .topBarLeading) {
                         SyncChip(status: store.syncStatus, compact: true)
+                            .offset(y: -2)
                     }
                 }
             }
