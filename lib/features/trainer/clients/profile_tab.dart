@@ -1529,7 +1529,11 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     setState(() => _cancelBusy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final res = await SupabaseService.adminCancelMembership(clientId: info.id, mode: mode, entryId: entryKey);
+      final res = await SupabaseService.adminCancelMembership(
+        clientId: info.id,
+        mode: mode,
+        entryId: membershipCancelWireKey(info.plans, entryKey),
+      );
       if (!mounted) return;
       setState(() => _cancelBusy = false);
       final cancelsAt = res["cancelsAt"] as String?;

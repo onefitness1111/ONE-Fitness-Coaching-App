@@ -940,6 +940,24 @@ begin
         and coalesce(e->>'paymentIntentId', e->>'cashReceiptKey', '') is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
       limit 1;
     end if;
+    if old_elem is null and nullif(new_elem->>'entryId', '') is null then
+      -- Start date is part of the legacy identity. A write that changes the
+      -- start date and the remaining sessions together would otherwise skip
+      -- the guard. Match the one old legacy row with the same plan and payment.
+      select e into old_elem
+      from jsonb_array_elements(old.plans) e
+      where nullif(e->>'entryId', '') is null
+        and e->>'planId' is not distinct from new_elem->>'planId'
+        and coalesce(e->>'paymentIntentId', e->>'cashReceiptKey', '') is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
+        and (
+          select count(*)
+          from jsonb_array_elements(old.plans) x
+          where nullif(x->>'entryId', '') is null
+            and x->>'planId' is not distinct from new_elem->>'planId'
+            and coalesce(x->>'paymentIntentId', x->>'cashReceiptKey', '') is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
+        ) = 1
+      limit 1;
+    end if;
     if old_elem is null then
       continue;
     end if;
@@ -1063,7 +1081,49 @@ begin
        )
      );
 
+  -- A notice for an ended purchase, or an older notice with no key, may
+  -- not match the active-purchase rule above. Dismiss those rows in place.
+  -- Calling dismiss again leaves them dismissed.
   if not found then
+    update public.client_notices
+       set dismissed_at = coalesce(dismissed_at, now()),
+           forfeited = client_notices.forfeited or lose
+     where client_id = me
+       and plan_id = p_plan
+       and enrollment_start = p_start
+       and kind = p_kind
+       and (
+         (nullif(p_entry_key, '') is not null and entry_key = p_entry_key)
+         or (
+           entry_key = ''
+           and (
+             select count(*)
+             from public.clients c
+             cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
+             where c.profile_id = me
+               and e->>'planId' = p_plan
+               and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+           ) <= 1
+         )
+         or (
+           entry_key <> ''
+           and not exists (
+             select 1
+             from public.clients c
+             cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
+             where c.profile_id = me
+               and coalesce(e->>'status', '') = 'active'
+               and public.package_entry_match_key(e, (ord - 1)::int) = client_notices.entry_key
+           )
+           and (nullif(p_entry_key, '') is null or entry_key = p_entry_key)
+         )
+       );
+  end if;
+
+  if not found and not exists (
+    select 1 from public.client_notices
+    where client_id = me and plan_id = p_plan and enrollment_start = p_start and kind = p_kind
+  ) then
     insert into public.client_notices (
       client_id, kind, plan_id, enrollment_start, entry_key, title, body, forfeited, dismissed_at
     ) values (

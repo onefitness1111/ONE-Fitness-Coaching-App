@@ -412,7 +412,11 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
     });
     Map<String, dynamic> preview;
     try {
-      preview = await SupabaseService.cancelMembership(preview: true, planId: p.id, entryId: entryKey);
+      preview = await SupabaseService.cancelMembership(
+        preview: true,
+        planId: p.id,
+        entryId: membershipCancelWireKey(ref.read(clientInfoProvider).plans, entryKey),
+      );
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -454,7 +458,10 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
     if (confirmed != true || !mounted) return;
     setState(() => _heldBusyPlanId = p.id);
     try {
-      final result = await SupabaseService.cancelMembership(planId: p.id, entryId: entryKey);
+      final result = await SupabaseService.cancelMembership(
+        planId: p.id,
+        entryId: membershipCancelWireKey(ref.read(clientInfoProvider).plans, entryKey),
+      );
       final cancelsAt = result["cancelsAt"] as String?;
       ref.read(clientInfoProvider.notifier).update((i) {
         if (entryKey == null) {
@@ -486,7 +493,11 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
       _error = null;
     });
     try {
-      await SupabaseService.cancelMembership(resume: true, planId: p.id, entryId: entryKey);
+      await SupabaseService.cancelMembership(
+        resume: true,
+        planId: p.id,
+        entryId: membershipCancelWireKey(ref.read(clientInfoProvider).plans, entryKey),
+      );
       ref.read(clientInfoProvider.notifier).update((i) => i.copyWith(plans: [
             for (var n = 0; n < i.plans.length; n++)
               (entryKey == null ? i.plans[n].planId == p.id : membershipEntryKey(i.plans[n], n) == entryKey) && i.plans[n].status == "active"
@@ -698,7 +709,9 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
       final infoNow = ref.read(clientInfoProvider);
       final catalog = ref.read(membershipPlansProvider);
       final primaryKey = membershipBoard(infoNow, catalog, ref.read(clientBookingsProvider)).primary?.key;
-      final result = await SupabaseService.cancelMembership(entryId: primaryKey);
+      final result = await SupabaseService.cancelMembership(
+        entryId: membershipCancelWireKey(infoNow.plans, primaryKey),
+      );
       final cancelsAt = result["cancelsAt"] as String?;
       final feeCents = ((result["feeCents"] as num?) ?? 0).toInt();
       if (mounted && feeCents > 0) {

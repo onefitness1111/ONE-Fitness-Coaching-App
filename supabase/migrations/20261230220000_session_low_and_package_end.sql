@@ -1511,6 +1511,19 @@ begin
          ) = 1
        )
      );
+  if not found then
+    update public.client_notices
+       set dismissed_at = coalesce(dismissed_at, now())
+     where client_id = me
+       and plan_id = p_plan
+       and enrollment_start = p_start
+       and kind = p_kind
+       and (
+         nullif(p_entry_key, '') is null
+         or entry_key = ''
+         or entry_key = p_entry_key
+       );
+  end if;
 end;
 $$;
 

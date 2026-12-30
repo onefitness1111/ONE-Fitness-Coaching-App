@@ -70,6 +70,26 @@ String membershipEntryKey(ClientPlanEnrollment entry, int index) {
   return "legacy:${entry.planId}:$start:$index";
 }
 
+/// Key the deployed cancel functions already resolve. Legacy rows include
+/// the payment id, which those functions still require.
+String membershipCancelKey(ClientPlanEnrollment entry, int index) {
+  final id = entry.entryId?.trim() ?? "";
+  if (id.isNotEmpty) return id;
+  final payment = entry.paymentIntentId ?? entry.cashReceiptKey ?? "";
+  return "legacy:${entry.planId}:${entry.startDate}:$payment:$index";
+}
+
+/// Turn a board key into the cancel key both old and new functions accept.
+String? membershipCancelWireKey(List<ClientPlanEnrollment> plans, String? boardKey) {
+  if (boardKey == null || boardKey.isEmpty) return boardKey;
+  for (var i = 0; i < plans.length; i++) {
+    if (membershipEntryKey(plans[i], i) == boardKey || membershipCancelKey(plans[i], i) == boardKey) {
+      return membershipCancelKey(plans[i], i);
+    }
+  }
+  return boardKey;
+}
+
 bool _accessPlan(MembershipPlan? plan) => plan != null && !isProgramKind(plan.kind);
 
 bool _openOn(ClientPlanEnrollment entry, String today) =>

@@ -31,6 +31,12 @@ Memberships, and a package with no earlier purchase of the same plan, still save
 
 A package uses `set_entry_sessions_remaining` when that function exists. If the web app is deployed before the migration, the save falls back to the old plan write. A rebought package save from an old build raises `Update the app to edit remaining sessions on a rebought package.` It does not silently restore the old number.
 
+The purchase key stored by the database is the entry id, or `legacy:plan:start:index`. Cancel still sends the older key, the entry id or `legacy:plan:start:payment:index`, because the cancel functions that are deployed now only resolve that form. The updated cancel functions accept both forms. If a supplied cancel key matches nothing, they refuse and do not cancel a different plan.
+
+Dismiss tries the purchase-key argument first. If that function signature is not installed, including before the migration and after a rollback, the app calls the three-argument dismiss. Renewal checkout may send the purchase key. The deployed payment function ignores that extra field.
+
+Merging this pull request deploys the web app. That merge does not depend on the migration or the function deploys happening first.
+
 ## Renewal notices
 
 Notice dedupe includes the purchase key. A same-day rebuy dismisses the earlier purchase's open renewal notice.
@@ -45,13 +51,14 @@ The patched copy counts each purchase, skips a purchase at 0, and skips a client
 
 ## Go live, only after the owner says yes
 
-1. Save the live definitions of `sessions_consumed`, `sessions_toward_booking_limit`, `dismiss_package_renewal`, `prevent_membership_self_grant`, and `gym_membership_cancel_notice`, plus the deployed renewal function.
+1. Save the live definitions of `sessions_consumed`, `sessions_toward_booking_limit`, `dismiss_package_renewal`, `prevent_membership_self_grant`, and `gym_membership_cancel_notice`, plus the deployed renewal function, `cancel-membership`, `admin-cancel-membership`, and `create-payment-intent`.
 2. Delete the two mistaken dismissed notices described above.
 3. Re-run the read-only day-one list.
-4. Apply the counting migration. Leave both flags off.
-5. Apply the switch migration and the alert migration only for the features the owner wants installed.
-6. Deploy `session-low-alerts` and the patched renewal file.
-7. Turn on the chosen flags. Check `package_booking_entries`, `session_alert_outbox`, `package_end_schedules`, and `primary_switch_errors` after the first runs.
+4. The web app from this pull request can be merged before or after the database and function deploys. Cancel, dismiss, remaining-session saves, and renewal checkout stay compatible with the database and functions that are live now, and with a rollback.
+5. Apply the counting migration. Leave both flags off.
+6. Apply the switch migration and the alert migration only for the features the owner wants installed.
+7. Deploy `session-low-alerts`, the patched renewal file, `create-payment-intent`, `cancel-membership`, and `admin-cancel-membership` when those changes are wanted.
+8. Turn on the chosen flags. Check `package_booking_entries`, `session_alert_outbox`, `package_end_schedules`, and `primary_switch_errors` after the first runs.
 
 ## Rollback
 

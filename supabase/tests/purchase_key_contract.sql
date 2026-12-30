@@ -1,5 +1,5 @@
--- Feeds the keys written by test/purchase_key_contract_test.dart into the
--- real SQL. Never run against the live project.
+-- Feeds the committed Dart purchase keys into the real SQL.
+-- Run from the repository root. Never run against the live project.
 \set ON_ERROR_STOP 1
 
 \ir session_low_live_schema.sql
@@ -8,7 +8,7 @@ insert into public.platform_settings (id, data) values ('global', '{}'::jsonb) o
 \ir ../migrations/20261230190000_package_entry_session_count.sql
 
 create temp table dart_keys (payload jsonb);
-\copy dart_keys (payload) from '/tmp/one_purchase_keys.json'
+\copy dart_keys (payload) from 'supabase/tests/purchase_keys.json'
 
 do $$
 declare
@@ -148,6 +148,71 @@ begin
     where client_id = '30000000-0000-0000-0000-000000000077' and entry_key = '' and dismissed_at is not null
   ) then
     raise exception 'legacy notice without a purchase key was not dismissed';
+  end if;
+end $$;
+
+-- Stale notices dismiss without a duplicate-key error, and a second call stays dismissed.
+insert into public.profiles (id, role, name) values
+  ('30000000-0000-0000-0000-000000000066', 'client', 'Stale Notice');
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('30000000-0000-0000-0000-000000000066', 'pkg-8',
+   '[{"planId":"pkg-8","status":"ended","startDate":"2026-11-08","entryId":"ended-buy"},
+     {"planId":"pkg-8","status":"active","startDate":"2026-12-07","entryId":"later-buy","primary":true}]');
+insert into public.client_notices (client_id, kind, plan_id, enrollment_start, entry_key, title, body) values
+  ('30000000-0000-0000-0000-000000000066', 'package_discount', 'pkg-8', '2026-11-08', 'ended-buy', 'Renew', 'ended'),
+  ('30000000-0000-0000-0000-000000000066', 'package_full', 'pkg-8', '2026-10-01', '', 'Renew', 'blank');
+select set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000066', false);
+select public.dismiss_package_renewal('pkg-8', '2026-11-08', 'package_discount', 'ended-buy');
+select public.dismiss_package_renewal('pkg-8', '2026-11-08', 'package_discount', 'ended-buy');
+select public.dismiss_package_renewal('pkg-8', '2026-10-01', 'package_full');
+do $$
+begin
+  if (select count(*) from public.client_notices where client_id = '30000000-0000-0000-0000-000000000066' and dismissed_at is null) <> 0 then
+    raise exception 'stale notice was not dismissed';
+  end if;
+  if (select count(*) from public.client_notices where client_id = '30000000-0000-0000-0000-000000000066') <> 2 then
+    raise exception 'stale dismiss inserted another notice';
+  end if;
+end $$;
+
+-- Changing start date and remaining sessions together on a rebought legacy package is rejected.
+insert into public.profiles (id, role, name) values
+  ('30000000-0000-0000-0000-000000000055', 'client', 'Guard Rebuy');
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('30000000-0000-0000-0000-000000000055', 'pkg-8',
+   '[{"planId":"pkg-8","status":"ended","startDate":"2026-10-01","paymentIntentId":"pi_old"},
+     {"planId":"pkg-8","status":"active","startDate":"2026-12-01","paymentIntentId":"pi_new","primary":true,"maxSessionsOverride":8}]');
+grant usage on schema public, auth to authenticated;
+grant select, update on public.clients to authenticated;
+grant execute on function auth.uid() to authenticated;
+grant execute on function auth.role() to authenticated;
+set role authenticated;
+select set_config('request.jwt.claim.role', 'authenticated', false);
+select set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000001', false);
+select set_config('test.role', 'owner', false);
+do $$
+begin
+  begin
+    update public.clients
+       set plans = '[{"planId":"pkg-8","status":"ended","startDate":"2026-10-01","paymentIntentId":"pi_old"},
+                     {"planId":"pkg-8","status":"active","startDate":"2026-12-15","paymentIntentId":"pi_new","primary":true,"maxSessionsOverride":16}]'
+     where profile_id = '30000000-0000-0000-0000-000000000055';
+    raise exception 'start date and remaining sessions changed together';
+  exception when others then
+    if sqlerrm not like '%rebought package%' then
+      raise;
+    end if;
+  end;
+end $$;
+update public.clients
+   set plans = '[{"planId":"pkg-8","status":"ended","startDate":"2026-10-01","paymentIntentId":"pi_old"},
+                 {"planId":"pkg-8","status":"active","startDate":"2026-12-15","paymentIntentId":"pi_new","primary":true,"maxSessionsOverride":8}]'
+ where profile_id = '30000000-0000-0000-0000-000000000055';
+reset role;
+do $$
+begin
+  if (select plans->1->>'startDate' from public.clients where profile_id = '30000000-0000-0000-0000-000000000055') <> '2026-12-15' then
+    raise exception 'start date edit alone did not stick';
   end if;
 end $$;
 

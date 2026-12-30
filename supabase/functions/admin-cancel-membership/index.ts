@@ -154,6 +154,9 @@ serve(async (req) => {
     const requested = typeof entryId === "string" && entryId
       ? enrollments.findIndex((entry: { entryId?: string }, index: number) => membershipEntryKeyMatches(entry, index, entryId))
       : -1;
+    if (typeof entryId === "string" && entryId && requested < 0) {
+      throw new Error("That membership was not found.");
+    }
     const slotChoice = activeOfSlot.find(({ entry }) => entry?.primary === true) ?? activeOfSlot[0];
     const cancelIndex = requested >= 0 ? requested : (slotChoice ? slotChoice.index : -1);
     const cancelKey = cancelIndex >= 0 ? membershipEntryKey(enrollments[cancelIndex], cancelIndex) : null;

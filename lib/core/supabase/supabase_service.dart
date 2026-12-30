@@ -5898,12 +5898,13 @@ class SupabaseService {
     required String kind,
     String? entryKey,
   }) =>
-      client.rpc("dismiss_session_notice", params: {
-        "p_plan": planId,
-        "p_start": enrollmentStart,
-        "p_kind": kind,
-        if (entryKey != null && entryKey.isNotEmpty) "p_entry_key": entryKey,
-      });
+      _dismissNotice(
+        "dismiss_session_notice",
+        planId: planId,
+        enrollmentStart: enrollmentStart,
+        kind: kind,
+        entryKey: entryKey,
+      );
 
   static Future<Map<String, String>> _packageEntriesFor(String clientId) async {
     try {
@@ -5988,12 +5989,40 @@ class SupabaseService {
     required String kind,
     String? entryKey,
   }) =>
-      client.rpc("dismiss_package_renewal", params: {
-        "p_plan": planId,
-        "p_start": enrollmentStart,
-        "p_kind": kind,
-        if (entryKey != null && entryKey.isNotEmpty) "p_entry_key": entryKey,
-      });
+      _dismissNotice(
+        "dismiss_package_renewal",
+        planId: planId,
+        enrollmentStart: enrollmentStart,
+        kind: kind,
+        entryKey: entryKey,
+      );
+
+  /// The deployed dismiss functions take three arguments. After the
+  /// migration they also accept the purchase key. If that signature is
+  /// missing, including after a rollback, call the three-argument form.
+  static Future<void> _dismissNotice(
+    String fn, {
+    required String planId,
+    required String enrollmentStart,
+    required String kind,
+    String? entryKey,
+  }) async {
+    final base = {
+      "p_plan": planId,
+      "p_start": enrollmentStart,
+      "p_kind": kind,
+    };
+    if (entryKey != null && entryKey.isNotEmpty) {
+      try {
+        await client.rpc(fn, params: {...base, "p_entry_key": entryKey});
+        return;
+      } catch (error) {
+        final text = error.toString();
+        if (!text.contains("PGRST202") && !text.contains("Could not find the function")) rethrow;
+      }
+    }
+    await client.rpc(fn, params: base);
+  }
 
   /// One confirmation after the payment sheet succeeds. Safe to call twice.
   static Future<void> confirmPackageRenewal(String paymentIntentId) =>

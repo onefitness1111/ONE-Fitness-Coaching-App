@@ -203,6 +203,9 @@ serve(async (req) => {
     const requested = typeof entryId === "string" && entryId
       ? indexed.find(({ entry, index }) => membershipEntryKeyMatches(entry, index, entryId))
       : null;
+    if (typeof entryId === "string" && entryId && !requested) {
+      throw new Error("That membership was not found.");
+    }
     const slotActive = indexed.filter(({ entry }) => entry?.planId === endedPlanId && entry?.status === "active");
     const slotChoice = slotActive.find(({ entry }) => entry?.primary === true) ?? slotActive[0];
     const chosen = requested ?? slotChoice;

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { cancelOneMembership, membershipEntryKey } from "./membershipEntries.mjs";
+import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches } from "./membershipEntries.mjs";
+
+function deployedCancelKey(entry, index) {
+  const id = String(entry?.entryId || "").trim();
+  if (id) return id;
+  const payment = entry?.paymentIntentId || entry?.cashReceiptKey || "";
+  return `legacy:${entry?.planId || ""}:${entry?.startDate || ""}:${payment}:${index}`;
+}
 
 test("changing nothing is not required to cancel one membership", () => {
   const plans = [
@@ -53,4 +60,27 @@ test("an older entry without an id can still be cancelled on its own", () => {
   assert.equal(cancelled.plans[0].status, "cancelled");
   assert.equal(cancelled.plans[1].status, "active");
   assert.equal(cancelled.plans[1].primary, true);
+});
+
+test("new cancel key is the key the deployed function resolves", () => {
+  const legacy = { planId: "mem", status: "active", startDate: "2026-11-08", paymentIntentId: "pi_live" };
+  const bare = { planId: "mem", status: "active", startDate: "2026-11-08" };
+  const named = { planId: "mem", status: "active", startDate: "2026-11-08", entryId: "named" };
+  assert.equal(deployedCancelKey(legacy, 0), "legacy:mem:2026-11-08:pi_live:0");
+  assert.equal(membershipEntryKeyMatches(legacy, 0, deployedCancelKey(legacy, 0)), true);
+  assert.equal(membershipEntryKeyMatches(bare, 0, deployedCancelKey(bare, 0)), true);
+  assert.equal(membershipEntryKeyMatches(named, 0, deployedCancelKey(named, 0)), true);
+  assert.equal(deployedCancelKey(legacy, 0) === membershipEntryKey(legacy, 0), false);
+});
+
+test("an old cancel key still resolves on the new function", () => {
+  const plans = [
+    { planId: "mem", status: "active", startDate: "2026-11-08", paymentIntentId: "pi_live", primary: true },
+    { planId: "other", status: "active", startDate: "2026-12-01", entryId: "other-1" },
+  ];
+  const cancelled = cancelOneMembership(plans, "legacy:mem:2026-11-08:pi_live:0");
+  assert.equal(cancelled.plans[0].status, "cancelled");
+  assert.equal(cancelled.plans[1].status, "active");
+  assert.equal(cancelOneMembership(plans, "legacy:mem:2026-11-08:0").plans[0].status, "cancelled");
+  assert.equal(cancelOneMembership(plans, "legacy:missing:2026-11-08::0"), null);
 });

@@ -1,0 +1,4 @@
+{"name":"legacy-payment","index":0,"key":"legacy:pkg-8:2026-12-01:0","entry":{"planId":"pkg-8","status":"active","startDate":"2026-12-01","paymentIntentId":"pi_123","primary":true,"maxSessionsOverride":8}}
+{"name":"legacy-no-payment","index":0,"key":"legacy:pkg-8:2026-12-01:0","entry":{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true,"maxSessionsOverride":8}}
+{"name":"legacy-no-start","index":0,"key":"legacy:pkg-8::0","entry":{"planId":"pkg-8","status":"active","startDate":"","paymentIntentId":"pi_nostart","primary":true,"maxSessionsOverride":8}}
+{"name":"entry-id","index":0,"key":"purchase-1","entry":{"planId":"pkg-8","status":"active","startDate":"2026-12-01","entryId":"purchase-1","paymentIntentId":"pi_999","primary":true,"maxSessionsOverride":8}}
