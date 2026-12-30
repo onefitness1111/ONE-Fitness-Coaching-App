@@ -94,6 +94,7 @@ public struct ExercisePrescription: Codable, Equatable, Identifiable, Sendable {
     public var rounds: Int?
     public var boxingDrill: Bool
     public var equipment: [String]
+    public var swappedIn: Bool
 
     public init(
         id: String,
@@ -109,7 +110,8 @@ public struct ExercisePrescription: Codable, Equatable, Identifiable, Sendable {
         supersetId: String? = nil,
         rounds: Int? = nil,
         boxingDrill: Bool = false,
-        equipment: [String] = []
+        equipment: [String] = [],
+        swappedIn: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -125,6 +127,7 @@ public struct ExercisePrescription: Codable, Equatable, Identifiable, Sendable {
         self.rounds = rounds
         self.boxingDrill = boxingDrill
         self.equipment = equipment
+        self.swappedIn = swappedIn
     }
 
     public var isUnilateral: Bool {

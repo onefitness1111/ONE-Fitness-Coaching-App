@@ -282,7 +282,67 @@ public enum WorkoutRules {
         return next
     }
 
+    /// Phone `getLastSetData`: exact exercise name, same day id, newest log first.
+    /// A different day does not borrow this value. Name match is case-sensitive,
+    /// matching the iPhone logger.
+    public static func lastSetOnDay(
+        logs: [WorkoutLogEntry],
+        exerciseName: String,
+        setNum: Int,
+        dayId: String?
+    ) -> LastPerformance? {
+        // Phone stores logs oldest first and reverses them. Sort newest first
+        // so a newest-first export still yields the same latest completed set.
+        var ordered = logs.sorted { a, b in
+            let left = a.loggedAt ?? a.date
+            let right = b.loggedAt ?? b.date
+            if left != right { return left > right }
+            return a.date > b.date
+        }
+        if let dayId {
+            ordered = ordered.filter { $0.dayId == dayId }
+        }
+        for log in ordered {
+            guard let exercise = log.exercises.first(where: { $0.name == exerciseName }) else { continue }
+            guard let set = exercise.sets.first(where: { $0.setNum == setNum && $0.completed }) else { continue }
+            return LastPerformance(
+                reps: set.completedReps,
+                weight: set.completedWeight,
+                time: set.completedTime,
+                distance: set.completedDistance
+            )
+        }
+        return nil
+    }
+
+    /// Same choice the iPhone set grid makes.
+    /// A row that stayed on this day uses that day's own log, by exact name.
+    /// A swapped-in row uses library id, then name, across every program and day.
+    public static func previousPerformance(
+        logs: [WorkoutLogEntry],
+        exercise: ExercisePrescription,
+        setNum: Int,
+        dayId: String?
+    ) -> LastPerformance? {
+        if exercise.swappedIn {
+            return lastTimeFor(
+                logs: logs,
+                exerciseName: exercise.name,
+                setNum: setNum,
+                exerciseId: exercise.exerciseId
+            )
+        }
+        return lastSetOnDay(
+            logs: logs,
+            exerciseName: exercise.name,
+            setNum: setNum,
+            dayId: dayId
+        )
+    }
+
     /// Last completed performance of this exercise and set, newest log first.
+    /// Library id wins when both sides have one. Otherwise the same name,
+    /// ignoring capitals and extra spaces. Searches every program and day.
     public static func lastTimeFor(
         logs: [WorkoutLogEntry],
         exerciseName: String,

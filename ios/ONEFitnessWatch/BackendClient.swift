@@ -33,6 +33,57 @@ final class BackendClient {
         )
     }
 
+    /// Same RPC the iPhone uses, so a watch-saved workout appears in phone history.
+    func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws {
+        var request = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/append_workout_log"))
+        request.httpMethod = "POST"
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let payload: [String: Any] = [
+            "p_client": clientId,
+            "p_entry": workoutLogJSON(entry),
+        ]
+        request.httpBody = try JSONSerialization.data(withJSONObject: payload)
+        _ = try await URLSession.shared.data(for: request)
+    }
+
+    func workoutLogJSON(_ entry: WorkoutLogEntry) -> [String: Any] {
+        var json: [String: Any] = [
+            "id": entry.id,
+            "date": entry.date,
+            "programId": entry.programId,
+            "programName": entry.programName,
+            "dayId": entry.dayId,
+            "dayTitle": entry.dayTitle,
+            "loggedBy": entry.loggedBy,
+            "exercises": entry.exercises.map { exercise -> [String: Any] in
+                var row: [String: Any] = [
+                    "name": exercise.name,
+                    "sets": exercise.sets.map { set -> [String: Any] in
+                        var item: [String: Any] = [
+                            "setNum": set.setNum,
+                            "targetReps": set.targetReps,
+                            "completed": set.completed,
+                        ]
+                        if let reps = set.completedReps { item["completedReps"] = reps }
+                        if let weight = set.completedWeight { item["completedWeight"] = weight }
+                        if let time = set.completedTime { item["completedTime"] = time }
+                        if let distance = set.completedDistance { item["completedDistance"] = distance }
+                        return item
+                    },
+                ]
+                if let exerciseId = exercise.exerciseId { row["exerciseId"] = exerciseId }
+                if let planned = exercise.roundsPlanned { row["roundsPlanned"] = planned }
+                if let done = exercise.roundsCompleted { row["roundsCompleted"] = done }
+                return row
+            },
+        ]
+        if let loggedAt = entry.loggedAt { json["loggedAt"] = loggedAt }
+        if let duration = entry.durationMin { json["durationMin"] = duration }
+        return json
+    }
+
     func flush(ops: [OutboxOp], accessToken: String) async throws {
         for op in ops {
             var request = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/upsert_live_set"))

@@ -200,11 +200,35 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func confirmFinish(early: Bool) {
-        if engine.finish(early: early, heartRate: heartRate, calories: calories) != nil {
+        if let entry = engine.finish(early: early, heartRate: heartRate, calories: calories) {
+            history.removeAll { $0.id == entry.id }
+            history.insert(entry, at: 0)
+            persistPrograms()
             HealthWorkoutController.shared.end(attemptId: engine.attempt?.id ?? "")
             persist()
             WatchConnectivityBridge.shared.sendSession()
+            saveFinishedWorkout(entry)
             haptic(.success)
+        }
+    }
+
+    private func saveFinishedWorkout(_ entry: WorkoutLogEntry) {
+        guard !sampleData, !testAccountData else { return }
+        guard let token = KeychainStore.read(account: "access"), !clientId.isEmpty else {
+            syncStatus = .pendingSync
+            return
+        }
+        Task {
+            do {
+                try await BackendClient.shared.appendWorkoutLog(
+                    clientId: clientId,
+                    entry: entry,
+                    accessToken: token
+                )
+                syncStatus = .synced
+            } catch {
+                syncStatus = .pendingSync
+            }
         }
     }
 
@@ -383,7 +407,12 @@ final class WatchSessionStore: ObservableObject {
             )
         }()
         let historyRecall = exercise.flatMap {
-            WorkoutRules.lastTimeFor(logs: history, exerciseName: $0.name, setNum: 1, exerciseId: $0.exerciseId)
+            WorkoutRules.previousPerformance(
+                logs: history,
+                exercise: $0,
+                setNum: 1,
+                dayId: engine.day?.id
+            )
         } != nil
         let previousRecall = (exercise != nil && engine.setNum > 1)
             ? (engine.logged[exercise!.id]?[engine.setNum - 1]?.completed == true)
@@ -644,14 +673,30 @@ final class WatchSessionStore: ObservableObject {
             start(program: program, day: day)
             beginEdit("reps")
             tips.replay(.crownReps)
+        case "recall-bench":
+            start(program: program, day: day)
+            if let index = day.exercises.firstIndex(where: { $0.name == "Barbell flat bench press" }) {
+                engine.swipeToExercise(index)
+            }
+            _ = engine.recall(field: "weight")
+            _ = engine.recall(field: "reps")
+        case "recall-row":
+            if let pull = program.programDays.first(where: { $0.exercises.contains(where: { $0.name == "Barbell bent-over row" }) }) {
+                start(program: program, day: pull)
+                if let index = pull.exercises.firstIndex(where: { $0.name == "Barbell bent-over row" }) {
+                    engine.swipeToExercise(index)
+                }
+                _ = engine.recall(field: "reps")
+                _ = engine.recall(field: "weight")
+            }
         case "tip-hold":
             start(program: program, day: day)
             if let index = day.exercises.firstIndex(where: { exercise in
-                WorkoutRules.lastTimeFor(
+                WorkoutRules.previousPerformance(
                     logs: history,
-                    exerciseName: exercise.name,
+                    exercise: exercise,
                     setNum: 1,
-                    exerciseId: exercise.exerciseId
+                    dayId: day.id
                 ) != nil
             }) {
                 engine.swipeToExercise(index)

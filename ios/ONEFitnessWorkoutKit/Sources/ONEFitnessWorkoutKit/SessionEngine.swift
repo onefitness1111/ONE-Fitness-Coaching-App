@@ -208,11 +208,11 @@ public final class SessionEngine: @unchecked Sendable {
         guard let exercise = currentExercise else { return false }
         let recalled: LastPerformance?
         if setNum <= 1 {
-            recalled = WorkoutRules.lastTimeFor(
+            recalled = WorkoutRules.previousPerformance(
                 logs: history,
-                exerciseName: exercise.name,
+                exercise: exercise,
                 setNum: 1,
-                exerciseId: exercise.exerciseId
+                dayId: day?.id
             )
         } else if let previous = logged[exercise.id]?[setNum - 1], previous.completed {
             recalled = LastPerformance(
@@ -248,11 +248,11 @@ public final class SessionEngine: @unchecked Sendable {
         guard let exercise = currentExercise else { return nil }
         if let draft = currentDraft().reps { return draft }
         if setNum <= 1 {
-            return WorkoutRules.lastTimeFor(
+            return WorkoutRules.previousPerformance(
                 logs: history,
-                exerciseName: exercise.name,
+                exercise: exercise,
                 setNum: 1,
-                exerciseId: exercise.exerciseId
+                dayId: day?.id
             )?.reps ?? (exercise.reps > 0 ? exercise.reps : nil)
         }
         return logged[exercise.id]?[setNum - 1]?.completedReps ?? (exercise.reps > 0 ? exercise.reps : nil)
@@ -262,11 +262,11 @@ public final class SessionEngine: @unchecked Sendable {
         guard let exercise = currentExercise else { return nil }
         if let draft = currentDraft().weightLbs { return draft }
         if setNum <= 1 {
-            if let last = WorkoutRules.lastTimeFor(
+            if let last = WorkoutRules.previousPerformance(
                 logs: history,
-                exerciseName: exercise.name,
+                exercise: exercise,
                 setNum: 1,
-                exerciseId: exercise.exerciseId
+                dayId: day?.id
             )?.weight, last > 0 {
                 return last
             }
@@ -274,6 +274,14 @@ public final class SessionEngine: @unchecked Sendable {
         }
         if let previous = logged[exercise.id]?[setNum - 1]?.completedWeight, previous > 0 {
             return previous
+        }
+        if let last = WorkoutRules.previousPerformance(
+            logs: history,
+            exercise: exercise,
+            setNum: setNum,
+            dayId: day?.id
+        )?.weight, last > 0 {
+            return last
         }
         return WorkoutRules.parseTargetWeight(exercise.weight)
     }

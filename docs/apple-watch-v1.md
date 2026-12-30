@@ -34,6 +34,15 @@ The Xcode project currently signs with team `F8PFG9JGKF`. The standing instructi
 - Optional later: persist unilateral side values on the server. V1 keeps side values on the watch and writes the completed set's canonical reps and weight through the existing live-set fields.
 - Do not apply anything to live Supabase `rivhgutksyddeckieknc` until you approve.
 
+## History matching
+
+The watch reads the same `client_records.data.workoutLogs` list the iPhone reads.
+
+- A row that stayed on the day uses the phone `getLastSetData` rule: exact exercise name, same day id, completed set, newest log first. It does not match by prescription id. A previous program whose day id changed does not fill that row.
+- A swapped-in row uses the phone `lastTimeFor` rule: library exercise id first, otherwise the same name ignoring capitals and extra spaces, across every program and day.
+- Saved weights stay canonical total pounds and display with the `lbs` label. Unit settings only convert a newly typed entry.
+- A finished watch workout is written with `append_workout_log`, the same RPC the phone uses, so the phone history can show it. Live sets use `upsert_live_set` during the session.
+
 ## Contextual tips
 
 First-use tips appear only when the matching action is first relevant. They never log a set, change an input, or pause rest, boxing, or a timed clock. Dismissed tips stay dismissed. Help can replay one tip or reset all of them. A synced tip appears only after the backend confirms the save.

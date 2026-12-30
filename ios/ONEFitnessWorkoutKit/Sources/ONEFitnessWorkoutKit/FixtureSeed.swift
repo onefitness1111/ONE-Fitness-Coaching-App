@@ -102,7 +102,8 @@ public struct FixtureSeed: Sendable {
                 supersetId: string(ex["supersetId"]),
                 rounds: int(ex["rounds"]),
                 boxingDrill: (ex["boxingDrill"] as? Bool) ?? false,
-                equipment: equipment(from: ex)
+                equipment: equipment(from: ex),
+                swappedIn: (ex["swappedIn"] as? Bool) ?? false
             )
         }
         return ProgramDay(
