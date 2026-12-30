@@ -162,7 +162,7 @@ begin
   select data into row_data from public.client_records where profile_id = p_client for update;
   if row_data is null then
     insert into public.client_records (profile_id, data)
-    values (p_client, jsonb_build_object('workoutLogs', jsonb_build_array(p_entry)));
+    values (p_client, jsonb_build_object('workoutLogs', jsonb_build_array(p_entry - 'watchShared')));
     return;
   end if;
 
@@ -174,18 +174,19 @@ begin
   for i in 0 .. jsonb_array_length(logs) - 1 loop
     if logs->i->>'id' = entry_id then
       existing := logs->i;
-      if coalesce(p_entry->>'watchShared', '') in ('true', 't')
-         or coalesce(existing->>'watchShared', '') in ('true', 't') then
-        logs := jsonb_set(logs, array[i::text], public.merge_workout_log(existing, p_entry));
+      -- Merge only a finish-time save. A later edit omits the flag and replaces,
+      -- even when the stored log was finished from a watch.
+      if coalesce(p_entry->>'watchShared', '') in ('true', 't') then
+        logs := jsonb_set(logs, array[i::text], public.merge_workout_log(existing, p_entry) - 'watchShared');
       else
-        logs := jsonb_set(logs, array[i::text], p_entry);
+        logs := jsonb_set(logs, array[i::text], p_entry - 'watchShared');
       end if;
       found := true;
       exit;
     end if;
   end loop;
   if not found then
-    logs := logs || jsonb_build_array(p_entry);
+    logs := logs || jsonb_build_array(p_entry - 'watchShared');
   end if;
   update public.client_records
      set data = jsonb_set(row_data, '{workoutLogs}', logs, true)
@@ -376,8 +377,7 @@ begin
     end if;
   end loop;
   merged := jsonb_set(merged, '{exercises}', out_ex);
-  merged := jsonb_set(merged, '{watchShared}', 'true'::jsonb, true);
-  return merged;
+  return merged - 'watchShared';
 end;
 $$;
 

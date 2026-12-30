@@ -46,9 +46,15 @@ WorkoutLogEntry mergeWatchLogs(WorkoutLogEntry older, WorkoutLogEntry newer) {
     coachCommentAt: newer.coachCommentAt ?? older.coachCommentAt,
     swaps: newer.swaps.isNotEmpty ? newer.swaps : older.swaps,
     durationMin: newer.durationMin ?? older.durationMin,
-    watchShared: true,
   );
 }
+
+/// Finish-time saves of a watch-shared attempt merge. Later edits replace.
+bool shouldMergeWatchFinish(WorkoutLogEntry incoming) => incoming.watchShared;
+
+/// A later edit of a saved log replaces it, even if that log was finished
+/// from a watch-shared attempt.
+WorkoutLogEntry replaceSavedLog(WorkoutLogEntry edited) => edited;
 
 LoggedExercise _mergeExercise(LoggedExercise older, LoggedExercise newer) {
   final byNum = {for (final set in older.sets) set.setNum: set};

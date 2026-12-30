@@ -1645,8 +1645,26 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
 
   int _roundsDone(ExercisePrescription ex) => _roundsCompleted[ex.id] ?? 0;
 
+  bool get _watchSharedAttempt =>
+      _attemptId.isNotEmpty &&
+      (WatchHandoff.instance.attemptId == _attemptId ||
+          WatchHandoff.instance.endedAttemptId == _attemptId);
+
   Future<void> _saveSession(SavedProgram prog, ProgramDay day) async {
-    await _live?.reconcile();
+    final watchShared = _watchSharedAttempt;
+    if (watchShared) {
+      if (_saving) return;
+      setState(() {
+        _saving = true;
+        _saveFailed = false;
+      });
+      try {
+        await _live?.reconcile().timeout(const Duration(seconds: 3));
+      } catch (_) {
+        // A slow live read must not block the finish. Local drafts still save.
+      }
+      if (!mounted) return;
+    }
     final exercises = day.exercises.map((raw) {
       final ex = _shown(raw);
       final sets = List.generate(ex.sets > 0 ? ex.sets : 3, (i) {
@@ -1662,7 +1680,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
           completedWeight: weight,
           completedTime: d?.time,
           completedDistance: d?.distance,
-          setLoggedAt: _stampFor(ex, setNum),
+          setLoggedAt: watchShared ? _stampFor(ex, setNum) : null,
           completed: setIsValidCompletion(
             kind: kind,
             reps: d?.reps,
@@ -1696,6 +1714,9 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       exercises: exercises,
     );
     if (!workoutLogHasCompletedWork(draft)) {
+      if (watchShared && mounted) {
+        setState(() => _saving = false);
+      }
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -1724,9 +1745,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       loggedBy: widget.loggedBy,
       loggedByName: widget.loggedByName,
       durationMin: loggedDurationMinutes(_openedAt),
-      watchShared: _attemptId.isNotEmpty &&
-          (WatchHandoff.instance.attemptId == _attemptId ||
-              WatchHandoff.instance.endedAttemptId == _attemptId),
+      watchShared: watchShared,
       swaps: [
         for (final raw in day.exercises)
           if (_swaps[raw.id] case final swap?)
@@ -1739,10 +1758,12 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       ],
     );
 
-    setState(() {
-      _saving = true;
-      _saveFailed = false;
-    });
+    if (!watchShared) {
+      setState(() {
+        _saving = true;
+        _saveFailed = false;
+      });
+    }
     try {
       await widget.onSave(entry);
     } catch (e) {

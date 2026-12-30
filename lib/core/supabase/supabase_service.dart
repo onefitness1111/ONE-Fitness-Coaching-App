@@ -3916,25 +3916,28 @@ class SupabaseService {
     // Before the migration, append replaces the whole log. Merge on the
     // phone first so a watch-shared save cannot erase the other device.
     if (entry.watchShared) {
-      try {
-        final current = await loadClientRecord(profileId);
-        for (final log in current.workoutLogs) {
-          if (log.id == entry.id) {
-            toSave = mergeWatchLogs(log, entry);
-            break;
-          }
+      // A failed read must not fall through to a replace that drops the
+      // watch log. The logger keeps the draft and the save can be retried.
+      final current = await loadClientRecord(profileId);
+      for (final log in current.workoutLogs) {
+        if (log.id == entry.id) {
+          toSave = mergeWatchLogs(log, entry);
+          break;
         }
-      } catch (_) {}
+      }
     }
     try {
+      final payload = _workoutLogToJson(toSave);
+      // The finish flag is only a merge signal. It is not stored on the log.
+      if (entry.watchShared) payload["watchShared"] = true;
       await client.rpc("append_workout_log", params: {
         "p_client": profileId,
-        "p_entry": _workoutLogToJson(toSave),
+        "p_entry": payload,
       });
     } catch (_) {
       final current = await loadClientRecord(profileId);
       var saved = toSave;
-      if (toSave.watchShared) {
+      if (entry.watchShared) {
         for (final log in current.workoutLogs) {
           if (log.id == toSave.id) {
             saved = mergeWatchLogs(log, toSave);
@@ -3942,7 +3945,23 @@ class SupabaseService {
           }
         }
       }
-      final next = [...current.workoutLogs.where((l) => l.id != toSave.id), saved];
+      final stored = WorkoutLogEntry(
+        id: saved.id,
+        date: saved.date,
+        programId: saved.programId,
+        programName: saved.programName,
+        dayId: saved.dayId,
+        dayTitle: saved.dayTitle,
+        exercises: saved.exercises,
+        loggedAt: saved.loggedAt,
+        loggedBy: saved.loggedBy,
+        loggedByName: saved.loggedByName,
+        coachComment: saved.coachComment,
+        coachCommentAt: saved.coachCommentAt,
+        swaps: saved.swaps,
+        durationMin: saved.durationMin,
+      );
+      final next = [...current.workoutLogs.where((l) => l.id != toSave.id), stored];
       await updateClientWorkoutLogs(profileId, next);
     }
     // A client log counts for Progress Tracker and clears a quiet streak

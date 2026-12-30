@@ -98,6 +98,37 @@ void main() {
     expect(saved.exercises.single.sets[1].completedWeight, 145);
   });
 
+  test("a later edit replaces a watch-finished log", () {
+    final edited = _entry(
+      id: "attempt-1",
+      watchShared: false,
+      exercises: [
+        const LoggedExercise(
+          name: "Bench",
+          sets: [LoggedSet(setNum: 1, completed: true, completedReps: 5, completedWeight: 95)],
+        ),
+      ],
+    );
+    expect(shouldMergeWatchFinish(edited), isFalse);
+    final saved = replaceSavedLog(edited);
+    expect(saved.exercises.single.sets.single.completedReps, 5);
+    expect(saved.exercises.single.sets.length, 1);
+    expect(saved.watchShared, isFalse);
+  });
+
+  test("a finish-time save is the only append that merges", () {
+    final finish = _entry(
+      id: "attempt-1",
+      exercises: [
+        const LoggedExercise(
+          name: "Bench",
+          sets: [LoggedSet(setNum: 1, completed: false)],
+        ),
+      ],
+    );
+    expect(shouldMergeWatchFinish(finish), isTrue);
+  });
+
   test("no existing watch log saves the phone entry unchanged", () {
     final phone = _entry(
       id: "attempt-1",

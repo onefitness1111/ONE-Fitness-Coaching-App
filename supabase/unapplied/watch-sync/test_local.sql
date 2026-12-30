@@ -232,6 +232,46 @@ begin
   if rounds <> 4 then raise exception 'boxing rounds were not merged'; end if;
 end $$;
 
+-- A later deliberate edit omits the finish flag and replaces, even though
+-- the stored attempt was finished from a watch.
+select public.append_workout_log(
+  '11111111-1111-1111-1111-111111111111',
+  '{"id":"attempt-a","exercises":[{"name":"Bench","sets":[{"setNum":1,"completed":true,"completedReps":5,"completedWeight":95}]}]}'::jsonb
+);
+select public.append_workout_log(
+  '11111111-1111-1111-1111-111111111111',
+  '{"id":"box-a","exercises":[{"name":"Jab","roundsPlanned":15,"roundsCompleted":1,"sets":[]}]}'::jsonb
+);
+do $$
+declare
+  reps int;
+  set2 int;
+  rounds int;
+  flag text;
+begin
+  select (s->>'completedReps')::int into reps
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex,
+         jsonb_array_elements(ex->'sets') s
+   where log->>'id' = 'attempt-a' and ex->>'name' = 'Bench' and s->>'setNum' = '1';
+  select (s->>'completedReps')::int into set2
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex,
+         jsonb_array_elements(ex->'sets') s
+   where log->>'id' = 'attempt-a' and s->>'setNum' = '2';
+  select (ex->>'roundsCompleted')::int into rounds
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex
+   where log->>'id' = 'box-a';
+  select log->>'watchShared' into flag
+    from client_records, jsonb_array_elements(data->'workoutLogs') log
+   where log->>'id' = 'attempt-a';
+  if reps <> 5 then raise exception 'later correction was merged away'; end if;
+  if set2 is not null then raise exception 'later set deletion was undone'; end if;
+  if rounds <> 1 then raise exception 'later boxing edit was undone'; end if;
+  if flag is not null then raise exception 'watchShared stayed on the stored log'; end if;
+end $$;
+
 -- A save that is not watch-shared still replaces, so a coach deletion sticks.
 select public.append_workout_log(
   '11111111-1111-1111-1111-111111111111',
