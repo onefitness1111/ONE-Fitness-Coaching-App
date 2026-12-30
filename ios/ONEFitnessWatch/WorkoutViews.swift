@@ -38,7 +38,8 @@ struct ExerciseView: View {
                             .foregroundStyle(WatchTheme.mute)
                             .multilineTextAlignment(.center)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.7)
+                            .minimumScaleFactor(0.65)
+                            .padding(.horizontal, 28)
                             .frame(maxWidth: .infinity)
                     }
                     if engine.superSetCrownLabel != nil {
@@ -89,11 +90,11 @@ struct ExerciseView: View {
                 FieldEditor()
             } else if engine.currentExercise.map(WorkoutRules.logKind) == .boxing {
                 timedAndBoxingControls
+            } else if engine.restRunning || (engine.restRemaining ?? 0) > 0 {
+                EmptyView()
             } else {
                 fields
-                if !(engine.restRunning || (engine.restRemaining ?? 0) > 0) {
-                    WatchPrimaryButton(title: "LOG SET") { store.logSet() }
-                }
+                WatchPrimaryButton(title: "LOG SET") { store.logSet() }
                 if engine.lastUndo != nil {
                     Button("Undo Set") { store.undo() }
                         .font(WatchTheme.body(11))

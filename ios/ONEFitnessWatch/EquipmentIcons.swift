@@ -85,8 +85,12 @@ struct EquipmentGlyph: View {
             bar.addLine(to: CGPoint(x: size.width - 2, y: size.height * 0.5))
         }
         context.stroke(bar, with: .color(stroke), style: line)
-        for x in [size.width * 0.18, size.width * 0.82] {
-            let plate = Path(roundedRect: CGRect(x: x - 1.6, y: size.height * 0.22, width: 3.2, height: size.height * 0.56), cornerSize: CGSize(width: 1, height: 1))
+        for x in [size.width * 0.12, size.width * 0.78] {
+            let plate = Path(roundedRect: CGRect(x: x, y: size.height * 0.18, width: 2.6, height: size.height * 0.64), cornerSize: CGSize(width: 0.8, height: 0.8))
+            context.stroke(plate, with: .color(stroke), style: line)
+        }
+        for x in [size.width * 0.22, size.width * 0.70] {
+            let plate = Path(roundedRect: CGRect(x: x, y: size.height * 0.26, width: 2.2, height: size.height * 0.48), cornerSize: CGSize(width: 0.8, height: 0.8))
             context.stroke(plate, with: .color(stroke), style: line)
         }
     }
@@ -111,25 +115,32 @@ struct EquipmentGlyph: View {
     }
 
     private func drawBench(_ context: GraphicsContext, size: CGSize, stroke: Color, line: StrokeStyle) {
-        var pad = Path()
-        pad.move(to: CGPoint(x: 2, y: size.height * 0.42))
-        pad.addLine(to: CGPoint(x: size.width - 2, y: size.height * 0.42))
+        let pad = Path(roundedRect: CGRect(x: 1.5, y: size.height * 0.34, width: size.width - 3, height: size.height * 0.18), cornerSize: CGSize(width: 1.5, height: 1.5))
         context.stroke(pad, with: .color(stroke), style: line)
         var legs = Path()
-        legs.move(to: CGPoint(x: size.width * 0.22, y: size.height * 0.42))
-        legs.addLine(to: CGPoint(x: size.width * 0.18, y: size.height * 0.82))
-        legs.move(to: CGPoint(x: size.width * 0.78, y: size.height * 0.42))
-        legs.addLine(to: CGPoint(x: size.width * 0.82, y: size.height * 0.82))
+        legs.move(to: CGPoint(x: size.width * 0.22, y: size.height * 0.52))
+        legs.addLine(to: CGPoint(x: size.width * 0.18, y: size.height * 0.86))
+        legs.move(to: CGPoint(x: size.width * 0.78, y: size.height * 0.52))
+        legs.addLine(to: CGPoint(x: size.width * 0.82, y: size.height * 0.86))
+        legs.move(to: CGPoint(x: size.width * 0.12, y: size.height * 0.86))
+        legs.addLine(to: CGPoint(x: size.width * 0.28, y: size.height * 0.86))
+        legs.move(to: CGPoint(x: size.width * 0.72, y: size.height * 0.86))
+        legs.addLine(to: CGPoint(x: size.width * 0.88, y: size.height * 0.86))
         context.stroke(legs, with: .color(stroke), style: line)
     }
 
     private func drawCable(_ context: GraphicsContext, size: CGSize, stroke: Color, line: StrokeStyle) {
-        let tower = Path(roundedRect: CGRect(x: size.width * 0.18, y: 2, width: size.width * 0.28, height: size.height - 4), cornerSize: CGSize(width: 1.5, height: 1.5))
+        let tower = Path(roundedRect: CGRect(x: size.width * 0.12, y: 1.5, width: size.width * 0.34, height: size.height - 3), cornerSize: CGSize(width: 1.5, height: 1.5))
         context.stroke(tower, with: .color(stroke), style: line)
+        context.stroke(Path(ellipseIn: CGRect(x: size.width * 0.40, y: size.height * 0.16, width: 4.5, height: 4.5)), with: .color(stroke), style: line)
         var cable = Path()
-        cable.move(to: CGPoint(x: size.width * 0.46, y: size.height * 0.28))
-        cable.addLine(to: CGPoint(x: size.width * 0.82, y: size.height * 0.62))
+        cable.move(to: CGPoint(x: size.width * 0.52, y: size.height * 0.28))
+        cable.addLine(to: CGPoint(x: size.width * 0.84, y: size.height * 0.70))
         context.stroke(cable, with: .color(stroke), style: line)
+        var handle = Path()
+        handle.move(to: CGPoint(x: size.width * 0.74, y: size.height * 0.70))
+        handle.addLine(to: CGPoint(x: size.width * 0.94, y: size.height * 0.70))
+        context.stroke(handle, with: .color(stroke), style: line)
     }
 
     private func drawStep(_ context: GraphicsContext, size: CGSize, stroke: Color, line: StrokeStyle) {

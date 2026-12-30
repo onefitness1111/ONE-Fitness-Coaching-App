@@ -9,7 +9,6 @@ struct TipOverlay: View {
         ZStack(alignment: .topTrailing) {
             Color.black.opacity(0.82).ignoresSafeArea()
             VStack(spacing: 6) {
-                if let label = store.bannerLabel { SampleBanner(label: label) }
                 if tip.usesCrownDemo {
                     crownCopy
                 } else {

@@ -47,17 +47,6 @@ struct RootView: View {
                 if let tip = store.tips.current, tip.isFullScreen {
                     TipOverlay(tip: tip)
                 }
-                if let label = store.bannerLabel {
-                    VStack {
-                        Spacer()
-                        Text(label)
-                            .font(WatchTheme.body(6))
-                            .foregroundStyle(WatchTheme.warning.opacity(0.7))
-                            .padding(.bottom, 1)
-                    }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
             }
             .toolbar {
                 if store.showingWorkout {
