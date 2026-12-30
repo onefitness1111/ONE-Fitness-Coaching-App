@@ -570,6 +570,21 @@ public final class SessionEngine: @unchecked Sendable {
         openCurrentExerciseAtNextUnfinishedSet()
     }
 
+    public func applyAuthoritative(row: LiveSetRow, exerciseId: String) {
+        if let at = row.repsAt {
+            applyRemoteValue(exerciseId: exerciseId, setNum: row.setNum, field: "reps", number: row.repsCleared ? nil : row.reps, text: nil, at: at, force: true)
+        }
+        if let at = row.weightAt {
+            applyRemoteValue(exerciseId: exerciseId, setNum: row.setNum, field: "weight", number: row.weightCleared ? nil : row.weight, text: nil, at: at, force: true)
+        }
+        if let at = row.timeAt {
+            applyRemoteValue(exerciseId: exerciseId, setNum: row.setNum, field: "time", number: nil, text: row.timeCleared ? nil : row.timeText, at: at, force: true)
+        }
+        if let at = row.distanceAt {
+            applyRemoteValue(exerciseId: exerciseId, setNum: row.setNum, field: "distance", number: nil, text: row.distanceCleared ? nil : row.distanceText, at: at, force: true)
+        }
+    }
+
     public func applyRemote(exerciseId: String, setNum: Int, field: String, value: Double?, at: Date) {
         applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: value, text: nil, at: at)
     }
@@ -584,11 +599,14 @@ public final class SessionEngine: @unchecked Sendable {
         field: String,
         number: Double?,
         text: String?,
-        at: Date
+        at: Date,
+        force: Bool = false
     ) {
         let stampKey = "\(exerciseId)|\(setNum)|\(field)"
-        if let previous = remoteStamps[stampKey], at <= previous { return }
-        if let local = localStamps[stampKey], at <= local { return }
+        if !force {
+            if let previous = remoteStamps[stampKey], at <= previous { return }
+            if let local = localStamps[stampKey], at <= local { return }
+        }
         remoteStamps[stampKey] = at
         var sets = logged[exerciseId] ?? [:]
         var set = sets[setNum] ?? LoggedSet(setNum: setNum)

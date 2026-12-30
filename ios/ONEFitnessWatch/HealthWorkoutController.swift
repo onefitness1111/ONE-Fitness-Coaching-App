@@ -60,7 +60,8 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
             savingAttemptId = ""
             return
         }
-        if alreadySaved(id) {
+        let phoneSaved = UserDefaults.standard.bool(forKey: "hk-phone-saved-\(id)")
+        if !HealthDecision.shouldRecord(attemptId: id, alreadySaved: alreadySaved(id) ? [id] : [], phoneAlreadySaved: phoneSaved) {
             session?.end()
             return
         }

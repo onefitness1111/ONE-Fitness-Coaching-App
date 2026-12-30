@@ -6,7 +6,7 @@ This run does not change SQL authorization, attempt-joining, or capability logic
 
 Status values: `fixed`, `partial`, `deferred`, `unchanged`.
 
-The checklist was written before the fixes. Tests below exercise `SessionEngine`, `OutboxQueue`, `WatchSyncCoordinator`, `LiveReconcile`, `ProgramParser`, and `LiveLogOutbox`. `WatchSessionStore` and `BackendClient` still live in the watch app target, so package tests call the same production helpers the store uses rather than instantiating `WatchSessionStore` itself.
+`WatchSessionStore` now calls `WatchRuntime` for persist, restore, flush, start, phone start, account switch, and sign-out. Package tests instantiate `WatchRuntime` with injected storage, backend, clock, and HealthKit recorder. `WatchSessionStore` itself is still a UI wrapper and is not constructed in package tests.
 
 | ID | Bullet | Code | Test | Status |
 | --- | --- | --- | --- | --- |
