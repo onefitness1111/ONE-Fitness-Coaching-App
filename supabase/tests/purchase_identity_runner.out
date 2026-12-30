@@ -679,18 +679,18 @@ INSERT 0 1
 INSERT 0 1
 concurrency: both purchases kept their own write (a,b)
 compare-and-swap: stale plans list refused
-✔ changing nothing is not required to cancel one membership (7.263429ms)
-✔ cancelling the other membership leaves the primary (0.155844ms)
-✔ a legacy cancel key still matches after the entry id is stored (0.155774ms)
-✔ a key that matches no purchase is rejected (0.887609ms)
-✔ the deployed cancel key is still the entry id when one is stored (0.17254ms)
-✔ legacy slot subscription fallback stays on a membership (0.177759ms)
-✔ admin cancel bills the requested purchase and does not swallow Stripe failure (0.737684ms)
-✔ client cancel refuses a key that belongs to another plan (0.158117ms)
-✔ renewal checkout counts one purchase and keys payment by that purchase (0.16167ms)
-✔ alert delivery rechecks the flag and releases a failed push (0.101936ms)
-✔ patched renewal worker keeps catalog price and purchase-level payment lookup (0.132874ms)
-✔ a secondary package key does not resolve to the membership (0.211722ms)
+✔ changing nothing is not required to cancel one membership (7.303335ms)
+✔ cancelling the other membership leaves the primary (0.151876ms)
+✔ a legacy cancel key still matches after the entry id is stored (0.157175ms)
+✔ a key that matches no purchase is rejected (0.954425ms)
+✔ the deployed cancel key is still the entry id when one is stored (0.174918ms)
+✔ legacy slot subscription fallback stays on a membership (0.175761ms)
+✔ admin cancel bills the requested purchase and does not swallow Stripe failure (0.808348ms)
+✔ client cancel refuses a key that belongs to another plan (0.128767ms)
+✔ renewal checkout counts one purchase and keys payment by that purchase (0.160101ms)
+✔ alert delivery rechecks the flag and releases a failed push (0.094882ms)
+✔ patched renewal worker keeps catalog price and purchase-level payment lookup (0.118666ms)
+✔ a secondary package key does not resolve to the membership (0.203767ms)
 ℹ tests 12
 ℹ suites 0
 ℹ pass 12
@@ -698,5 +698,5 @@ compare-and-swap: stale plans list refused
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 60.162836
+ℹ duration_ms 59.90221
 handler contracts: passed
