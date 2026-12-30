@@ -28,6 +28,7 @@ import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/membership_utils.dart";
 import "../../../core/utils/package_expiry.dart";
 import "../../../core/widgets/expired_package_notice.dart";
+import "../../../core/widgets/package_end_date_line.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/merge_token_utils.dart";
 import "../../../core/utils/onboarding_utils.dart";
@@ -1562,7 +1563,7 @@ class _MembershipBanner extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          for (final l in lines)
+          for (final l in lines) ...[
             Padding(
               padding: EdgeInsets.only(top: l == lines.first ? 0 : 4),
               child: RichText(
@@ -1589,6 +1590,14 @@ class _MembershipBanner extends StatelessWidget {
                 ),
               ),
             ),
+            if (info is ClientInfo)
+              if (activePackageEndsAt(info as ClientInfo, l.plan) case final ends?)
+                PackageEndDateLine(
+                  endsAt: ends,
+                  sessionsLeft: sessionsRemainingBalance(info as ClientInfo, l.plan, bookings),
+                  padding: const EdgeInsets.only(top: 4),
+                ),
+          ],
         ],
       ),
     );
