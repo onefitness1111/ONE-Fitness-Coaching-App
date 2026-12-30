@@ -281,6 +281,7 @@ begin
         select 1 from public.live_day_runs
          where client_id = p_client and log_date = p_date and day_id = p_day
            and ended_at is not null and started_role in ('coach', 'owner')
+           and coalesce(trainer_id, started_by) = coach
            and (ended_at at time zone zone) >= booking_start
       ) then
         coach := null;
@@ -368,6 +369,8 @@ as $$
             and r.started_role in ('coach', 'owner')
             and coalesce(r.trainer_id, r.started_by) = auth.uid()
             and a.attempt_id = p_attempt
+            and a.opened_at <= coalesce(r.ended_at, now())
+            and (a.session_coach_id is null or a.session_coach_id = auth.uid())
             and (
               a.status = 'open'
               or (a.status = 'finished' and a.finished_at >= now() - interval '2 hours')

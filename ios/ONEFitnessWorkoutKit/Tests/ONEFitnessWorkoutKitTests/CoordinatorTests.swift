@@ -204,6 +204,34 @@ final class CoordinatorTests: XCTestCase {
         XCTAssertTrue(HTTPOutcome.classify(status: 429, body: "").shouldRetry)
     }
 
+    func testEarlyEmptyFlushReturnWakesTheNextWaiter() async {
+        let backend = ScriptedBackend()
+        backend.delay = 40_000_000
+        let flusher = OutboxFlusher()
+        var queue = OutboxQueue(clientId: "client-a")
+        queue.enqueue(op(set: 1))
+        let snapshot = queue
+        let finished = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                async let first = flusher.flush(queue: snapshot, accessToken: "t", backend: backend, includeAttempt: true)
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                async let second = flusher.flush(queue: snapshot, accessToken: "t", backend: backend, includeAttempt: true)
+                async let third = flusher.flush(queue: snapshot, accessToken: "t", backend: backend, includeAttempt: true)
+                _ = await (first, second, third)
+                return true
+            }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+                return false
+            }
+            let result = await group.next() ?? false
+            group.cancelAll()
+            return result
+        }
+        XCTAssertTrue(finished, "third waiter stayed suspended after an empty early return")
+        XCTAssertEqual(backend.ops, [1])
+    }
+
     func testOverlappingFlushSendsANewerOpInsteadOfAStaleReport() async {
         let backend = ScriptedBackend()
         backend.delay = 40_000_000

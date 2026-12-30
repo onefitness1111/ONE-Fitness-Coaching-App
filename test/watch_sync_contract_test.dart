@@ -50,6 +50,22 @@ void main() {
     expect(WatchSyncRequests.legacyLiveColumns.contains("time_text"), false);
   });
 
+  test("watch-shared PostgREST authorization and retry codes follow section 9", () {
+    // Captured from local PostgREST: HTTP 400
+    // {"code":"P0001","details":null,"hint":null,"message":"Not allowed."}
+    expect(
+      WatchSyncRequests.watchSharedAuthRejected(code: "P0001", message: "Not allowed."),
+      true,
+    );
+    expect(WatchSyncRequests.watchSharedTransient(code: "429", message: "Too Many Requests"), true);
+    expect(WatchSyncRequests.watchSharedTransient(code: "500", message: "upstream"), true);
+    expect(WatchSyncRequests.watchSharedTransient(code: "P0001", message: "Not allowed."), false);
+    expect(
+      WatchSyncRequests.watchSharedAuthRejected(code: "42501", message: "permission denied"),
+      true,
+    );
+  });
+
   test("only a missing function is a definitive capability miss", () {
     expect(WatchSyncRequests.missingCapability(code: "PGRST202", message: ""), true);
     expect(WatchSyncRequests.missingCapability(code: "42703", message: "column does not exist"), false);

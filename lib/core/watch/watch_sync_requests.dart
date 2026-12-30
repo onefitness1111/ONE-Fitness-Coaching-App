@@ -56,4 +56,21 @@ class WatchSyncRequests {
     final text = message ?? "";
     return code == "PGRST202" || text.contains("Could not find the function");
   }
+
+  /// Watch RPC authorization failures arrive as HTTP 400 / P0001, not 403.
+  static bool watchSharedAuthRejected({String? code, String? message}) {
+    final text = (message ?? "").toLowerCase();
+    return code == "P0001" || code == "42501" || text.contains("not allowed");
+  }
+
+  /// 429 and 5xx stay queued. PostgREST puts the HTTP status in [code]
+  /// when the body has no SQLSTATE.
+  static bool watchSharedTransient({String? code, String? message}) {
+    final status = int.tryParse(code ?? "");
+    if (status == 429 || (status != null && status >= 500 && status <= 599)) {
+      return true;
+    }
+    final text = (message ?? "").toLowerCase();
+    return text.contains("too many requests") || text.contains("upstream");
+  }
 }

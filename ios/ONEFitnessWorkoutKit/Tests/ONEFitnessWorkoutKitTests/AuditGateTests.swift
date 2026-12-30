@@ -9,6 +9,14 @@ final class AuditGateTests: XCTestCase {
         XCTAssertFalse(outcome.shouldQuarantine)
     }
 
+    func testWatchRPCAuthorization400IsHeldAside() {
+        let body = "{\"code\":\"P0001\",\"details\":null,\"hint\":null,\"message\":\"Not allowed.\"}"
+        let outcome = HTTPOutcome.classify(status: 400, body: body)
+        XCTAssertEqual(outcome, .forbidden)
+        XCTAssertTrue(outcome.shouldQuarantine)
+        XCTAssertFalse(outcome.shouldRetry)
+    }
+
     func testHTTP403IsForbiddenAndDoesNotBlockTheQueue() {
         let outcome = HTTPOutcome.classify(status: 403, body: "Not allowed")
         XCTAssertEqual(outcome, .forbidden)

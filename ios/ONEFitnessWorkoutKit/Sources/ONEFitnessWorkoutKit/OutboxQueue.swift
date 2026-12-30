@@ -145,6 +145,18 @@ public actor OutboxFlusher {
         self.sleep = sleep
     }
 
+    private func resumeNextWaiter(client: String) {
+        if var pending = waiters[client], !pending.isEmpty {
+            let next = pending.removeFirst()
+            waiters[client] = pending.isEmpty ? nil : pending
+            next.resume()
+        } else if let nextClient = waiters.keys.first, var nextWaiters = waiters[nextClient], !nextWaiters.isEmpty {
+            let next = nextWaiters.removeFirst()
+            waiters[nextClient] = nextWaiters.isEmpty ? nil : nextWaiters
+            next.resume()
+        }
+    }
+
     public static func backoffSeconds(attempt: Int) -> Double {
         min(32, pow(2.0, Double(max(0, attempt))))
     }
@@ -168,21 +180,14 @@ public actor OutboxFlusher {
                 pending.markFinishSent(ack.id, revision: ack.revision)
             }
             if pending.ops.isEmpty && pending.finishes.isEmpty {
+                resumeNextWaiter(client: client)
                 return (pending, lastReport)
             }
         }
         inFlightClient = client
         defer {
             inFlightClient = nil
-            if var pending = waiters[client], !pending.isEmpty {
-                let next = pending.removeFirst()
-                waiters[client] = pending.isEmpty ? nil : pending
-                next.resume()
-            } else if let nextClient = waiters.keys.first, var nextWaiters = waiters[nextClient], !nextWaiters.isEmpty {
-                let next = nextWaiters.removeFirst()
-                waiters[nextClient] = nextWaiters.isEmpty ? nil : nextWaiters
-                next.resume()
-            }
+            resumeNextWaiter(client: client)
         }
 
         var next = pending

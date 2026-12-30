@@ -158,6 +158,17 @@ class LiveLogOutbox {
           ops.removeAt(i);
           await _save();
         } catch (e) {
+          final watchShared = op["t"] == "set" && (op["attempt"] ?? "").toString().isNotEmpty;
+          if (watchShared && e is PostgrestException && WatchSyncRequests.watchSharedAuthRejected(code: e.code, message: e.message)) {
+            ops[i] = {...op, "held": true};
+            await _save();
+            i++;
+            continue;
+          }
+          if (watchShared && e is PostgrestException && WatchSyncRequests.watchSharedTransient(code: e.code, message: e.message)) {
+            failed = true;
+            break;
+          }
           if (_capabilityLost(e)) {
             final stillOn = await WatchSyncCapability.reprobe();
             if (!stillOn) {

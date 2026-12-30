@@ -161,7 +161,17 @@ def main():
             failed += 1
     if failed:
         raise SystemExit(f"{failed} contract checks failed")
-    print(f"client contract passed ({len(checks)} HTTP calls, {len(names)} extracted RPCs)")
+
+    other = token("44444444-4444-4444-4444-444444444444")
+    status, raw = call("/rpc/watch_upsert_coach_set", other, {
+        "p_client": "11111111-1111-1111-1111-111111111111", "p_date": TODAY, "p_day": "coach-day",
+        "p_program": "prog", "p_exercise": "Bench", "p_set": 1, "p_field": "reps", "p_value": 6,
+        "p_at": now, "p_attempt": "att-coach-contract", "p_text": None, "p_cleared": False,
+    })
+    print(f"[{status}] unrelated coach watch_upsert_coach_set => {raw[:160]}")
+    if status != 400 or "P0001" not in raw or "Not allowed" not in raw:
+        raise SystemExit(f"expected HTTP 400 / P0001 Not allowed, got {status} {raw}")
+    print(f"client contract passed ({len(checks) + 1} HTTP calls, {len(names)} extracted RPCs)")
 
 
 if __name__ == "__main__":

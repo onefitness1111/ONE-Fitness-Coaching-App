@@ -20,7 +20,8 @@ grant anon, authenticated, service_role to authenticator;
 grant usage on schema public to anon, authenticated, service_role;
 insert into public.profiles(id, role) values
   ('11111111-1111-1111-1111-111111111111', 'client'),
-  ('33333333-3333-3333-3333-333333333333', 'coach')
+  ('33333333-3333-3333-3333-333333333333', 'coach'),
+  ('44444444-4444-4444-4444-444444444444', 'coach')
 on conflict do nothing;
 insert into public.clients(profile_id) values ('11111111-1111-1111-1111-111111111111')
 on conflict do nothing;
