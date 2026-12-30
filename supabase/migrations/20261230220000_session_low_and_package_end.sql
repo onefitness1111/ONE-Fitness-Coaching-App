@@ -953,7 +953,7 @@ begin
       continue;
     end if;
 
-    if rec.plan_kind = 'package' then
+    if rec.plan_kind = 'package' and public.package_end_removal_is_on() then
       if left_n is not null and left_n = 0 then
         select max((b.date::timestamp + make_interval(mins => coalesce(b.slot_min, 0))) at time zone 'America/Los_Angeles')
           into last_future
@@ -1647,5 +1647,253 @@ create trigger trg_session_feature_flags
   on public.session_feature_flags
   for each row
   execute function public.trg_session_feature_flags();
+
+
+alter table public.session_feature_flags
+  add column if not exists package_end_removal_enabled boolean not null default false;
+alter table public.session_feature_flags
+  add column if not exists functions_base_url text;
+
+create or replace function public.package_end_removal_is_on()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select coalesce((select package_end_removal_enabled from public.session_feature_flags where id), false);
+$$;
+revoke all on function public.package_end_removal_is_on() from public, anon, authenticated;
+grant execute on function public.package_end_removal_is_on() to service_role;
+
+create table if not exists public.session_alert_deliveries (
+  client_id uuid not null,
+  entry_key text not null,
+  cycle_key text not null,
+  threshold text not null,
+  channel text not null,
+  recipient_id uuid not null,
+  status text not null default 'claimed',
+  claimed_at timestamptz not null default now(),
+  sent_at timestamptz,
+  last_error text,
+  primary key (client_id, entry_key, cycle_key, threshold, channel, recipient_id),
+  constraint session_alert_deliveries_status check (status in ('claimed', 'sent', 'retry'))
+);
+alter table public.session_alert_deliveries enable row level security;
+revoke all on table public.session_alert_deliveries from public, anon, authenticated;
+grant all on table public.session_alert_deliveries to service_role;
+
+create or replace function public.claim_session_alert_delivery(
+  p_client uuid, p_entry text, p_cycle text, p_threshold text, p_channel text, p_recipient uuid
+) returns boolean
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  claimed text;
+begin
+  insert into public.session_alert_deliveries (client_id, entry_key, cycle_key, threshold, channel, recipient_id, status)
+  values (p_client, p_entry, p_cycle, p_threshold, p_channel, p_recipient, 'claimed')
+  on conflict do nothing;
+  if found then
+    return true;
+  end if;
+  update public.session_alert_deliveries
+     set status = 'claimed', claimed_at = now(), last_error = null
+   where client_id = p_client and entry_key = p_entry and cycle_key = p_cycle
+     and threshold = p_threshold and channel = p_channel and recipient_id = p_recipient
+     and status = 'retry'
+  returning status into claimed;
+  return claimed is not null;
+end;
+$$;
+revoke all on function public.claim_session_alert_delivery(uuid, text, text, text, text, uuid) from public, anon, authenticated;
+grant execute on function public.claim_session_alert_delivery(uuid, text, text, text, text, uuid) to service_role;
+
+create or replace function public.end_package_purchase(p_client uuid, p_key text)
+returns boolean
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+  idx integer;
+  held jsonb;
+  remaining integer;
+  pending integer;
+  kind text;
+  stamp text := to_char(timezone('America/Los_Angeles', now()), 'YYYY-MM-DD"T"HH24:MI:SS');
+begin
+  if not public.package_end_removal_is_on() then
+    return false;
+  end if;
+  select c.plans into v_plans from public.clients c where c.profile_id = p_client for update;
+  idx := public.resolve_client_purchase_index(p_client, p_key);
+  if idx is null then
+    idx := public.resolve_purchase_index(v_plans, p_key);
+  end if;
+  if idx is null then
+    return false;
+  end if;
+  held := v_plans -> idx;
+  select coalesce(p.data->>'kind', '') into kind from public.membership_plans p where p.id = held->>'planId';
+  if kind is distinct from 'package' or coalesce(held->>'status', '') is distinct from 'active' then
+    return false;
+  end if;
+  if public.session_entry_bank_processing(p_client, held) then
+    return false;
+  end if;
+  select c.sessions_left into remaining
+  from public.session_entry_counts(p_client) c
+  where c.entry_key = public.package_entry_match_key(held, idx);
+  if remaining is null or remaining > 0 then
+    return false;
+  end if;
+  select count(*) into pending
+  from public.package_booking_entries a
+  join public.bookings b on b.id = a.booking_id
+  where a.client_id = p_client
+    and (a.entry_key = public.package_entry_match_key(held, idx) or a.entry_key = p_key)
+    and b.cancelled_at is null
+    and coalesce(b.attendance_status, '') not in ('checked-in', 'no-show', 'early-cancel', 'late-cancel');
+  if pending > 0 then
+    return false;
+  end if;
+  perform public.patch_plan_entry(
+    p_client,
+    public.package_entry_match_key(held, idx),
+    jsonb_build_object('status', 'ended', 'endedAt', stamp, 'primary', false),
+    array['primary']
+  );
+  return true;
+end;
+$$;
+revoke all on function public.end_package_purchase(uuid, text) from public, anon, authenticated;
+grant execute on function public.end_package_purchase(uuid, text) to service_role;
+
+create or replace function public.apply_due_package_ends()
+returns integer
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  s record;
+  n integer := 0;
+begin
+  if not public.package_end_removal_is_on() then
+    return 0;
+  end if;
+  for s in
+    select * from public.package_end_schedules
+    where ended_at is null and cancelled_at is null and ends_at <= now()
+  loop
+    begin
+      perform 1 from public.clients where profile_id = s.client_id for update;
+      if public.end_package_purchase(s.client_id, s.entry_key) then
+        perform public.promote_after_package_end(s.client_id);
+        update public.package_end_schedules set ended_at = now()
+         where client_id = s.client_id and entry_key = s.entry_key and ended_at is null;
+        update public.client_notices set dismissed_at = now()
+         where client_id = s.client_id and entry_key = s.entry_key
+           and kind = 'package_used_up' and dismissed_at is null;
+        n := n + 1;
+      end if;
+    exception when others then
+      raise warning 'package end skipped: %', sqlerrm;
+    end;
+  end loop;
+  return n;
+end;
+$$;
+
+create or replace function public.promote_after_package_end(p_client uuid)
+returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+  slot text;
+  slot_sub text;
+  winner integer := -1;
+  i integer;
+  n integer;
+  elem jsonb;
+  next_plans jsonb := '[]'::jsonb;
+  billed_plan text;
+begin
+  select c.plans, c.membership_plan_id, c.stripe_subscription_id
+    into v_plans, slot, slot_sub
+  from public.clients c where c.profile_id = p_client for update;
+  if v_plans is null or jsonb_typeof(v_plans) <> 'array' then
+    return;
+  end if;
+  n := jsonb_array_length(v_plans);
+  -- Billing slot stays on the purchase that owns the live subscription.
+  if slot_sub is not null then
+    select billed->>'planId' into billed_plan
+    from jsonb_array_elements(v_plans) billed
+    where billed->>'subscriptionId' = slot_sub
+      and coalesce(billed->>'status', '') = 'active'
+    limit 1;
+  end if;
+  for i in 0 .. n - 1 loop
+    elem := v_plans -> i;
+    if coalesce(elem->>'status', '') = 'active' and winner < 0 then
+      winner := i;
+    end if;
+  end loop;
+  for i in 0 .. n - 1 loop
+    elem := v_plans -> i;
+    if i = winner then
+      elem := elem || jsonb_build_object('primary', true);
+    else
+      elem := elem - 'primary';
+    end if;
+    next_plans := next_plans || jsonb_build_array(elem);
+  end loop;
+  update public.clients
+     set plans = next_plans,
+         membership_plan_id = coalesce(billed_plan, case when winner >= 0 then next_plans -> winner ->> 'planId' else null end),
+         stripe_subscription_id = case
+           when slot_sub is not null and billed_plan is null then null
+           else stripe_subscription_id
+         end
+   where profile_id = p_client;
+end;
+$$;
+
+-- Schedule the alert worker only for this database's own functions URL.
+do $$
+declare
+  existing bigint;
+  base text;
+begin
+  select nullif(btrim(functions_base_url), '') into base from public.session_feature_flags where id;
+  if exists (select 1 from pg_extension where extname = 'pg_cron') then
+    select jobid into existing from cron.job where jobname = 'session-low-alerts';
+    if existing is not null then
+      perform cron.unschedule(existing);
+    end if;
+  end if;
+  if base is null then
+    raise notice 'session-low-alerts was not scheduled because functions_base_url is empty.';
+    return;
+  end if;
+  if exists (select 1 from pg_extension where extname = 'pg_cron')
+     and exists (select 1 from pg_extension where extname = 'pg_net') then
+    perform cron.schedule(
+      'session-low-alerts',
+      '7 * * * *',
+      format($cron$select net.http_post(url := %L, headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',(select public.cron_vault_secret())), body := '{}'::jsonb, timeout_milliseconds := 120000);$cron$,
+        base || '/functions/v1/session-low-alerts')
+    );
+  end if;
+end $$;
 
 notify pgrst, 'reload schema';

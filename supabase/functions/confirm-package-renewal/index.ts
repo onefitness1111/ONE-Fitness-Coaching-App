@@ -86,6 +86,7 @@ serve(async (req) => {
       kind: "package_confirmed",
       plan_id: meta.plan_id || "",
       enrollment_start: meta.enrollment_start || null,
+      entry_key: meta.renewal_entry_key || "",
       title,
       body,
     });

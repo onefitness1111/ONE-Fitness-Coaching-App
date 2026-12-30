@@ -396,6 +396,7 @@ serve(async (req) => {
       ...(renewalOfferName ? {
         renewal_offer: renewalOfferName,
         enrollment_start: renewalStart,
+        renewal_entry_key: heldKey,
         renewal_key: renewalKey || "",
         ...(renewalOfferName === "discount" && renewalConfig ? { renewal_percent: String(renewalConfig.percent) } : {}),
       } : {}),

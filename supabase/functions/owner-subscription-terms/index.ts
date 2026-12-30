@@ -133,8 +133,12 @@ serve(async (req) => {
             listPriceCents: planPriceCents,
           });
           if (applied.updated) {
-            const { error: planErr } = await admin.from("clients").update({ plans: applied.plans }).eq("profile_id", clientId);
-            if (planErr) console.error("owner-subscription-terms: could not store the agreed price:", planErr.message);
+            const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+            try {
+              await replacePlansLocked(admin, clientId, fresh?.plans ?? [], applied.plans, null);
+            } catch (planErr) {
+              console.error("owner-subscription-terms: could not store the agreed price:", planErr instanceof Error ? planErr.message : String(planErr));
+            }
           }
         }
       }

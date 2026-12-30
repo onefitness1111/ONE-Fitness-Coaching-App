@@ -82,7 +82,11 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
         entryKey: notice.entryKey,
       );
       if (!mounted) return;
-      setState(() => _notices = _notices.where((n) => n.entryKey != notice.entryKey || n.kind != notice.kind || n.planId != notice.planId).toList());
+      setState(() => _notices = _notices.where((n) =>
+          n.entryKey != notice.entryKey ||
+          n.kind != notice.kind ||
+          n.planId != notice.planId ||
+          n.enrollmentStart != notice.enrollmentStart).toList());
     } catch (_) {
       if (mounted) setState(() => _error = "Couldn't close that reminder.");
     } finally {

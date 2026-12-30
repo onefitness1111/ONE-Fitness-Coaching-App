@@ -96,35 +96,33 @@ export async function handleAdminCancel(req: Request): Promise<Response> {
     const located = typeof entryId === "string" && entryId
       ? resolvePurchase(clientRow.plans, entryId)
       : null;
-    if (typeof entryId === "string" && entryId && !located) {
+    if (typeof entryId === "string" && entryId && (!located || located.entry?.status !== "active")) {
       return json({ error: "That membership was not found." }, 400);
     }
-    const targetPlanId = located?.entry?.planId || clientRow.membership_plan_id;
-    const resolvedSub = located
-      ? await purchaseSubscriptionId(admin, clientId, membershipEntryKey(located.entry, located.index))
-      : undefined;
-    // Before the identity migration, a purchase with its own subscriptionId
-    // is billed on that id. The slot subscription is used only when the
-    // requested purchase is the slot purchase and has no subscription of its own.
-    const subId = resolvedSub !== undefined
+    const slotActives = (Array.isArray(clientRow.plans) ? clientRow.plans : [])
+      .filter((entry: { planId?: string; status?: string }) => entry?.planId === clientRow.membership_plan_id && entry?.status === "active");
+    if (!located && slotActives.length !== 1) {
+      return json({ error: "Name the purchase to cancel." }, 400);
+    }
+    const target = located ?? { entry: slotActives[0], index: (clientRow.plans as any[]).indexOf(slotActives[0]) };
+    const targetPlanId = target.entry?.planId || clientRow.membership_plan_id;
+    const resolvedSub = await purchaseSubscriptionId(admin, clientId, membershipEntryKey(target.entry, target.index));
+    const ownsSlot = target.entry?.planId === clientRow.membership_plan_id
+      && slotActives.length === 1
+      && !(Array.isArray(clientRow.plans) ? clientRow.plans : []).some((entry: { subscriptionId?: string }) => entry?.subscriptionId && entry.subscriptionId === clientRow.stripe_subscription_id);
+    const subId = resolvedSub !== undefined && resolvedSub !== null
       ? resolvedSub
-      : (located?.entry?.subscriptionId
-        || (!located && clientRow.stripe_subscription_id)
-        || null);
+      : (target.entry?.subscriptionId || (ownsSlot ? clientRow.stripe_subscription_id : null) || null);
 
-    // A plan with no subscription behind it — free, a package, or coach
-    // assigned — has no paid period to run out, so "let them finish" has
-    // nothing to wait for. Say so rather than pretending to schedule it.
     let periodEndsAt: string | null = null;
     if (subId) {
-      try {
-        const sub = await stripe.subscriptions.retrieve(subId);
-        periodEndsAt = new Date(sub.current_period_end * 1000).toISOString().slice(0, 10);
-      } catch (e) {
-        console.warn("admin-cancel: could not read subscription:", e instanceof Error ? e.message : String(e));
-      }
+      const sub = await stripe.subscriptions.retrieve(subId);
+      periodEndsAt = new Date(sub.current_period_end * 1000).toISOString().slice(0, 10);
     }
     const canScheduleEnd = !!subId && !!periodEndsAt;
+    if (mode === "period_end" && subId && !canScheduleEnd) {
+      throw new Error("Stripe did not confirm the paid period.");
+    }
     const effectiveMode = mode === "period_end" && !canScheduleEnd ? "immediate" : mode;
 
     const { data: planRow } = await admin
@@ -191,13 +189,13 @@ export async function handleAdminCancel(req: Request): Promise<Response> {
     if (!cancelKey) throw new Error("Name the purchase to cancel.");
     const cancelled = cancelOneMembership(enrollments, cancelKey);
     const nextEnrollments = cancelled?.plans ?? enrollments;
-    const endingSlot = (fresh?.membership_plan_id || clientRow.membership_plan_id) === (again?.entry?.planId || targetPlanId)
-      && (!subId || fresh?.stripe_subscription_id === subId || clientRow.stripe_subscription_id === subId);
-    const next = endingSlot ? await nextSlotHolder(admin, nextEnrollments) : null;
-    await replacePlansLocked(admin, clientId, enrollments, nextEnrollments, endingSlot ? {
-      membership_plan_id: next?.planId ?? null,
-      stripe_subscription_id: next?.subscriptionId ?? null,
-      membership_cancels_at: next?.cancelsAt ?? null,
+    const endingSlot = (fresh?.membership_plan_id || clientRow.membership_plan_id) === (chosen?.entry?.planId || targetPlanId);
+    const clearingSub = !!subId && (fresh?.stripe_subscription_id === subId || clientRow.stripe_subscription_id === subId);
+    const next = endingSlot || clearingSub ? await nextSlotHolder(admin, nextEnrollments) : null;
+    await replacePlansLocked(admin, clientId, enrollments, nextEnrollments, (endingSlot || clearingSub) ? {
+      membership_plan_id: endingSlot ? (next?.planId ?? null) : (fresh?.membership_plan_id ?? null),
+      stripe_subscription_id: clearingSub ? (next?.subscriptionId ?? null) : (fresh?.stripe_subscription_id ?? null),
+      membership_cancels_at: endingSlot ? (next?.cancelsAt ?? null) : null,
       pending_plan_id: null,
       pending_plan_effective_at: null,
       stripe_schedule_id: null,

@@ -61,8 +61,11 @@ serve(async (req) => {
       });
     }
 
-    const { data: flagRow } = await admin.from("session_feature_flags").select("session_low_alerts_enabled").eq("id", true).maybeSingle();
-    if (flagRow && flagRow.session_low_alerts_enabled !== true) {
+    const { data: flagRow, error: flagErr } = await admin.from("session_feature_flags").select("session_low_alerts_enabled, package_end_removal_enabled").eq("id", true).maybeSingle();
+    if (flagErr || !flagRow) throw new Error("Couldn't read the session flags.");
+    const alertsOn = flagRow.session_low_alerts_enabled === true;
+    const removalOn = flagRow.package_end_removal_enabled === true;
+    if (!alertsOn && !removalOn) {
       return new Response(JSON.stringify({ ok: true, sent: 0, stopped: true }), {
         headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
       });
@@ -70,6 +73,11 @@ serve(async (req) => {
 
     const { error: scanErr } = await admin.rpc("scan_session_alerts");
     if (scanErr) throw new Error("Couldn't check session counts.");
+    if (!alertsOn) {
+      return new Response(JSON.stringify({ ok: true, sent: 0, removal: removalOn }), {
+        headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
+      });
+    }
 
     const { data: claimed, error: claimErr } = await admin
       .from("session_alert_outbox")

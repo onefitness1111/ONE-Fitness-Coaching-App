@@ -773,9 +773,28 @@ begin
     end if;
   end if;
 
+  -- Display primary can move. The billing slot moves only when that cannot
+  -- attach the live subscription to a different purchase. A client whose
+  -- slot subscription belongs to another purchase keeps membership_plan_id
+  -- and stripe_subscription_id on that billed purchase. The new app reads
+  -- plans[].primary. An installed app still shows membership_plan_id.
   update public.clients
      set plans = next,
-         membership_plan_id = new_slot
+         membership_plan_id = case
+           when nullif(btrim(coalesce(stripe_subscription_id, '')), '') is null then new_slot
+           when exists (
+             select 1
+             from jsonb_array_elements(next) billed
+             where billed->>'subscriptionId' = stripe_subscription_id
+               and billed->>'planId' = new_slot
+               and coalesce(billed->>'status', '') = 'active'
+           ) then new_slot
+           when not exists (
+             select 1 from jsonb_array_elements(next) billed
+             where billed->>'subscriptionId' = stripe_subscription_id
+           ) and membership_plan_id is not distinct from new_slot then new_slot
+           else membership_plan_id
+         end
    where profile_id = p_client;
   return true;
 end;

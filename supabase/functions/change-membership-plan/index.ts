@@ -79,12 +79,14 @@ serve(async (req) => {
 
       const oldUsableUntil = new Date(sub.current_period_end * 1000).toISOString().slice(0, 10);
 
-      const { error: updateErr } = await admin.from("clients").update({
-        membership_plan_id: newPlanId,
-        plans: swapMembershipEnrollment(clientRow.plans, clientRow.membership_plan_id, newPlanId, newPlan.termMonths ?? null, clientRow.stripe_subscription_id, oldUsableUntil),
-        pending_plan_id: null, pending_plan_effective_at: null, pending_plan_price_id: null, stripe_schedule_id: null,
-      }).eq("profile_id", user.id);
-      if (updateErr) throw updateErr;
+      const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+      await replacePlansLocked(
+        admin,
+        user.id,
+        clientRow.plans,
+        swapMembershipEnrollment(clientRow.plans, clientRow.membership_plan_id, newPlanId, newPlan.termMonths ?? null, clientRow.stripe_subscription_id, oldUsableUntil),
+        { membership_plan_id: newPlanId, pending_plan_id: null, stripe_schedule_id: null },
+      );
 
       return new Response(JSON.stringify({ ok: true, effective: "immediate" }), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
     }

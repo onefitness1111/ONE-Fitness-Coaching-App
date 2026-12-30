@@ -8,7 +8,6 @@
 \ir ../migrations/20261230194500_primary_follows_sessions.sql
 \ir ../migrations/20261230220000_session_low_and_package_end.sql
 \ir ../migrations/20261230220000_session_low_and_package_end.sql
-\ir ../migrations/20261231010000_package_purchase_identity.sql
 update public.session_feature_flags
    set primary_switch_enabled = true,
        session_low_alerts_enabled = true,

@@ -81,6 +81,7 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
       const entry = chosen?.entry;
       const entryIndex = chosen?.index ?? -1;
       if (!entry || entry.planId !== planId || entry.status !== "active") throw new Error("You don't currently hold that plan.");
+      if (typeof entryId === "string" && entryId && entry.status !== "active") throw new Error("That membership was not found.");
       const resolvedSub = await purchaseSubscriptionId(admin, user.id, membershipEntryKey(entry, entryIndex));
       const subId: string | null = resolvedSub !== undefined ? resolvedSub : (entry.subscriptionId ?? null);
 
@@ -106,7 +107,8 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
         const { cancelsAt: _drop, ...rest } = entry;
         nextPlans = enrollments.map((e) => (e === entry ? rest : e));
       } else if (subId) {
-        await stripe.subscriptions.update(subId, { cancel_at_period_end: true });
+        const scheduled = await stripe.subscriptions.update(subId, { cancel_at_period_end: true });
+        if (scheduled.cancel_at_period_end !== true) throw new Error("Stripe did not confirm that billing will stop.");
         nextPlans = cancelOneMembership(enrollments, membershipEntryKey(entry, entryIndex), { cancelsAt: endsAt })?.plans ?? enrollments;
       } else {
         nextPlans = cancelOneMembership(enrollments, membershipEntryKey(entry, entryIndex))?.plans ?? enrollments;

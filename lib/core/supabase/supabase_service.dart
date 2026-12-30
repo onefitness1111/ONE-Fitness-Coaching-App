@@ -897,7 +897,8 @@ class SupabaseService {
         if (p["role"] == "client" && p["id"] is String) p["id"] as String,
     ];
     if (ids.isEmpty) return [];
-    return rosterFromParts(directory, await fetchClientRows(ids));
+    final roster = rosterFromParts(directory, await fetchClientRows(ids));
+    return _attachPackageEntries(roster);
   }
 
   static Future<List<Trainer>> loadTrainers({bool includePay = true}) async {
@@ -5882,12 +5883,22 @@ class SupabaseService {
   /// Used-up and low-session cards for the signed-in client.
   static Future<List<Map<String, dynamic>>> loadSessionLowNotices() async {
     try {
-      final rows = await client
-          .from("client_notices")
-          .select("kind, plan_id, enrollment_start, entry_key, title, body")
-          .inFilter("kind", ["package_used_up", "membership_used_up", "sessions_low"])
-          .isFilter("dismissed_at", null);
-      return rows.map((r) => Map<String, dynamic>.from(r)).toList();
+      try {
+        final rows = await client
+            .from("client_notices")
+            .select("kind, plan_id, enrollment_start, entry_key, title, body")
+            .inFilter("kind", ["package_used_up", "membership_used_up", "sessions_low"])
+            .isFilter("dismissed_at", null);
+        return rows.map((r) => Map<String, dynamic>.from(r)).toList();
+      } catch (error) {
+        if (!error.toString().contains("entry_key")) rethrow;
+        final rows = await client
+            .from("client_notices")
+            .select("kind, plan_id, enrollment_start, title, body")
+            .inFilter("kind", ["package_used_up", "membership_used_up", "sessions_low"])
+            .isFilter("dismissed_at", null);
+        return rows.map((r) => Map<String, dynamic>.from(r)).toList();
+      }
     } catch (_) {
       return const [];
     }
@@ -5906,6 +5917,39 @@ class SupabaseService {
         kind: kind,
         entryKey: entryKey,
       );
+
+  static Future<List<ClientInfo>> _attachPackageEntries(List<ClientInfo> roster) async {
+    if (roster.isEmpty) return roster;
+    try {
+      final rows = await client.from("package_booking_entries").select("client_id, booking_id, entry_key").inFilter("client_id", [for (final c in roster) c.id]);
+      final byClient = <String, Map<String, String>>{};
+      var partial = false;
+      for (final row in rows) {
+        final clientId = row["client_id"]?.toString();
+        final bookingId = row["booking_id"]?.toString();
+        final key = row["entry_key"]?.toString();
+        if (clientId == null || bookingId == null || key == null) {
+          partial = true;
+          continue;
+        }
+        byClient.putIfAbsent(clientId, () => <String, String>{})[bookingId] = key;
+      }
+      return [
+        for (final info in roster)
+          info.copyWith(
+            packageEntryByBooking: byClient[info.id] ?? const {},
+            packageEntryLoad: partial ? PackageEntryLoad.partial : PackageEntryLoad.loaded,
+          ),
+      ];
+    } catch (error) {
+      final text = error.toString();
+      final absent = text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"));
+      return [
+        for (final info in roster)
+          info.copyWith(packageEntryLoad: absent ? PackageEntryLoad.absent : PackageEntryLoad.failed),
+      ];
+    }
+  }
 
   static Future<({Map<String, String> entries, PackageEntryLoad state})> _packageEntriesFor(String clientId) async {
     try {
@@ -7825,7 +7869,23 @@ class SupabaseService {
   /// Staff only (the database reverts it for anyone else): replaces the list
   /// of plans a client holds — used to change when access to one expires.
   static Future<void> updateClientPlans(String clientId, List<ClientPlanEnrollment> plans) async {
-    await client.from("clients").update({"plans": plans.map((e) => e.toJson()).toList()}).eq("profile_id", clientId);
+    final next = plans.map((e) => e.toJson()).toList();
+    try {
+      final current = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
+      await client.rpc("replace_client_plans_locked", params: {
+        "p_client": clientId,
+        "p_expected": current?["plans"] ?? [],
+        "p_next": next,
+        "p_slot": null,
+      });
+    } catch (error) {
+      final text = error.toString();
+      if (text.contains("PGRST202") || text.contains("Could not find the function")) {
+        await client.from("clients").update({"plans": next}).eq("profile_id", clientId);
+        return;
+      }
+      rethrow;
+    }
   }
 
   /// Owner only. Sets every client currently on this membership back to the

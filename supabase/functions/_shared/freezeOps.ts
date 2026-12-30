@@ -140,11 +140,16 @@ export async function startFreeze(admin: Admin, stripe: Stripe, client: Row, fro
   const anchorDay = client.billing_anchor_day ?? stripeDay;
   const heldUntil = nextBillingOnOrAfter(to, anchorDay) ?? to;
   const plans = await holdsFor(admin, client, from, to, heldUntil);
+  const { replacePlansLocked } = await import("./lockedPlans.mjs");
+  try {
+    await replacePlansLocked(admin, client.profile_id, client.plans ?? [], plans, null);
+  } catch {
+    throw new Error("Couldn't save the freeze.");
+  }
   const { error } = await admin.from("clients").update({
     membership_paused: true,
     membership_paused_at: from,
     membership_freeze_ends_at: to,
-    plans,
   }).eq("profile_id", client.profile_id);
   if (error) throw new Error("Couldn't save the freeze.");
 }

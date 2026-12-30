@@ -947,20 +947,21 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                         plan: plan,
                         bookings: bookings,
                         showChangeNote: ref.watch(trainerAuthProvider) == "owner",
-                        onSave: (total, month, clear) async {
+                        onSave: (remaining, month, clear) async {
                           HeldMembership? selected;
-                          for (final row in [if (board.primary != null) board.primary!, ...board.others]) {
-                            if (row.plan.id == plan.id) {
-                              selected = row;
-                              break;
-                            }
+                          final matches = [
+                            for (final row in [if (board.primary != null) board.primary!, ...board.others])
+                              if (row.plan.id == plan.id) row,
+                          ];
+                          if (matches.length == 1) selected = matches.first;
+                          if (matches.length != 1) {
+                            throw Exception("Choose the purchase to edit.");
                           }
-                          final entryKey = selected?.key ?? plan.id;
-                          final used = sessionsUsedThisPeriod(info, plan, bookings);
+                          final entryKey = selected!.key;
                           final savedByRpc = await SupabaseService.setEntrySessionsRemaining(
                             clientId: info.id,
                             entryKey: entryKey,
-                            remaining: clear || total == null ? null : (total - used).clamp(0, 1 << 30),
+                            remaining: clear ? null : remaining,
                           );
                           var next = info.plans;
                           if (!savedByRpc) {
@@ -971,7 +972,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                               today: isoToday(),
                               touchSessions: true,
                               clearSessions: clear,
-                              maxSessionsOverride: total,
+                              maxSessionsOverride: remaining == null ? null : remaining + selected.used,
                               maxSessionsOverrideMonth: month,
                               entryId: enrollment?.entryId,
                             );
@@ -1907,7 +1908,7 @@ class _SessionOverrideRowState extends State<_SessionOverrideRow> {
         final month = widget.plan.kind == PlanKind.membership
             ? membershipOverrideStamp(widget.info, widget.plan)
             : null;
-        await widget.onSave(_used + desiredRemaining, month, false);
+        await widget.onSave(desiredRemaining, month, false);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

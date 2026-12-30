@@ -9,7 +9,7 @@ This pull request supersedes #267. #267 is left open.
 1. `supabase/migrations/20261230190000_package_entry_session_count.sql`
 2. `supabase/migrations/20261230194500_primary_follows_sessions.sql` only if the owner wants the primary switch installed. It stays off until its flag is turned on.
 3. `supabase/migrations/20261230220000_session_low_and_package_end.sql` only if the owner wants alerts or 48-hour removal installed. Both stay off.
-4. `supabase/migrations/20261231010000_package_purchase_identity.sql` after the counting migration, and after the switch and alert migrations when those are installed.
+Purchase identity is part of the counting migration. Counting can be applied alone. The switch migration and the alert migration each apply on top of counting. Legacy plans are not rewritten. Stable ids for rows without `entryId` are stored in `purchase_identities`, so the cancel functions that are deployed now still resolve the keys installed apps send.
 
 The flags start off:
 
@@ -69,7 +69,7 @@ The patched copy counts each purchase, skips a purchase at 0, and skips a client
    - `stripe-webhook`. Required once the primary switch is on, so a renewal rollover does not write back plans from before the switch. The extra plans read is safe before the migration.
    - `enroll-free-plan` and `record-cash-purchase` import `_shared/bankPaymentGrant.mjs`, which now stamps `startedAt` on a new purchase. `stripe-webhook` imports that file too. The stamp is safe before and after the migration. Counting does not read `startedAt`. Redeploy those three if new purchases should carry the stamp. They are not required for the session counts.
    - `create-payment-intent`, `cancel-membership`, and `admin-cancel-membership` import the changed `_shared/membershipEntries.mjs`. Redeploy those three together with that file.
-8. Set `functions_base_url` for this database. Turn on alerts first and check the recipients. Turn on removal only after that check. Do not turn on the primary switch for a client who still has a live Stripe subscription. The switch leaves those clients unchanged, because `membership_plan_id` and `stripe_subscription_id` still describe the billed purchase.
+8. Set `functions_base_url` for this database. Turn on alerts first and check the recipients. Turn on removal only after that check. The primary switch moves `plans[].primary`. It changes `membership_plan_id` only when that cannot attach the live subscription to a different purchase. An installed app still shows `membership_plan_id` as the current plan, so after a switch that leaves the billed membership in the slot, an old app keeps showing that membership while the new app shows the purchase marked primary.
 9. After the fixed counting and dedupe logic is live and approved, correct only the two backed-up dismissed notices for the confirmed purchase.
 
 ## Installed apps

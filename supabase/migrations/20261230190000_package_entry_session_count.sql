@@ -1636,4 +1636,568 @@ begin
   end if;
 end $$;
 
+
+-- Purchase identity folded into counting. This file does not rewrite
+-- clients.plans. Legacy rows keep the keys deployed cancel functions
+-- already resolve. Stable ids for rows without entryId live in
+-- purchase_identities.
+
+alter table public.package_booking_entries
+  add column if not exists attribution text not null default 'counted';
+alter table public.package_booking_entries
+  drop constraint if exists package_booking_entries_attribution_check;
+alter table public.package_booking_entries
+  add constraint package_booking_entries_attribution_check
+  check (attribution in ('counted', 'preserved_historical'));
+
+alter table public.package_renewal_charges
+  add column if not exists entry_key text not null default '';
+drop index if exists public.package_renewal_one_success;
+create unique index if not exists package_renewal_one_success
+  on public.package_renewal_charges (client_id, plan_id, enrollment_start, entry_key)
+  where status = 'succeeded';
+
+create table if not exists public.purchase_identities (
+  purchase_id text primary key,
+  client_id uuid not null references public.profiles (id) on delete cascade,
+  plan_id text not null,
+  start_date date,
+  payment_ref text not null default '',
+  entry_index integer not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists purchase_identities_client
+  on public.purchase_identities (client_id, plan_id, start_date);
+alter table public.purchase_identities enable row level security;
+revoke all on table public.purchase_identities from public, anon, authenticated;
+grant select on table public.purchase_identities to authenticated;
+grant all on table public.purchase_identities to service_role;
+drop policy if exists purchase_identities_own_or_staff on public.purchase_identities;
+create policy purchase_identities_own_or_staff
+  on public.purchase_identities for select to authenticated
+  using (client_id = (select auth.uid()) or public.is_owner() or public.is_coach());
+
+create table if not exists public.package_purchase_archive (
+  archived_at timestamptz not null default now(),
+  kind text not null,
+  payload jsonb not null
+);
+alter table public.package_purchase_archive enable row level security;
+revoke all on table public.package_purchase_archive from public, anon, authenticated;
+grant all on table public.package_purchase_archive to service_role;
+
+create or replace function public.purchase_fingerprint(p_entry jsonb, p_index integer)
+returns text
+language sql
+immutable
+set search_path to 'public'
+as $$
+  select coalesce(p_entry->>'planId', '') || '|' ||
+         left(coalesce(p_entry->>'startDate', ''), 10) || '|' ||
+         coalesce(nullif(p_entry->>'paymentIntentId', ''), nullif(p_entry->>'cashReceiptKey', ''), nullif(p_entry->>'subscriptionId', ''), '') || '|' ||
+         coalesce(p_index, 0)::text;
+$$;
+
+create or replace function public.sync_purchase_identities(p_client uuid)
+returns integer
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+  elem jsonb;
+  i integer;
+  n integer;
+  pid text;
+  added integer := 0;
+begin
+  select c.plans into v_plans from public.clients c where c.profile_id = p_client for update;
+  if v_plans is null or jsonb_typeof(v_plans) <> 'array' then
+    return 0;
+  end if;
+  n := jsonb_array_length(v_plans);
+  for i in 0 .. n - 1 loop
+    elem := v_plans -> i;
+    pid := nullif(btrim(coalesce(elem->>'entryId', '')), '');
+    if pid is null then
+      select purchase_id into pid
+      from public.purchase_identities
+      where client_id = p_client
+        and plan_id = coalesce(elem->>'planId', '')
+        and start_date is not distinct from case when coalesce(elem->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then left(elem->>'startDate', 10)::date end
+        and payment_ref = coalesce(nullif(elem->>'paymentIntentId', ''), nullif(elem->>'cashReceiptKey', ''), nullif(elem->>'subscriptionId', ''), '')
+        and entry_index = i;
+      if pid is null then
+        pid := 'sid:' || p_client::text || ':' || public.purchase_fingerprint(elem, i);
+        insert into public.purchase_identities (purchase_id, client_id, plan_id, start_date, payment_ref, entry_index)
+        values (
+          pid, p_client, coalesce(elem->>'planId', ''),
+          case when coalesce(elem->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then left(elem->>'startDate', 10)::date end,
+          coalesce(nullif(elem->>'paymentIntentId', ''), nullif(elem->>'cashReceiptKey', ''), nullif(elem->>'subscriptionId', ''), ''),
+          i
+        )
+        on conflict (purchase_id) do update set entry_index = excluded.entry_index;
+        added := added + 1;
+      else
+        update public.purchase_identities set entry_index = i where purchase_id = pid;
+      end if;
+    end if;
+  end loop;
+  return added;
+end;
+$$;
+
+revoke all on function public.sync_purchase_identities(uuid) from public, anon, authenticated;
+grant execute on function public.sync_purchase_identities(uuid) to service_role;
+
+do $$
+declare
+  client_id uuid;
+begin
+  for client_id in select profile_id from public.clients loop
+    perform public.sync_purchase_identities(client_id);
+  end loop;
+end $$;
+
+create or replace function public.resolve_purchase_index(p_plans jsonb, p_key text)
+returns integer
+language plpgsql
+immutable
+set search_path to 'public'
+as $$
+declare
+  elem jsonb;
+  i integer;
+  n integer;
+  hits integer := 0;
+  found integer;
+  payment text;
+  start_text text;
+begin
+  if p_key is null or btrim(p_key) = '' or p_plans is null or jsonb_typeof(p_plans) <> 'array' then
+    return null;
+  end if;
+  n := jsonb_array_length(p_plans);
+  for i in 0 .. n - 1 loop
+    elem := p_plans -> i;
+    payment := coalesce(nullif(elem->>'paymentIntentId', ''), nullif(elem->>'cashReceiptKey', ''), '');
+    start_text := coalesce(elem->>'startDate', '');
+    if btrim(coalesce(elem->>'entryId', '')) = p_key
+       or public.package_entry_match_key(elem, i) = p_key
+       or p_key = 'legacy:' || coalesce(elem->>'planId', '') || ':' || start_text || ':' || payment || ':' || i::text
+       or p_key = 'legacy:' || coalesce(elem->>'planId', '') || ':' || left(start_text, 10) || ':' || payment || ':' || i::text then
+      hits := hits + 1;
+      found := i;
+    end if;
+  end loop;
+  if hits = 1 then
+    return found;
+  end if;
+  return null;
+end;
+$$;
+
+-- Side-table ids are resolved with the client row, because the plans JSON
+-- itself is left unchanged.
+create or replace function public.resolve_client_purchase_index(p_client uuid, p_key text)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+  idx integer;
+  ident public.purchase_identities%rowtype;
+begin
+  select plans into v_plans from public.clients where profile_id = p_client;
+  idx := public.resolve_purchase_index(v_plans, p_key);
+  if idx is not null then
+    return idx;
+  end if;
+  select * into ident from public.purchase_identities where purchase_id = p_key and client_id = p_client;
+  if not found then
+    return null;
+  end if;
+  if ident.entry_index >= 0
+     and ident.entry_index < jsonb_array_length(coalesce(v_plans, '[]'::jsonb))
+     and coalesce(v_plans -> ident.entry_index ->> 'planId', '') = ident.plan_id then
+    return ident.entry_index;
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function public.resolve_purchase_index(jsonb, text) from public, anon, authenticated;
+grant execute on function public.resolve_purchase_index(jsonb, text) to service_role;
+revoke all on function public.resolve_client_purchase_index(uuid, text) from public, anon, authenticated;
+grant execute on function public.resolve_client_purchase_index(uuid, text) to service_role;
+
+create or replace function public.purchase_subscription_id(p_client uuid, p_key text)
+returns text
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+  slot_plan text;
+  slot_sub text;
+  idx integer;
+  entry jsonb;
+  entry_sub text;
+  owner_count integer;
+begin
+  select c.plans, c.membership_plan_id, c.stripe_subscription_id
+    into v_plans, slot_plan, slot_sub
+  from public.clients c where c.profile_id = p_client;
+  idx := public.resolve_client_purchase_index(p_client, p_key);
+  if idx is null then
+    return null;
+  end if;
+  entry := v_plans -> idx;
+  entry_sub := nullif(btrim(coalesce(entry->>'subscriptionId', '')), '');
+  if entry_sub is not null then
+    return entry_sub;
+  end if;
+  if slot_sub is null then
+    return null;
+  end if;
+  select count(*) into owner_count
+  from jsonb_array_elements(coalesce(v_plans, '[]'::jsonb)) other
+  where other->>'subscriptionId' = slot_sub;
+  if owner_count > 0 then
+    return null;
+  end if;
+  -- Slot subscription with no entry owner belongs only to the one active
+  -- membership that occupies the billing slot.
+  if entry->>'planId' is not distinct from slot_plan
+     and coalesce(entry->>'status', '') = 'active'
+     and exists (
+       select 1 from public.membership_plans mp
+       where mp.id = slot_plan and coalesce(mp.data->>'kind', '') = 'membership'
+     )
+     and (
+       select count(*) from jsonb_array_elements(v_plans) other
+       where other->>'planId' = slot_plan and coalesce(other->>'status', '') = 'active'
+     ) = 1 then
+    return slot_sub;
+  end if;
+  return null;
+end;
+$$;
+
+revoke all on function public.purchase_subscription_id(uuid, text) from public, anon, authenticated;
+grant execute on function public.purchase_subscription_id(uuid, text) to authenticated, service_role;
+
+create or replace function public.patch_plan_entry(
+  p_client uuid, p_key text, p_patch jsonb, p_remove text[] default '{}'::text[]
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+  idx integer;
+  elem jsonb;
+  next_plans jsonb := '[]'::jsonb;
+  i integer;
+  n integer;
+  drop_key text;
+begin
+  if auth.role() is distinct from 'service_role'
+     and session_user not in ('postgres', 'supabase_admin')
+     and not public.is_owner()
+     and not public.has_coach_permission(auth.uid(), 'edit_plans') then
+    raise exception 'Not allowed.';
+  end if;
+  select c.plans into v_plans from public.clients c where c.profile_id = p_client for update;
+  if v_plans is null then
+    raise exception 'Client not found.';
+  end if;
+  idx := public.resolve_client_purchase_index(p_client, p_key);
+  if idx is null then
+    raise exception 'That purchase was not found.';
+  end if;
+  n := jsonb_array_length(v_plans);
+  for i in 0 .. n - 1 loop
+    elem := v_plans -> i;
+    if i = idx then
+      if p_patch is not null then
+        elem := elem || p_patch;
+      end if;
+      if p_remove is not null then
+        foreach drop_key in array p_remove loop
+          elem := elem - drop_key;
+        end loop;
+      end if;
+    end if;
+    next_plans := next_plans || jsonb_build_array(elem);
+  end loop;
+  update public.clients set plans = next_plans where profile_id = p_client;
+  perform public.sync_purchase_identities(p_client);
+  return next_plans -> idx;
+end;
+$$;
+
+revoke all on function public.patch_plan_entry(uuid, text, jsonb, text[]) from public, anon, authenticated;
+grant execute on function public.patch_plan_entry(uuid, text, jsonb, text[]) to authenticated, service_role;
+
+create or replace function public.append_plan_entry(p_client uuid, p_entry jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+  entry jsonb := coalesce(p_entry, '{}'::jsonb);
+begin
+  if auth.role() is distinct from 'service_role'
+     and session_user not in ('postgres', 'supabase_admin') then
+    raise exception 'Not allowed.';
+  end if;
+  if nullif(btrim(coalesce(entry->>'entryId', '')), '') is null then
+    entry := entry || jsonb_build_object('entryId', gen_random_uuid()::text);
+  end if;
+  select c.plans into v_plans from public.clients c where c.profile_id = p_client for update;
+  if v_plans is null or jsonb_typeof(v_plans) <> 'array' then
+    v_plans := '[]'::jsonb;
+  end if;
+  v_plans := v_plans || jsonb_build_array(entry);
+  update public.clients set plans = v_plans where profile_id = p_client;
+  perform public.sync_purchase_identities(p_client);
+  return entry;
+end;
+$$;
+
+revoke all on function public.append_plan_entry(uuid, jsonb) from public, anon, authenticated;
+grant execute on function public.append_plan_entry(uuid, jsonb) to service_role;
+
+create or replace function public.replace_client_plans_locked(
+  p_client uuid, p_expected jsonb, p_next jsonb, p_slot jsonb default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+begin
+  if auth.role() is distinct from 'service_role'
+     and session_user not in ('postgres', 'supabase_admin')
+     and not public.is_owner()
+     and not public.has_coach_permission(auth.uid(), 'edit_plans') then
+    raise exception 'Not allowed.';
+  end if;
+  select c.plans into v_plans from public.clients c where c.profile_id = p_client for update;
+  if v_plans is distinct from p_expected then
+    raise exception 'Plans changed. Read them again.';
+  end if;
+  update public.clients
+     set plans = p_next,
+         membership_plan_id = case when p_slot ? 'membership_plan_id' then nullif(p_slot->>'membership_plan_id', '') else membership_plan_id end,
+         stripe_subscription_id = case when p_slot ? 'stripe_subscription_id' then nullif(p_slot->>'stripe_subscription_id', '') else stripe_subscription_id end,
+         membership_cancels_at = case when p_slot ? 'membership_cancels_at' then nullif(p_slot->>'membership_cancels_at', '')::date else membership_cancels_at end,
+         pending_plan_id = case when p_slot ? 'pending_plan_id' then nullif(p_slot->>'pending_plan_id', '') else pending_plan_id end,
+         stripe_schedule_id = case when p_slot ? 'stripe_schedule_id' then nullif(p_slot->>'stripe_schedule_id', '') else stripe_schedule_id end
+   where profile_id = p_client;
+  perform public.sync_purchase_identities(p_client);
+  return p_next;
+end;
+$$;
+
+revoke all on function public.replace_client_plans_locked(uuid, jsonb, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.replace_client_plans_locked(uuid, jsonb, jsonb, jsonb) to authenticated, service_role;
+
+update public.package_booking_entries a
+   set attribution = 'preserved_historical'
+  from public.bookings b
+ where a.booking_id = b.id
+   and a.entry_start is not null
+   and b.date is not null
+   and b.date < a.entry_start;
+
+create or replace function public.package_booking_reconciliation(p_client uuid default null)
+returns table (
+  client_id uuid, plan_id text, entry_key text, booking_id uuid, booking_date date,
+  entry_start date, attribution text, attendance_status text, cancelled boolean
+)
+language sql
+stable
+security definer
+set search_path to 'public'
+as $$
+  select a.client_id, a.plan_id, a.entry_key, a.booking_id, b.date, a.entry_start,
+         a.attribution, b.attendance_status, b.cancelled_at is not null
+  from public.package_booking_entries a
+  join public.bookings b on b.id = a.booking_id
+  where p_client is null or a.client_id = p_client;
+$$;
+
+revoke all on function public.package_booking_reconciliation(uuid) from public, anon, authenticated;
+grant execute on function public.package_booking_reconciliation(uuid) to service_role;
+
+create or replace function public.client_has_other_sessions(p_client uuid, p_entry_key text)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+declare
+  today date := timezone('America/Los_Angeles', now())::date;
+  paused boolean;
+  rec record;
+  start_on date;
+begin
+  select coalesce(membership_paused, false) into paused from public.clients where profile_id = p_client;
+  for rec in select * from public.session_entry_counts(p_client) loop
+    if rec.entry_key is not distinct from p_entry_key then
+      continue;
+    end if;
+    if coalesce(rec.entry->>'status', '') is distinct from 'active' then
+      continue;
+    end if;
+    if coalesce(rec.entry->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then
+      start_on := left(rec.entry->>'startDate', 10)::date;
+      if start_on > today then
+        continue;
+      end if;
+    end if;
+    if rec.entry->>'endsAt' is not null and left(rec.entry->>'endsAt', 10) < to_char(today, 'YYYY-MM-DD') then
+      continue;
+    end if;
+    if rec.sessions_left is not null and rec.sessions_left <= 0 then
+      continue;
+    end if;
+    if public.session_entry_bank_processing(p_client, rec.entry) then
+      continue;
+    end if;
+    if rec.plan_kind = 'membership' and paused and rec.is_primary then
+      continue;
+    end if;
+    return true;
+  end loop;
+  return false;
+end;
+$$;
+
+revoke all on function public.client_has_other_sessions(uuid, text) from public, anon, authenticated;
+grant execute on function public.client_has_other_sessions(uuid, text) to service_role;
+
+create or replace function public.set_entry_sessions_remaining(
+  p_client uuid, p_entry_key text, p_remaining integer
+) returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  v_plans jsonb;
+  idx integer;
+  used_n integer;
+  held jsonb;
+begin
+  if auth.uid() is null or not (public.is_owner() or public.has_coach_permission(auth.uid(), 'edit_plans')) then
+    raise exception 'Not allowed.';
+  end if;
+  if p_remaining is not null and p_remaining < 0 then
+    raise exception 'Remaining sessions cannot be negative.';
+  end if;
+  perform public.repair_package_booking_entries();
+  select c.plans into v_plans from public.clients c where c.profile_id = p_client for update;
+  idx := public.resolve_client_purchase_index(p_client, p_entry_key);
+  if idx is null then
+    raise exception 'Purchase not found.';
+  end if;
+  held := v_plans -> idx;
+  if not exists (
+    select 1 from public.membership_plans mp
+    where mp.id = held->>'planId' and coalesce(mp.data->>'kind', '') = 'package'
+  ) then
+    raise exception 'Remaining sessions on a membership are saved with the plan.';
+  end if;
+  select used into used_n
+  from public.session_entry_counts(p_client)
+  where entry_key = public.package_entry_match_key(held, idx);
+  if used_n is null then
+    raise exception 'No session count for that purchase.';
+  end if;
+  insert into public.session_remaining_rpc_guard (txid, client_id)
+  values (txid_current(), p_client) on conflict do nothing;
+  if p_remaining is null then
+    perform public.patch_plan_entry(p_client, public.package_entry_match_key(held, idx), null, array['maxSessionsOverride', 'maxSessionsOverrideMonth']);
+  else
+    perform public.patch_plan_entry(p_client, public.package_entry_match_key(held, idx), jsonb_build_object('maxSessionsOverride', p_remaining + used_n), '{}'::text[]);
+  end if;
+  delete from public.session_remaining_rpc_guard where txid = txid_current() and client_id = p_client;
+end;
+$$;
+
+revoke all on function public.set_entry_sessions_remaining(uuid, text, integer) from public, anon, authenticated;
+grant execute on function public.set_entry_sessions_remaining(uuid, text, integer) to authenticated, service_role;
+
+create or replace function public.dismiss_package_renewal(
+  p_plan text, p_start date, p_kind text, p_entry_key text default null
+) returns void
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
+declare
+  me uuid := auth.uid();
+  lose boolean;
+  offer jsonb;
+  pct int := 5;
+  v_plans jsonb;
+  idx integer;
+  resolved text;
+  matches integer;
+begin
+  if me is null then raise exception 'Not signed in.'; end if;
+  if p_kind not in ('package_discount', 'package_full') then raise exception 'Unknown reminder.'; end if;
+  if p_plan is null or btrim(p_plan) = '' or p_start is null then raise exception 'That package was not found.'; end if;
+  lose := p_kind = 'package_discount';
+  select data -> 'packageRenewal' into offer from public.platform_settings where id = 'global';
+  if offer is not null and jsonb_typeof(offer) = 'object' and jsonb_typeof(offer -> 'percent') = 'number' then
+    pct := trunc((offer ->> 'percent')::numeric)::int;
+    if pct < 1 or pct > 50 then pct := 5; end if;
+  end if;
+  select plans into v_plans from public.clients where profile_id = me;
+  if nullif(p_entry_key, '') is not null then
+    idx := public.resolve_client_purchase_index(me, p_entry_key);
+    if idx is null then raise exception 'That purchase was not found.'; end if;
+    resolved := public.package_entry_match_key(v_plans -> idx, idx);
+  else
+    select count(*) into matches
+    from jsonb_array_elements(coalesce(v_plans, '[]'::jsonb)) e
+    where e->>'planId' = p_plan and left(coalesce(e->>'startDate', ''), 10) = p_start::text;
+    if matches <> 1 then raise exception 'Update the app to close this reminder.'; end if;
+    select public.package_entry_match_key(e, (ord - 1)::int) into resolved
+    from jsonb_array_elements(coalesce(v_plans, '[]'::jsonb)) with ordinality as t(e, ord)
+    where e->>'planId' = p_plan and left(coalesce(e->>'startDate', ''), 10) = p_start::text;
+  end if;
+  update public.client_notices
+     set dismissed_at = now(), forfeited = client_notices.forfeited or lose
+   where client_id = me and plan_id = p_plan and enrollment_start = p_start and kind = p_kind and entry_key = resolved;
+  if not found then
+    insert into public.client_notices (client_id, kind, plan_id, enrollment_start, entry_key, title, body, forfeited, dismissed_at)
+    values (
+      me, p_kind, p_plan, p_start, resolved,
+      case when lose then 'Renew now at ' || pct::text || '% off' else 'Renew now' end,
+      case when lose then 'The ' || pct::text || '% renewal discount on this package has been given up.' else 'Renewal reminder closed.' end,
+      lose, now()
+    );
+  end if;
+end;
+$$;
+
+revoke all on function public.dismiss_package_renewal(text, date, text, text) from public, anon;
+grant execute on function public.dismiss_package_renewal(text, date, text, text) to authenticated, service_role;
+
 notify pgrst, 'reload schema';
