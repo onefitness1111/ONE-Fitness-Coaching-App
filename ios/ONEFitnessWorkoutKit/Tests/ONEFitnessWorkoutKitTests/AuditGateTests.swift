@@ -29,6 +29,20 @@ final class AuditGateTests: XCTestCase {
         XCTAssertFalse(HTTPOutcome.classify(status: 199, body: "").isSuccess)
     }
 
+    func testMissingTimeEndpointDoesNotAcknowledgeTheOperation() async {
+        let backend = FakeBackend(upsert: .missingFunction, finish: .success)
+        var queue = OutboxQueue(clientId: "client-a")
+        var timed = op(exercise: "Plank", set: 1)
+        timed.field = "time"
+        queue.enqueue(timed)
+        let flusher = OutboxFlusher()
+        await flusher.setSleep { _ in }
+        let (next, report) = await flusher.flush(queue: queue, accessToken: "token", backend: backend, includeAttempt: true)
+        XCTAssertEqual(next.ops.count, 1)
+        XCTAssertTrue(report.sentOps.isEmpty)
+        XCTAssertTrue(report.stoppedForRetry)
+    }
+
     func testMissingFunctionIsDetected() {
         XCTAssertEqual(
             HTTPOutcome.classify(status: 404, body: "Could not find the function"),

@@ -271,8 +271,9 @@ public actor OutboxFlusher {
         } catch let failure as BackendFailure where failure.outcome == .missingFunction && includeAttempt {
             if op.field == "reps" || op.field == "weight" {
                 try await backend.upsert(op: op, accessToken: token, includeAttempt: false)
+            } else {
+                throw failure
             }
-            // Time and distance stay in the finished log until the migration.
         }
     }
 }

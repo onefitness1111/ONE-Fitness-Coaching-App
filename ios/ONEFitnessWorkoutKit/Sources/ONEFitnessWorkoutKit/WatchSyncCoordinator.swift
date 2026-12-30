@@ -92,7 +92,7 @@ public final class WatchSyncCoordinator: @unchecked Sendable {
     public static func acceptAsyncResult(started: WatchAccount, current: WatchAccount) -> Bool {
         started.clientId == current.clientId
             && started.generation == current.generation
-            && (started.attemptId.isEmpty || current.attemptId.isEmpty || started.attemptId == current.attemptId)
+            && started.attemptId == current.attemptId
     }
 
     /// Bind first, then restore that account's durable queue. A new

@@ -99,6 +99,8 @@ final class CoordinatorTests: XCTestCase {
         let started = WatchAccount(clientId: "client-a", generation: 1, attemptId: "attempt-a")
         let current = WatchAccount(clientId: "client-a", generation: 1, attemptId: "attempt-b")
         XCTAssertFalse(WatchSyncCoordinator.acceptAsyncResult(started: started, current: current))
+        let cleared = WatchAccount(clientId: "client-a", generation: 1, attemptId: "")
+        XCTAssertFalse(WatchSyncCoordinator.acceptAsyncResult(started: started, current: cleared))
     }
 
     func testForeignStartAndFinishMessagesAreRejected() {

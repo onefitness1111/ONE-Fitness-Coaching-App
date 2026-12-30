@@ -65,6 +65,10 @@ final class MergeVectorTests: XCTestCase {
         XCTAssertEqual(session.finishedRounds, 1)
         session.skipWorkWithoutCounting()
         XCTAssertEqual(session.finishedRounds, 1)
+        session.phase = "done"
+        let before = session.finishedRounds
+        session.completeCurrentRound()
+        XCTAssertEqual(session.finishedRounds, before)
     }
 
     private func vectorURL() -> URL {

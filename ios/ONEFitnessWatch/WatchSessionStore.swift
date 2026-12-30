@@ -207,12 +207,16 @@ final class WatchSessionStore: ObservableObject {
 
     func logSet() {
         commitCrownPreview()
-        if engine.currentExercise.map(WorkoutRules.logKind) == .timed,
-           exerciseTimerRunning || exerciseTimerSeconds == nil {
-            logSetHint = "Start the timer, then tap Log Set."
-            haptic(.retry)
-            objectWillChange.send()
-            return
+        if engine.currentExercise.map(WorkoutRules.logKind) == .timed {
+            if exerciseTimerRunning || exerciseTimerSeconds == nil {
+                logSetHint = "Start the timer, then tap Log Set."
+                haptic(.retry)
+                objectWillChange.send()
+                return
+            }
+            let prescribed = WorkoutRules.parseRestSeconds(engine.currentExercise?.time) ?? 40
+            let elapsed = max(1, prescribed - (exerciseTimerSeconds ?? 0))
+            engine.editTime(WorkoutRules.formatRestClock(elapsed))
         }
         if engine.logSet() {
             exerciseTimerSeconds = nil
@@ -302,7 +306,6 @@ final class WatchSessionStore: ObservableObject {
             started: started,
             current: WatchAccount(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
         ) else { return }
-        guard stillCurrent(startedGeneration: authGeneration, startedClient: clientId, startedAttempt: engine.attempt?.id ?? "") else { return }
         if let entry = engine.finish(early: early, heartRate: heartRate, calories: calories) {
             history.removeAll { $0.id == entry.id }
             history.insert(entry, at: 0)
@@ -422,14 +425,11 @@ final class WatchSessionStore: ObservableObject {
 
     func completeBoxingRound() {
         guard var session = boxingSession else { return }
+        if session.phase == "done" { return }
+        let before = session.finishedRounds
         session.completeCurrentRound()
-        if let exercise = engine.currentExercise {
-            session.addRound(to: exercise.id)
-            engine.recordBoxingRounds(
-                exerciseId: exercise.id,
-                rounds: session.roundsByExercise[exercise.id] ?? session.finishedRounds,
-                planned: exercise.rounds ?? session.clock.totalRounds
-            )
+        if session.finishedRounds > before {
+            recordBoxingProgress(session)
         }
         boxingSession = session
         syncBoxingPublished()
@@ -449,10 +449,26 @@ final class WatchSessionStore: ObservableObject {
 
     private func tickBoxing() {
         guard var session = boxingSession, session.running else { return }
+        let before = session.finishedRounds
         session.tick()
+        if session.finishedRounds > before {
+            recordBoxingProgress(session)
+        }
         boxingSession = session
         syncBoxingPublished()
         if session.phase == "done" { haptic(.notification) }
+    }
+
+    private func recordBoxingProgress(_ session: BoxingSession) {
+        guard let exercise = engine.currentExercise else { return }
+        var next = session
+        next.addRound(to: exercise.id)
+        boxingSession = next
+        engine.recordBoxingRounds(
+            exerciseId: exercise.id,
+            rounds: next.finishedRounds,
+            planned: exercise.rounds ?? next.clock.totalRounds
+        )
     }
 
     private func syncBoxingPublished() {

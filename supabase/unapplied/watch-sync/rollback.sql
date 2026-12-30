@@ -127,13 +127,17 @@ begin
   end if;
   if p_day is null then
     update public.live_set_logs set ended_at = now()
-     where client_id = p_client and log_date = p_date and ended_at is null;
+     where client_id = p_client and log_date = p_date and ended_at is null
+       and (attempt_id is null or not public.watch_attempt_known(attempt_id)
+            or auth.uid() = p_client or coalesce(public.is_owner(), false));
     update public.live_day_runs set ended_at = now()
      where client_id = p_client and log_date = p_date and ended_at is null;
     return;
   end if;
   update public.live_set_logs set ended_at = now()
-   where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null;
+   where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null
+     and (attempt_id is null or not public.watch_attempt_known(attempt_id)
+          or auth.uid() = p_client or coalesce(public.is_owner(), false));
   update public.live_day_runs set ended_at = now()
    where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null;
 end;
@@ -164,6 +168,10 @@ revoke all on function public.watch_mirror_legacy_set(uuid, date, text, text, te
 revoke all on function public.watch_open_attempt_id(uuid, date, text) from public, anon, authenticated;
 revoke all on function public.watch_match_attempt(uuid, date, text, boolean, text) from public, anon, authenticated;
 revoke all on function public.watch_lock(uuid) from public, anon, authenticated;
+revoke all on function public.watch_session_active(uuid, date, text) from public, anon, authenticated;
+revoke all on function public.watch_coach_authorized(uuid, date, text) from public, anon, authenticated;
+revoke all on function public.watch_sync_capability() from public, anon;
+grant execute on function public.watch_sync_capability() to authenticated, service_role;
 
 -- Restore the live start_live_day body. Watch tables stay in place.
 CREATE OR REPLACE FUNCTION public.start_live_day(p_client uuid, p_date date, p_day text, p_program text, p_role text, p_trainer uuid)

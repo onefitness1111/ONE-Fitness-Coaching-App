@@ -249,7 +249,7 @@ begin
         select 1
           from public.session_runs r
           join public.bookings b
-            on b.trainer_id = r.trainer_id and b.date = r.date and b.slot_min = r.slot_min
+            on b.date = r.date and b.slot_min = r.slot_min
          where b.client_id = $1
            and public.watch_booking_counts(b.cancelled_at, b.attendance_status)
            and r.ended_at is null
@@ -614,12 +614,9 @@ begin
   if found is null then
     return null;
   end if;
-  if p_coach and not public.watch_coach_authorized(p_client, p_date, p_day)
-     and not exists (
-       select 1 from public.watch_attempts
-        where attempt_id = found and coach_visible and status = 'finished'
-          and finished_at >= now() - interval '2 hours'
-     ) then
+  -- A finished attempt stays mergeable for two hours only for the client,
+  -- the owner, or the coach who is still authorized for that session.
+  if p_coach and not public.watch_coach_authorized(p_client, p_date, p_day) then
     return null;
   end if;
   return found;
@@ -991,7 +988,7 @@ begin
   perform public.watch_lock(auth.uid());
   saved := public.append_watch_workout_log(auth.uid(), p_entry);
   update public.watch_attempts
-     set status = 'finished', finished_at = now()
+     set status = 'finished', finished_at = now(), coach_visible = false
    where attempt_id = coalesce(p_entry->>'id', '')
      and client_id = auth.uid()
      and status = 'open';

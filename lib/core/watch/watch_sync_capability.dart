@@ -41,6 +41,7 @@ class WatchSyncCapability {
         return false;
       }
       // Uncertain capability fails closed. A cached true must not keep writes open.
+      _ready = false;
       return false;
     }
     return _ready!;
