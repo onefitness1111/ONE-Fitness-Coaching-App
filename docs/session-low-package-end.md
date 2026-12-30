@@ -27,9 +27,9 @@ Every package booking is stored on one purchase in `package_booking_entries`. `s
 
 ## Remaining sessions
 
-The app saves the number the owner typed by calling `set_entry_sessions_remaining`. The server adds the sessions already used on that purchase.
+Memberships, and a package with no earlier purchase of the same plan, still save the way the installed app saves them today.
 
-An installed build still writes `maxSessionsOverride` itself. After this migration, that direct write does not change the stored override. The owner has to use the updated app, or the RPC, to change remaining sessions. Until then, an old build can show a stale remaining number after a rebuy, but saving from that build does not double the balance.
+A package uses `set_entry_sessions_remaining` when that function exists. If the web app is deployed before the migration, the save falls back to the old plan write. A rebought package save from an old build raises `Update the app to edit remaining sessions on a rebought package.` It does not silently restore the old number.
 
 ## Renewal notices
 
