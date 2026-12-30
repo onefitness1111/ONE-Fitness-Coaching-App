@@ -7,6 +7,7 @@ import "balance_booking_warning.dart";
 import "zero_sessions_warning.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/booking_limits.dart";
+import "../../../core/utils/booking_utils.dart" show fallsInUnavailability, kStaffUnavailableBookingMessage;
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/membership_utils.dart";
@@ -141,6 +142,12 @@ class _AddManualBookingBodyState extends ConsumerState<_AddManualBookingBody> {
 
     final isOwner = ref.read(trainerAuthProvider) == "owner";
     final bookings = ref.read(allBookingsProvider);
+    final trainerMatches = ref.read(trainersProvider).where((t) => t.id == trainerId);
+    if (trainerMatches.isNotEmpty &&
+        fallsInUnavailability(trainerMatches.first, dateIso, slot: slot, sessionLen: _durationMin)) {
+      setState(() => _error = kStaffUnavailableBookingMessage);
+      return;
+    }
     // Only the retired assessment session types skip a plan and file under
     // the "assessment" discipline. Intake is a normal one-client session
     // with no discipline.

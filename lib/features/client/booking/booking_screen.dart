@@ -697,6 +697,10 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
   void _onSlotTap(Trainer t, String sessionType, String discipline, int slot, bool mine, bool isFull) {
     if (mine || isFull) return;
+    final slotOffering = trainerOfferingsOn(t, _date)
+        .where((o) => o.slot == slot && o.sessionType == sessionType && o.discipline == discipline)
+        .firstOrNull;
+    if (fallsInUnavailability(t, _date, slot: slot, sessionLen: slotOffering?.durationMin ?? 60)) return;
     final info = ref.read(clientInfoProvider);
     final bookings = ref.read(clientBookingsProvider);
     String? chargePlanId;
@@ -755,16 +759,13 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     }
     // Where this session runs: the one the owner created it at (Create
     // Session → Location), else the coach's own location.
-    final offering = trainerOfferingsOn(t, _date)
-        .where((o) => o.slot == slot && o.sessionType == sessionType && o.discipline == discipline)
-        .firstOrNull;
     setState(() {
       _picking = PendingPick(
         trainer: t,
         sessionType: sessionType,
         discipline: discipline,
         slot: slot,
-        locationName: offering?.locationName,
+        locationName: slotOffering?.locationName,
       );
       _pickPlanId = chargePlanId;
       _bookingError = null;
@@ -778,6 +779,10 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
   Future<void> _joinWaitlist(Trainer t, String sessionType, String discipline, int slot) async {
     final key = _waitlistKey(t.id, _date, slot);
     if (_waitlistBusyKeys.contains(key)) return;
+    final offering = trainerOfferingsOn(t, _date)
+        .where((o) => o.slot == slot && o.sessionType == sessionType && o.discipline == discipline)
+        .firstOrNull;
+    if (fallsInUnavailability(t, _date, slot: slot, sessionLen: offering?.durationMin ?? 60)) return;
     final info = ref.read(clientInfoProvider);
     final bookings = ref.read(clientBookingsProvider);
     final held = heldAccessPlans(info, ref.read(membershipPlansProvider));
@@ -884,6 +889,13 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     if (_busy) return;
     final info = ref.read(clientInfoProvider);
     final pick = _picking!;
+    final offering = trainerOfferingsOn(pick.trainer, _date)
+        .where((o) => o.slot == pick.slot && o.sessionType == pick.sessionType && o.discipline == pick.discipline)
+        .firstOrNull;
+    if (fallsInUnavailability(pick.trainer, _date, slot: pick.slot, sessionLen: offering?.durationMin ?? 60)) {
+      setState(() => _bookingError = clientUnavailableRefusal);
+      return;
+    }
     final draft = Booking(
       id: "",
       clientId: info.id,
@@ -1984,7 +1996,17 @@ Widget _slotTrail({
   required int open,
   required int cap,
   required WaitlistEntry? waitlist,
+  bool unavailable = false,
 }) {
+  if (unavailable) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text("0", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.statusYellow)),
+        Text("of 0 open", style: TextStyle(fontSize: 10, color: AppColors.statusYellow)),
+      ],
+    );
+  }
   if (mine) {
     return Text("Booked ✓", style: TextStyle(fontSize: 12, color: AppColors.gold, fontWeight: FontWeight.w700));
   }
@@ -2029,7 +2051,16 @@ class _JumpToChip extends StatelessWidget {
 }
 
 class _SlotAvailability {
-  _SlotAvailability({required this.trainer, required this.open, required this.cap, required this.mine, this.locationName});
+  _SlotAvailability({
+    required this.trainer,
+    required this.open,
+    required this.cap,
+    required this.mine,
+    this.locationName,
+    this.unavailable = false,
+    this.unavailableReason,
+    this.durationMin = 60,
+  });
   final Trainer trainer;
   final int open;
   final int cap;
@@ -2038,6 +2069,12 @@ class _SlotAvailability {
   /// Where this session runs, when it was created at one of the gym's other
   /// locations — otherwise the coach's or the gym's main one.
   final String? locationName;
+
+  /// True when unavailability overlaps this session. The card stays visible
+  /// with the reason and 0 of 0 open, and it cannot be booked.
+  final bool unavailable;
+  final String? unavailableReason;
+  final int durationMin;
 }
 
 class _StepThree extends StatefulWidget {
@@ -2155,9 +2192,6 @@ class _StepThreeState extends State<_StepThree> {
     final sunday = isSunday(date);
 
     final bySlot = <int, List<_SlotAvailability>>{};
-    final offeredBy = <String, Trainer>{};
-    final visibleCoach = <String>{};
-    final blockedByTimeOff = <String>{};
     {
       for (final t in trainers) {
         for (final o in trainerOfferingsOn(t, date)) {
@@ -2165,15 +2199,7 @@ class _StepThreeState extends State<_StepThree> {
           // created on a Sunday date deliberately does.
           if (sunday && !o.oneOff) continue;
           if (o.sessionType != chosenType || o.discipline != chosenDisc) continue;
-          offeredBy[t.id] = t;
-          if (fallsInUnavailability(t, date, slot: o.slot, sessionLen: o.durationMin)) {
-            blockedByTimeOff.add(t.id);
-            continue;
-          }
           if (fallsInBlockedTime(widget.blockedTimes, t.id, date, o.slot, sessionLen: o.durationMin)) continue;
-          final used = bookedCount(bookings, t.id, date, o.slot);
-          final cap = capFor(o.sessionType, semiPrivateCap: widget.semiPrivateCap);
-          final mine = widget.ownBookings.any((b) => b.clientId == info.id && b.trainerId == t.id && b.date == date && b.slot == o.slot);
           // Where this slot actually happens: the session's own
           // location, else the coach's, else the gym default.
           final where = o.locationName ?? widget.gymLocationName;
@@ -2181,8 +2207,23 @@ class _StepThreeState extends State<_StepThree> {
           if (wanted != null && where != wanted) continue;
           final place = widget.coachPlace;
           if (place != null && !offeringAtPlace(t, o, place, gymDefaultName: widget.gymLocationName)) continue;
-          visibleCoach.add(t.id);
-          bySlot.putIfAbsent(o.slot, () => []).add(_SlotAvailability(trainer: t, open: cap - used, cap: cap, mine: mine, locationName: o.locationName));
+          // Unavailability that overlaps this session stays on the list as
+          // 0 of 0. A block that misses this session shows nothing here.
+          final unavailableReason = clientSlotUnavailabilityReason(t, date, o.slot, sessionLen: o.durationMin);
+          final unavailable = unavailableReason != null;
+          final used = bookedCount(bookings, t.id, date, o.slot);
+          final cap = capFor(o.sessionType, semiPrivateCap: widget.semiPrivateCap);
+          final mine = widget.ownBookings.any((b) => b.clientId == info.id && b.trainerId == t.id && b.date == date && b.slot == o.slot);
+          bySlot.putIfAbsent(o.slot, () => []).add(_SlotAvailability(
+            trainer: t,
+            open: unavailable ? 0 : cap - used,
+            cap: unavailable ? 0 : cap,
+            mine: mine,
+            locationName: o.locationName,
+            unavailable: unavailable,
+            unavailableReason: unavailableReason,
+            durationMin: o.durationMin,
+          ));
         }
       }
       // Nearest first within each time; locations we can't measure go last.
@@ -2208,8 +2249,6 @@ class _StepThreeState extends State<_StepThree> {
       bySlot.removeWhere((slot, _) => sessionHasStarted(date, slot));
     }
     final slots = bySlot.keys.toList()..sort();
-    final fullyOff = offeredBy.values.where((t) => blockedByTimeOff.contains(t.id) && !visibleCoach.contains(t.id)).toList()
-      ..sort((a, b) => a.displayTitle.compareTo(b.displayTitle));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2323,14 +2362,9 @@ class _StepThreeState extends State<_StepThree> {
           const HintBox(text: "ONE Fitness is closed on Sundays. Pick another day.")
         else if (trainers.isEmpty)
           const HintBox(text: "No trainers set up yet.")
-        else if (slots.isEmpty && fullyOff.isEmpty)
+        else if (slots.isEmpty)
           HintBox(text: "No ${noSessionsPhrase(chosenType, chosenDisc, withDiscipline: widget.showDiscipline)} sessions available on this day yet.")
         else ...[
-          if (fullyOff.isNotEmpty)
-            ...fullyOff.map((t) => _UnavailableCoachCard(trainer: t, date: date)),
-          if (slots.isEmpty)
-            const SizedBox.shrink()
-          else
           ...slots.map((slot) {
             final avail = bySlot[slot]!;
             return Padding(
@@ -2342,10 +2376,11 @@ class _StepThreeState extends State<_StepThree> {
                   Text(fmtSlot(slot), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.gold)),
                   const SizedBox(height: 8),
                   ...avail.map((a) {
-                    final isFull = a.open <= 0 && !a.mine;
-                    // Only a slot the client can tap to book. Full and
-                    // already-booked rows keep their own labels.
-                    final priceLabel = (!a.mine && a.open > 0) ? widget.singleSessionPriceLabel(slot) : null;
+                    final isUnavailable = a.unavailable;
+                    final isFull = !isUnavailable && a.open <= 0 && !a.mine;
+                    // Only a slot the client can tap to book. Full,
+                    // unavailable, and already-booked rows keep their own labels.
+                    final priceLabel = (!a.mine && !isUnavailable && a.open > 0) ? widget.singleSessionPriceLabel(slot) : null;
                     final onWaitlistMatches = waitlist.where(
                       (w) => w.clientId == info.id && w.trainerId == a.trainer.id && w.date == date && w.slot == slot && w.status == "waiting",
                     );
@@ -2357,7 +2392,7 @@ class _StepThreeState extends State<_StepThree> {
                       child: Column(
                         children: [
                           TapHighlight(
-                            onTap: (a.mine || isFull) ? null : () => onSlotTap(a.trainer, chosenType, chosenDisc, slot, a.mine, isFull),
+                            onTap: (a.mine || isFull || isUnavailable) ? null : () => onSlotTap(a.trainer, chosenType, chosenDisc, slot, a.mine, isFull),
                             borderRadius: BorderRadius.circular(10),
                             child: Opacity(
                               opacity: isFull && onWaitlist == null ? 0.65 : 1,
@@ -2366,15 +2401,19 @@ class _StepThreeState extends State<_StepThree> {
                                 decoration: BoxDecoration(
                                   color: a.mine
                                       ? AppColors.gold.withValues(alpha: 0.1)
-                                      : onWaitlist != null
-                                          ? AppColors.warning.withValues(alpha: 0.06)
-                                          : AppColors.card,
+                                      : isUnavailable
+                                          ? AppColors.statusYellow.withValues(alpha: 0.08)
+                                          : onWaitlist != null
+                                              ? AppColors.warning.withValues(alpha: 0.06)
+                                              : AppColors.card,
                                   border: Border.all(
                                     color: a.mine
                                         ? AppColors.gold
-                                        : onWaitlist != null
-                                            ? AppColors.warning.withValues(alpha: 0.35)
-                                            : (a.open > 0 ? AppColors.line : const Color(0xFF222222)),
+                                        : isUnavailable
+                                            ? AppColors.statusYellow.withValues(alpha: 0.55)
+                                            : onWaitlist != null
+                                                ? AppColors.warning.withValues(alpha: 0.35)
+                                                : (a.open > 0 ? AppColors.line : const Color(0xFF222222)),
                                   ),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
@@ -2389,10 +2428,10 @@ class _StepThreeState extends State<_StepThree> {
                                         avatar,
                                         a.trainer,
                                         heroTag: coachHero,
-                                        onBook: (a.mine || isFull) ? null : () {
-                                          Navigator.of(context).pop();
-                                          onSlotTap(a.trainer, chosenType, chosenDisc, slot, a.mine, isFull);
-                                        },
+                                                onBook: (a.mine || isFull || isUnavailable) ? null : () {
+                                                  Navigator.of(context).pop();
+                                                  onSlotTap(a.trainer, chosenType, chosenDisc, slot, a.mine, isFull);
+                                                },
                                       ),
                                       borderRadius: BorderRadius.circular(20),
                                       child: FluidHero(
@@ -2418,12 +2457,12 @@ class _StepThreeState extends State<_StepThree> {
                                             padding: const EdgeInsets.only(top: 2),
                                             child: Text(a.trainer.displayTitle, style: TextStyle(fontSize: 12, color: AppColors.txt)),
                                           ),
-                                          if (clientUnavailabilityLine(a.trainer, date) != null)
+                                          if (a.unavailableReason != null)
                                             Padding(
                                               padding: const EdgeInsets.only(top: 3),
                                               child: Text(
-                                                clientUnavailabilityLine(a.trainer, date)!,
-                                                style: TextStyle(fontSize: 11, color: AppColors.mute, height: 1.3),
+                                                a.unavailableReason!,
+                                                style: TextStyle(fontSize: 11, color: AppColors.statusYellow, height: 1.3, fontWeight: FontWeight.w600),
                                               ),
                                             ),
                                           Padding(
@@ -2433,7 +2472,7 @@ class _StepThreeState extends State<_StepThree> {
                                                 name,
                                                 a.trainer,
                                                 heroTag: coachHero,
-                                                onBook: (a.mine || isFull) ? null : () {
+                                                onBook: (a.mine || isFull || isUnavailable) ? null : () {
                                                   Navigator.of(context).pop();
                                                   onSlotTap(a.trainer, chosenType, chosenDisc, slot, a.mine, isFull);
                                                 },
@@ -2441,6 +2480,7 @@ class _StepThreeState extends State<_StepThree> {
                                               child: Wrap(
                                                 crossAxisAlignment: WrapCrossAlignment.center,
                                                 spacing: 3,
+                                                runSpacing: 2,
                                                 children: [
                                                   Text("Meet the Coach", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.mute)),
                                                   Icon(LucideIcons.chevronRight, size: 11, color: AppColors.mute),
@@ -2495,6 +2535,7 @@ class _StepThreeState extends State<_StepThree> {
                                         open: a.open,
                                         cap: a.cap,
                                         waitlist: onWaitlist,
+                                        unavailable: isUnavailable,
                                       ),
                                   ],
                                 ),
@@ -2508,6 +2549,7 @@ class _StepThreeState extends State<_StepThree> {
                                         open: a.open,
                                         cap: a.cap,
                                         waitlist: onWaitlist,
+                                        unavailable: isUnavailable,
                                       ),
                                     ),
                                   ),
@@ -2525,7 +2567,7 @@ class _StepThreeState extends State<_StepThree> {
                               ),
                             ),
                           ),
-                          if (isFull && !a.mine)
+                          if (isFull && !a.mine && !isUnavailable)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: SizedBox(
@@ -2569,46 +2611,3 @@ class _StepThreeState extends State<_StepThree> {
   }
 }
 
-/// Shown when every session this coach offered that day is inside their
-/// time off, so there is no open slot card left to carry the reason.
-class _UnavailableCoachCard extends StatelessWidget {
-  const _UnavailableCoachCard({required this.trainer, required this.date});
-
-  final Trainer trainer;
-  final String date;
-
-  @override
-  Widget build(BuildContext context) {
-    final line = clientUnavailabilityLine(trainer, date);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          border: Border.all(color: AppColors.line),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          children: [
-            Avatar(src: trainer.photo, name: trainer.displayTitle, size: 38),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(trainer.displayTitle, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
-                  if (line != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 3),
-                      child: Text(line, style: TextStyle(fontSize: 12, color: AppColors.mute, height: 1.3)),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

@@ -244,7 +244,7 @@ class _AdvancedBookingScreenState extends ConsumerState<AdvancedBookingScreen> {
         // A partial-day block only removes the times it covers. An all-day
         // block, including an older entry with no times, still removes the day.
         if (fallsInUnavailability(t, date, slot: slot, sessionLen: offer.durationMin)) {
-          unavailableReason ??= clientUnavailabilityLine(t, date);
+          unavailableReason ??= clientSlotUnavailabilityReason(t, date, slot, sessionLen: offer.durationMin);
           continue;
         }
         if (fallsInBlockedTime(blockedTimes, t.id, date, slot, sessionLen: offer.durationMin)) continue;
@@ -351,6 +351,12 @@ class _AdvancedBookingScreenState extends ConsumerState<AdvancedBookingScreen> {
     var skipped = _occurrences.where((o) => o.status == "skipped").length;
     for (final o in _occurrences) {
       if (o.status == "bookable" && o.trainerId != null) {
+        final trainerMatches = trainers.where((t) => t.id == o.trainerId);
+        if (trainerMatches.isNotEmpty &&
+            fallsInUnavailability(trainerMatches.first, o.date, slot: o.slot)) {
+          skipped++;
+          continue;
+        }
         final draft = Booking(
           id: "",
           clientId: info.id,

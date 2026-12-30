@@ -110,6 +110,41 @@ bool fallsInUnavailability(Trainer t, String date, {int? slot, int sessionLen = 
   );
 }
 
+/// Sessions a client would normally be offered on [date]: the weekly
+/// pattern (never Sunday) plus any one-off the owner created that day.
+List<Offering> clientVisibleOfferingsOn(Trainer t, String date) {
+  final sunday = isSunday(date);
+  return trainerOfferingsOn(t, date).where((o) => !sunday || o.oneOff).toList();
+}
+
+/// True when [u] overlaps at least one session clients normally see.
+/// A window with no such session is invisible to clients.
+bool unavailabilityAffectsClientSessions(Trainer trainer, TrainerUnavailability u) {
+  final start = DateTime.tryParse(u.startDate);
+  final end = DateTime.tryParse(u.endDate);
+  if (start == null || end == null) return false;
+  for (var day = start; !day.isAfter(end); day = day.add(const Duration(days: 1))) {
+    final date = isoDate(day);
+    for (final o in clientVisibleOfferingsOn(trainer, date)) {
+      if (unavailabilityOverlapsSlot(u, date, o.slot, sessionLen: o.durationMin)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/// Upcoming blocks a client should see on a coach profile: today or later,
+/// and only those that remove a session they would normally be offered.
+List<TrainerUnavailability> upcomingClientVisibleUnavailability(Trainer trainer, String today) {
+  return upcomingUnavailability(trainer, today)
+      .where((u) => unavailabilityAffectsClientSessions(trainer, u))
+      .toList();
+}
+
+/// Staff refusal when a booking would land on unavailability.
+const kStaffUnavailableBookingMessage = "This coach is unavailable at that time.";
+
 /// Delete/Archive Behavior spec, "Session availability": a coach's ad-hoc
 /// Block Time entries (block_time_sheet.dart) must actually stop those
 /// slots from being offered/bookable to clients, not just show as "Blocked"

@@ -204,6 +204,20 @@ void main() {
         }
 
         if (scale == 2.0) {
+          container.read(clientScreenProvider.notifier).go("dashboard");
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 400));
+          final dashboardTitle = find.descendant(
+            of: find.byType(CenteredTitleBar),
+            matching: find.text("Dashboard"),
+          );
+          expect(dashboardTitle, findsOneWidget);
+          expect(
+            tester.renderObject<RenderParagraph>(dashboardTitle).didExceedMaxLines,
+            isFalse,
+            reason: "Dashboard title wrapped mid-word",
+          );
+
           container.read(clientScreenProvider.notifier).go("booking");
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 400));
@@ -322,6 +336,18 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 400));
       expectNoOverflow(tester);
+      if (mode == "schedule") {
+        final scheduleTitle = find.descendant(
+          of: find.byType(CenteredTitleBar),
+          matching: find.text("Schedule"),
+        );
+        expect(scheduleTitle, findsOneWidget);
+        expect(
+          tester.renderObject<RenderParagraph>(scheduleTitle).didExceedMaxLines,
+          isFalse,
+          reason: "Schedule title wrapped mid-word",
+        );
+      }
     }
     for (final label in ["Dashboard", "Clients", "Chat", "Schedule", "Staff"]) {
       final finder = find.descendant(
@@ -416,6 +442,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("Workout"), findsOneWidget);
     expect(find.text("Recurring Booking"), findsOneWidget);
+    final title = find.descendant(
+      of: find.byType(CenteredTitleBar),
+      matching: find.text("Build Nutrition Program"),
+    );
+    expect(title, findsOneWidget);
+    expect(tester.renderObject<RenderParagraph>(title).didExceedMaxLines, isFalse);
     expectNoOverflow(tester);
   });
 

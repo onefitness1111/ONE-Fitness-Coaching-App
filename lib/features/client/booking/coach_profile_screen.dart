@@ -7,6 +7,7 @@ import "../../../core/privacy/owner_hidden.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/address_utils.dart";
+import "../../../core/utils/booking_utils.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/open_spots.dart";
 import "../../../core/utils/unavailability.dart";
@@ -135,12 +136,12 @@ class _CoachProfileScreenState extends ConsumerState<CoachProfileScreen> {
                             Text(trainer.displayTitle, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
                             if (_place.isNotEmpty)
                               Text(_place, style: TextStyle(color: AppColors.mute, fontSize: 13)),
-                            for (final u in upcomingUnavailability(trainer, isoToday()))
+                            for (final u in upcomingClientVisibleUnavailability(trainer, isoToday()))
                               Padding(
                                 padding: const EdgeInsets.only(top: 4),
                                 child: Text(
                                   clientUnavailabilityText(u),
-                                  style: TextStyle(color: AppColors.mute, fontSize: 13, height: 1.3),
+                                  style: TextStyle(color: AppColors.statusYellow, fontSize: 13, height: 1.3),
                                 ),
                               ),
                           ],
