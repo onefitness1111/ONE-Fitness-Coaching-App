@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/auth/biometric_sign_in.dart";
+import "../../../core/motion/signin_shatter.dart";
 import "../../../core/legal/terms_screen.dart";
 import "../../../core/navigation/local_back_stack.dart";
 import "../../../core/supabase/supabase_service.dart";
@@ -168,6 +169,10 @@ class _MyProfileScreenState extends ConsumerState<MyProfileScreen> {
                 : BiometricAccountRole.coach,
             email: matches.first.email ?? SupabaseService.currentUser?.email,
           ),
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(18, 4, 18, 4),
+          child: SignInShatterSetting(),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 0, 18, 4),

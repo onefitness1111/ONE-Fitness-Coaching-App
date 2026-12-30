@@ -2,6 +2,7 @@ import "dart:convert";
 import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
+import "../../../core/motion/signin_shatter_logic.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../data/providers/trainer_providers.dart";
 import "../../../core/legal/terms_screen.dart";
@@ -309,18 +310,20 @@ class _CoachSignupScreenState extends ConsumerState<CoachSignupScreen> {
       // their profile was left sitting on the signup form, and the only way
       // out was "Back to sign in" — which is the login screen, for an
       // account they had just made.
-      await loadAndSeedCoreData(ref);
-      if (ref.read(trainerAuthProvider) == null) {
-        // The signup didn't leave a session behind, or it hadn't settled
-        // yet: sign in with what they just typed and load again.
-        await SupabaseService.signIn(email, password);
+      await armSignInShatter(SignInShatterMode.tap, () async {
         await loadAndSeedCoreData(ref);
-      }
-      if (ref.read(trainerAuthProvider) == null) {
-        throw Exception(
-          "Your profile was created, but we couldn't open it just now. Please sign in with the email and password you chose.",
-        );
-      }
+        if (ref.read(trainerAuthProvider) == null) {
+          // The signup didn't leave a session behind, or it hadn't settled
+          // yet: sign in with what they just typed and load again.
+          await SupabaseService.signIn(email, password);
+          await loadAndSeedCoreData(ref);
+        }
+        if (ref.read(trainerAuthProvider) == null) {
+          throw Exception(
+            "Your profile was created, but we couldn't open it just now. Please sign in with the email and password you chose.",
+          );
+        }
+      });
       // Nothing else to do: main.dart swaps the auth screen for the
       // dashboard the moment trainerAuth is set, so there is no longer a
       // signup page to go back from.

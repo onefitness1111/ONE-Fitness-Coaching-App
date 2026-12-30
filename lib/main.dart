@@ -22,6 +22,7 @@ import "core/web/url_strategy.dart";
 import "features/client/shell/client_shell_state.dart";
 import "core/notifications/push_prompt.dart";
 import "core/widgets/change_password_form.dart";
+import "core/motion/signin_shatter.dart";
 import "core/motion/skeleton.dart";
 import "core/theme/app_colors.dart";
 import "core/updates/app_update.dart";
@@ -420,7 +421,9 @@ class _RootGateState extends ConsumerState<_RootGate> {
             );
           }
         }
-        return _withUpdateNotice(const _RootContent());
+        return _withUpdateNotice(
+          const SignInShatterHost(child: _RootContent()),
+        );
       },
     );
   }

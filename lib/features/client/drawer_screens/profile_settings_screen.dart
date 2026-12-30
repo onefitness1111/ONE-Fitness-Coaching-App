@@ -4,6 +4,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/auth/biometric_sign_in.dart";
+import "../../../core/motion/signin_shatter.dart";
 import "../../../core/navigation/local_back_stack.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
@@ -291,6 +292,8 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
             role: BiometricAccountRole.client,
             email: info.email,
           ),
+          const SizedBox(height: 10),
+          const SignInShatterSetting(),
           const SectionLabel("Account"),
           _SettingRow(
             icon: LucideIcons.ban,

@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/auth/biometric_sign_in.dart";
+import "../../../core/motion/signin_shatter.dart";
 import "../../../core/navigation/local_back_stack.dart";
 import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/nearest_location.dart";
@@ -393,6 +394,7 @@ class _CustomizePlatformScreenState extends ConsumerState<CustomizePlatformScree
                     role: BiometricAccountRole.owner,
                     email: SupabaseService.currentUser?.email,
                   ),
+                  const SignInShatterSetting(),
                   StaffTwoFactorSetting(
                     key: _mfaSettingKey,
                     onOpenSetup: () => setState(() => _mfaSetupOpen = true),

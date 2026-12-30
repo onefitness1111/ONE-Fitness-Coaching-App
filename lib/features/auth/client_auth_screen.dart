@@ -3,6 +3,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../core/auth/biometric_sign_in.dart";
+import "../../core/motion/signin_shatter_logic.dart";
 import "../../core/auth/password_rules.dart";
 import "../../core/auth/credential_hygiene.dart";
 import "../../core/supabase/supabase_service.dart";
@@ -99,19 +100,21 @@ class _ClientAuthScreenState extends ConsumerState<ClientAuthScreen> {
     clearCredentialFields(password: _password);
     releaseCredentialFocus();
     try {
-      await SupabaseService.signIn(email, password);
-      if (mounted) {
-        await offerBiometricEnableAfterPasswordSignIn(
-          context: context,
-          biometric: ref.read(biometricSignInProvider),
-          role: BiometricAccountRole.client,
-          email: email,
-        );
-      }
-      // The role read overlaps the first data round. loadAndSeedCoreData
-      // signs out and throws if this account is not a client.
-      final roleF = SupabaseService.currentRole();
-      await loadAndSeedCoreData(ref, knownRole: "client", roleGate: roleF);
+      await armSignInShatter(SignInShatterMode.tap, () async {
+        await SupabaseService.signIn(email, password);
+        if (mounted) {
+          await offerBiometricEnableAfterPasswordSignIn(
+            context: context,
+            biometric: ref.read(biometricSignInProvider),
+            role: BiometricAccountRole.client,
+            email: email,
+          );
+        }
+        // The role read overlaps the first data round. loadAndSeedCoreData
+        // signs out and throws if this account is not a client.
+        final roleF = SupabaseService.currentRole();
+        await loadAndSeedCoreData(ref, knownRole: "client", roleGate: roleF);
+      });
     } catch (e, st) {
       // ignore: avoid_print
       print("[client sign-in] failed: $e\n$st");
@@ -147,9 +150,11 @@ class _ClientAuthScreenState extends ConsumerState<ClientAuthScreen> {
     }
     final session = unlocked.session!;
     try {
-      await restoreUnlockedBiometricSession(session);
-      final roleF = SupabaseService.currentRole();
-      await loadAndSeedCoreData(ref, knownRole: "client", roleGate: roleF);
+      await armSignInShatter(SignInShatterMode.auto, () async {
+        await restoreUnlockedBiometricSession(session);
+        final roleF = SupabaseService.currentRole();
+        await loadAndSeedCoreData(ref, knownRole: "client", roleGate: roleF);
+      });
     } catch (e, st) {
       // Saved session was rejected (expired, signed out, or MFA needed).
       // Clear it so the next tap does not loop, and let them type a password.
