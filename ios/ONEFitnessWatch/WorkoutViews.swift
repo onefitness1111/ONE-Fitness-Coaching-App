@@ -468,22 +468,25 @@ struct RestScreen: View {
             let gap: CGFloat = compact ? 4 : 6
             let nextHeight: CGFloat = compact ? 24 : max(28, WatchScale.py(32))
             let skipHeight: CGFloat = compact ? 32 : 36
-            let header: CGFloat = 28
-            let availableForRing = geo.size.height - (header + nextHeight + 44 + gap * 3 + 8)
+            let titleSize = max(WatchScale.meta + 1, WatchScale.pf(13))
+            let header = titleSize + WatchScale.meta + 2
+            // Skip Rest lays out at its visual height. The 44pt hit area extends
+            // into the padding instead of reserving 44pt of stack space.
+            let availableForRing = geo.size.height - (header + nextHeight + skipHeight + gap * 3 + 8)
             let ring = max(44, min(WatchScale.ringDiameter, availableForRing.rounded(.down)))
             VStack(spacing: gap) {
                 VStack(spacing: 1) {
                     Text(exercise?.name ?? "")
-                        .font(.system(size: WatchScale.pf(12), weight: .bold))
+                        .font(.system(size: titleSize, weight: .bold))
                         .foregroundStyle(WatchTheme.txt)
                         .multilineTextAlignment(.center)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
                     Text("Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)")
                         .font(.system(size: WatchScale.meta))
                         .foregroundStyle(WatchTheme.mute)
                         .monospacedDigit()
                 }
+                .fixedSize(horizontal: false, vertical: true)
                 WatchCountdownRing(
                     diameter: ring,
                     progress: progress,
@@ -495,12 +498,17 @@ struct RestScreen: View {
                         .font(.system(size: 10, weight: .semibold))
                         .tracking(1.2)
                         .foregroundStyle(WatchTheme.mute)
-                    Spacer()
+                        .lineLimit(1)
+                        .fixedSize()
+                    Spacer(minLength: 4)
                     Text(nextLine)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(WatchTheme.txt)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.55)
+                        .layoutPriority(1)
                 }
-                .padding(.horizontal, 10)
+                .padding(.horizontal, compact ? 6 : 10)
                 .frame(height: nextHeight)
                 .background(WatchTheme.card)
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -516,8 +524,7 @@ struct RestScreen: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                .contentShape(Rectangle().inset(by: -max(0, (44 - skipHeight) / 2)))
                 .accessibilityLabel("Skip Rest")
             }
             .padding(.horizontal, WatchScale.sidePad(in: geo.size))
@@ -525,6 +532,9 @@ struct RestScreen: View {
             .padding(.bottom, 6)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
+        // A vertical TabView page can shrink a GeometryReader to its content and
+        // then center that block, which leaves the empty band above the title.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private var progress: CGFloat {
@@ -537,6 +547,11 @@ struct RestScreen: View {
         let engine = store.engine
         let reps = engine.currentDraft().reps ?? engine.placeholderReps()
         let weight = engine.currentDraft().weightLbs ?? engine.placeholderWeightLbs()
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-restWeight225") {
+            return "12 reps · 225 lbs"
+        }
+        #endif
         if let reps, let weight {
             return "\(reps) reps · \(WorkoutRules.displayLoggedWeight(totalLbs: weight, unit: engine.prefs.unit)) \(WorkoutRules.displayUnitLabel(unit: engine.prefs.unit))"
         }
