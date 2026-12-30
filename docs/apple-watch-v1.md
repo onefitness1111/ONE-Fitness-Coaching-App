@@ -29,7 +29,7 @@ Native watchOS SwiftUI app, companion to the existing Flutter iPhone app.
 4. App Store Connect: add the watchOS app to the existing iPhone listing. Do not submit until you approve.
 5. Review notes: independent watch workout logger; HealthKit used for heart rate, energy, and saving the workout; no password stored on the watch.
 
-The Xcode project currently signs with team `F8PFG9JGKF`. The standing instruction named team `TYLF59NMJR`. Confirm which team should own the new watch App ID before the first device build.
+The Xcode project signs with team `TYLF59NMJR`, the team used for real device builds. Do not sign this archive with `F8PFG9JGKF`.
 
 ## Live steps later
 
@@ -98,7 +98,7 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 
 ## Open decisions
 
-1. Watch App ID team: keep `F8PFG9JGKF` to match the current Xcode project, or switch both apps to `TYLF59NMJR`.
+1. Watch App ID team: `TYLF59NMJR`, matching the iPhone App ID.
 2. HealthKit on iPhone: keep the current read-only Health strings, or add a later iPhone write path for mirrored workouts.
 3. Unilateral sides: keep V1 local side tracking, or approve a later migration that stores each side on the server.
 4. watchOS floor: keep watchOS 10, or raise to watchOS 11 / 26 to match current devices only.

@@ -694,6 +694,9 @@ final class WatchSessionStore: ObservableObject {
     }
 
     private func applyLaunchArguments() {
+        // Screenshot and sample flags are Debug-only. A Release or TestFlight
+        // build ignores them even if a launch argument is present.
+        #if DEBUG
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-SAMPLE_DATA") { sampleData = true }
         if args.contains("-TEST_ACCOUNT_DATA") { testAccountData = true }
@@ -701,6 +704,7 @@ final class WatchSessionStore: ObservableObject {
             screenshotScene = args[idx + 1]
             if !testAccountData { sampleData = true }
         }
+        #endif
     }
 
     private func applyScreenshotScene() {

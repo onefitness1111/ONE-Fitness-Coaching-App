@@ -130,7 +130,7 @@ def watch_config(name, ident):
 				CODE_SIGN_ENTITLEMENTS = ONEFitnessWatch/ONEFitnessWatch.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 19;
-				DEVELOPMENT_TEAM = F8PFG9JGKF;
+				DEVELOPMENT_TEAM = TYLF59NMJR;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = ONEFitnessWatch/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
