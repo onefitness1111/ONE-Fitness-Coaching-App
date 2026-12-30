@@ -27,8 +27,10 @@ enum WatchTheme {
 }
 
 struct SampleBanner: View {
+    var label: String = "SAMPLE DATA"
+
     var body: some View {
-        Text("SAMPLE DATA")
+        Text(label)
             .font(WatchTheme.body(9))
             .tracking(0.8)
             .foregroundStyle(WatchTheme.warning)

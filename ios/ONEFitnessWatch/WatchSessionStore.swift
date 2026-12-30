@@ -17,6 +17,8 @@ final class WatchSessionStore: ObservableObject {
     @Published var crownValue: Double = 0
     @Published var screenshotScene: String?
     @Published var sampleData = false
+    @Published var testAccountData = false
+    @Published var fixtureFirstName = ""
     @Published var chooseDay = false
     @Published var statusMessage: String?
     @Published var showHelp = false
@@ -24,6 +26,9 @@ final class WatchSessionStore: ObservableObject {
     @Published var exerciseTimerSeconds: Int?
     @Published var exerciseTimerRunning = false
     @Published var boxingRound = 1
+    @Published var boxingSecondsLeft: Int?
+    @Published var boxingPhase: String = "idle"
+    @Published var boxingTimerRunning = false
     @Published var offline = false
 
     private var timer: Timer?
@@ -46,7 +51,10 @@ final class WatchSessionStore: ObservableObject {
         WatchConnectivityBridge.shared.store = self
         WatchConnectivityBridge.shared.activate()
         HealthWorkoutController.shared.store = self
-        if sampleData {
+        if testAccountData {
+            loadFixture()
+            applyScreenshotScene()
+        } else if sampleData {
             loadSample()
             applyScreenshotScene()
         } else {
@@ -56,6 +64,23 @@ final class WatchSessionStore: ObservableObject {
         refreshTips()
     }
 
+    var bannerLabel: String? {
+        if testAccountData { return "Test account data" }
+        if sampleData { return "SAMPLE DATA" }
+        return nil
+    }
+
+    var screenshotProgram: SavedProgram {
+        programs.first(where: { $0.status == "active" }) ?? programs.first ?? SampleData.program
+    }
+
+    var screenshotDay: ProgramDay {
+        if testAccountData, let seedDay = fixtureNextDay { return seedDay }
+        return screenshotProgram.programDays.first { !$0.suggested } ?? SampleData.pushDay
+    }
+
+    private var fixtureNextDay: ProgramDay?
+
     func loadSample() {
         sampleData = true
         signedIn = true
@@ -63,6 +88,28 @@ final class WatchSessionStore: ObservableObject {
         programs = [SampleData.program]
         history = [SampleData.lastPush]
         persistPrograms()
+    }
+
+    func loadFixture() {
+        testAccountData = true
+        signedIn = true
+        let urls = [
+            FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.appendingPathComponent("test-account-program.json"),
+            Bundle.main.url(forResource: "test-account-program", withExtension: "json"),
+        ].compactMap { $0 }
+        for url in urls {
+            guard let data = try? Data(contentsOf: url), let seed = try? FixtureSeed.parse(data) else { continue }
+            fixtureFirstName = seed.firstName
+            clientId = seed.clientId
+            programs = seed.programs
+            history = seed.history
+            fixtureNextDay = seed.nextDay()
+            persistPrograms()
+            return
+        }
+        // Fixture missing: keep the pipeline alive with invented sample data.
+        loadSample()
+        testAccountData = false
     }
 
     func startNextWorkout() {
@@ -81,6 +128,10 @@ final class WatchSessionStore: ObservableObject {
             programId: program.id,
             dayId: day.id
         )
+        boxingRound = 1
+        boxingSecondsLeft = day.boxing?.roundSeconds
+        boxingPhase = "idle"
+        boxingTimerRunning = false
         engine.start(program: program, day: day, attempt: attempt, history: history, clientId: clientId)
         persist()
         WatchConnectivityBridge.shared.sendSession()
@@ -231,7 +282,44 @@ final class WatchSessionStore: ObservableObject {
             exerciseTimerSeconds = max(0, left)
             if left <= 0 { exerciseTimerRunning = false }
         }
+        tickBoxing()
         objectWillChange.send()
+    }
+
+    func startBoxingTimer() {
+        guard let clock = engine.day?.boxing else { return }
+        boxingRound = 1
+        boxingPhase = "work"
+        boxingSecondsLeft = clock.roundSeconds
+        boxingTimerRunning = true
+        haptic(.click)
+        objectWillChange.send()
+    }
+
+    private func tickBoxing() {
+        guard boxingTimerRunning, var left = boxingSecondsLeft, let clock = engine.day?.boxing else { return }
+        left -= 1
+        if left > 0 {
+            boxingSecondsLeft = left
+            return
+        }
+        if boxingPhase == "work" {
+            if boxingRound >= clock.totalRounds {
+                boxingSecondsLeft = 0
+                boxingTimerRunning = false
+                boxingPhase = "done"
+                haptic(.notification)
+                return
+            }
+            boxingPhase = "break"
+            boxingSecondsLeft = clock.breakSeconds
+            haptic(.notification)
+            return
+        }
+        boxingRound += 1
+        boxingPhase = "work"
+        boxingSecondsLeft = clock.roundSeconds
+        haptic(.click)
     }
 
     func startExerciseTimer() {
@@ -330,7 +418,7 @@ final class WatchSessionStore: ObservableObject {
             offline: offline,
             syncStatus: syncStatus,
             timedExerciseRunning: exerciseTimerRunning,
-            boxingTimerRunning: false
+            boxingTimerRunning: boxingTimerRunning
         )
     }
 
@@ -462,137 +550,162 @@ final class WatchSessionStore: ObservableObject {
     private func applyLaunchArguments() {
         let args = ProcessInfo.processInfo.arguments
         if args.contains("-SAMPLE_DATA") { sampleData = true }
+        if args.contains("-TEST_ACCOUNT_DATA") { testAccountData = true }
         if let idx = args.firstIndex(of: "-screenshot"), args.indices.contains(idx + 1) {
             screenshotScene = args[idx + 1]
-            sampleData = true
+            if !testAccountData { sampleData = true }
         }
     }
 
     private func applyScreenshotScene() {
         guard let scene = screenshotScene else { return }
-        loadSample()
+        if testAccountData { loadFixture() } else { loadSample() }
+        let program = screenshotProgram
+        let day = screenshotDay
         switch scene {
         case "home":
             break
         case "resume":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.editReps(10)
-            engine.editWeightLbs(35)
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
             _ = engine.logSet()
             engine.parkForHome()
         case "choose":
             chooseDay = true
         case "exercise":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
         case "edit-weight":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             beginEdit("weight")
-            crownValue = 35
+            crownValue = engine.placeholderWeightLbs() ?? 0
         case "superset":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.swipeToExercise(1)
+            start(program: program, day: day)
+            if let index = day.exercises.firstIndex(where: { WorkoutRules.supersetPosition(exercises: day.exercises, index: day.exercises.firstIndex(of: $0) ?? 0) != nil }) {
+                engine.swipeToExercise(index)
+            }
         case "unilateral-first":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.swipeToExercise(2)
+            start(program: program, day: day)
+            if let index = day.exercises.firstIndex(where: \.isUnilateral) {
+                engine.swipeToExercise(index)
+            }
         case "unilateral-other":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.swipeToExercise(2)
-            engine.editReps(12)
-            engine.editWeightLbs(15)
+            start(program: program, day: day)
+            if let index = day.exercises.firstIndex(where: \.isUnilateral) {
+                engine.swipeToExercise(index)
+            }
+            fillDraftFromPlaceholders()
             _ = engine.logSet()
         case "rest":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.editReps(10)
-            engine.editWeightLbs(35)
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
             _ = engine.logSet()
         case "metrics":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             showMetrics = true
             heartRate = 128
             calories = 86
             engine.tick(seconds: 754)
         case "pause":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             pause()
         case "finish":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.editReps(10)
-            engine.editWeightLbs(35)
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
             _ = engine.logSet()
             engine.requestFinish()
         case "summary":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.editReps(10)
-            engine.editWeightLbs(35)
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
             _ = engine.logSet()
             heartRate = 132
             calories = 94
             confirmFinish(early: true)
         case "sync-local":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             syncStatus = .savedLocally
         case "sync-pending":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.editReps(10)
-            engine.editWeightLbs(35)
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
             _ = engine.logSet()
             syncStatus = .pendingSync
         case "sync-synced":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             engine.markSynced()
             syncStatus = .synced
         case "handoff":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
         case "tip-home":
             tips.resetAll()
             tips.replay(.homeStart)
         case "tip-swipe":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             tips.replay(.swipeExercises)
         case "tip-crown":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             beginEdit("reps")
             tips.replay(.crownReps)
         case "tip-hold":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
+            if let index = day.exercises.firstIndex(where: { exercise in
+                WorkoutRules.lastTimeFor(
+                    logs: history,
+                    exerciseName: exercise.name,
+                    setNum: 1,
+                    exerciseId: exercise.exerciseId
+                ) != nil
+            }) {
+                engine.swipeToExercise(index)
+            }
             tips.replay(.holdHistory)
         case "tip-log":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.editReps(10)
-            engine.editWeightLbs(35)
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
             tips.replay(.logSet)
         case "tip-rest":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.editReps(10)
-            engine.editWeightLbs(35)
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
             _ = engine.logSet()
             tips.replay(.restAlert)
         case "tip-superset":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.swipeToExercise(1)
+            start(program: program, day: day)
+            if let index = day.exercises.indices.first(where: { WorkoutRules.supersetPosition(exercises: day.exercises, index: $0) != nil }) {
+                engine.swipeToExercise(index)
+            }
             tips.replay(.supersetCrown)
         case "tip-metrics":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             tips.replay(.metricsSwipe)
         case "tip-offline":
-            start(program: SampleData.program, day: SampleData.pushDay)
+            start(program: program, day: day)
             offline = true
             syncStatus = .savedLocally
             tips.replay(.offline)
         case "tip-synced":
-            start(program: SampleData.program, day: SampleData.pushDay)
-            engine.editReps(10)
-            engine.editWeightLbs(35)
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
             _ = engine.logSet()
             confirmFinish(early: true)
             syncStatus = .synced
             tips.replay(.synced)
+        case "boxing":
+            if let boxingDay = program.programDays.first(where: { $0.boxing != nil }) {
+                start(program: program, day: boxingDay)
+            } else {
+                start(program: program, day: day)
+            }
         case "help":
             showHelp = true
         default:
             break
         }
         objectWillChange.send()
+    }
+
+    private func fillDraftFromPlaceholders() {
+        if let reps = engine.placeholderReps() { engine.editReps(reps) }
+        if let weight = engine.placeholderWeightLbs() { engine.editWeightLbs(weight) }
+        if let time = engine.currentExercise?.time { engine.editTime(time) }
+        if let distance = engine.currentExercise?.distance { engine.editDistance(distance) }
     }
 
     private func haptic(_ type: WKHapticType) {

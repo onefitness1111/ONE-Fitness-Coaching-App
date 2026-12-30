@@ -6,7 +6,7 @@ struct HomeView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if store.sampleData { SampleBanner() }
+                if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text("ONE Fitness")
                     .font(WatchTheme.display(22))
                     .foregroundStyle(WatchTheme.txt)
@@ -47,7 +47,7 @@ struct ChooseDayView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if store.sampleData { SampleBanner() }
+                if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text("Choose Workout Day")
                     .font(WatchTheme.title(14))
                     .foregroundStyle(WatchTheme.txt)

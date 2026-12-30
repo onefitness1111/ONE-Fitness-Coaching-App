@@ -9,7 +9,7 @@ struct TipOverlay: View {
         ZStack {
             Color.black.opacity(0.82).ignoresSafeArea()
             VStack(spacing: 8) {
-                if store.sampleData { SampleBanner() }
+                if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text(tip.title)
                     .font(WatchTheme.title(14))
                     .foregroundStyle(WatchTheme.txt)
@@ -106,7 +106,7 @@ struct HelpView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if store.sampleData { SampleBanner() }
+                if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text("Help")
                     .font(WatchTheme.title(15))
                     .foregroundStyle(WatchTheme.txt)

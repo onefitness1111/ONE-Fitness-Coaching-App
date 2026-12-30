@@ -188,4 +188,39 @@ final class WorkoutKitTests: XCTestCase {
         XCTAssertEqual(WorkoutRules.logKind(SampleData.pushDay.exercises[5]), .timed)
         XCTAssertEqual(WorkoutRules.logKind(SampleData.pushDay.exercises[6]), .boxing)
     }
+
+    func testWeightedLiftWithBlankPrescriptionStillShowsWeight() {
+        let bench = ExercisePrescription(
+            id: "rx-real-bench",
+            name: "Barbell flat bench press",
+            sets: 4,
+            reps: 8,
+            weight: "",
+            equipment: ["Barbell", "Bench"]
+        )
+        XCTAssertEqual(WorkoutRules.logKind(bench), .strength)
+        XCTAssertTrue(WorkoutRules.isWeightedMovement(bench))
+        let unnamed = ExercisePrescription(
+            id: "rx-name-only",
+            name: "Barbell flat bench press",
+            sets: 4,
+            reps: 8,
+            weight: nil
+        )
+        XCTAssertEqual(WorkoutRules.logKind(unnamed), .strength)
+        let pushUp = ExercisePrescription(id: "rx-push", name: "Push-Up", sets: 2, reps: 12)
+        XCTAssertEqual(WorkoutRules.logKind(pushUp), .bodyweight)
+    }
+
+    func testBoxingDayClockReadsPhoneSettings() {
+        let clock = BoxingDayClock.parse([
+            "totalRounds": 15,
+            "roundSeconds": 150,
+            "breakSeconds": 90,
+        ])
+        XCTAssertEqual(clock?.totalRounds, 15)
+        XCTAssertEqual(clock?.roundSeconds, 150)
+        XCTAssertEqual(clock?.breakSeconds, 90)
+        XCTAssertNil(BoxingDayClock.parse(["totalRounds": 15]))
+    }
 }

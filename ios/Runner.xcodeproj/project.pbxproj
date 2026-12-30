@@ -34,6 +34,7 @@
 		A10F17E55A7C40030000000C /* WatchConnectivityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000C /* WatchConnectivityBridge.swift */; };
 		A10F17E55A7C40030000000D /* HealthWorkoutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000D /* HealthWorkoutController.swift */; };
 		A10F17E55A7C40030000000E /* TipDirector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000E /* TipDirector.swift */; };
+		A10F17E55A7C400300000010 /* FixtureSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000010 /* FixtureSeed.swift */; };
 		A10F17E55A7C40030000000F /* TipOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000F /* TipOverlay.swift */; };
 		A10F17E55A7C400500000001 /* Montserrat-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */; };
 		A10F17E55A7C400500000002 /* Montserrat-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */; };
@@ -135,6 +136,7 @@
 		A10F17E55A7C40020000000C /* WatchConnectivityBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchConnectivityBridge.swift; path = ONEFitnessWatch/WatchConnectivityBridge.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C40020000000D /* HealthWorkoutController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HealthWorkoutController.swift; path = ONEFitnessWatch/HealthWorkoutController.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C40020000000E /* TipDirector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipDirector.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/TipDirector.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000010 /* FixtureSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FixtureSeed.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/FixtureSeed.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C40020000000F /* TipOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipOverlay.swift; path = ONEFitnessWatch/TipOverlay.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Regular.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Regular.ttf; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Medium.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Medium.ttf; sourceTree = SOURCE_ROOT; };
@@ -279,6 +281,7 @@
 				A10F17E55A7C400200000003 /* SessionEngine.swift */,
 				A10F17E55A7C400200000004 /* SampleData.swift */,
 				A10F17E55A7C40020000000E /* TipDirector.swift */,
+				A10F17E55A7C400200000010 /* FixtureSeed.swift */,
 			);
 			name = ONEFitnessWorkoutKit;
 			sourceTree = "<group>";
@@ -573,6 +576,7 @@
 				A10F17E55A7C40030000000C /* WatchConnectivityBridge.swift in Sources */,
 				A10F17E55A7C40030000000D /* HealthWorkoutController.swift in Sources */,
 				A10F17E55A7C40030000000E /* TipDirector.swift in Sources */,
+				A10F17E55A7C400300000010 /* FixtureSeed.swift in Sources */,
 				A10F17E55A7C40030000000F /* TipOverlay.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

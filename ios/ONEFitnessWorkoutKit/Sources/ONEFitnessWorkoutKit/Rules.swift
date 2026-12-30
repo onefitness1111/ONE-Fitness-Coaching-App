@@ -4,6 +4,9 @@ public let lbsPerKg = 2.2046226218
 
 public enum WorkoutRules {
     /// Classify a prescription. Boxing drills win, then timed, then distance.
+    /// A loaded lift stays weighted even when the coach left the prescribed
+    /// weight blank. The iPhone grid still shows a weight box in that case.
+    /// Only an unloaded rep movement is bodyweight.
     public static func logKind(_ exercise: ExercisePrescription) -> ExerciseLogKind {
         if exercise.boxingDrill || (exercise.rounds ?? 0) > 0 {
             return .boxing
@@ -14,10 +17,29 @@ public enum WorkoutRules {
         if !(exercise.distance ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             return .distance
         }
-        if (exercise.weight ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return .bodyweight
+        if isWeightedMovement(exercise) {
+            return .strength
         }
-        return .strength
+        return .bodyweight
+    }
+
+    /// True when the library equipment or the exercise name names a load.
+    /// A missing prescribed weight does not make a barbell lift bodyweight.
+    public static func isWeightedMovement(_ exercise: ExercisePrescription) -> Bool {
+        if parseTargetWeight(exercise.weight) != nil { return true }
+        let kind = loadKind(
+            equipment: exercise.equipment,
+            name: exercise.name,
+            laterality: exercise.laterality
+        )
+        if kind != .other { return true }
+        let equipment = exercise.equipment.map { $0.lowercased() }
+        let loadWords = ["barbell", "dumbbell", "dumbell", "machine", "cable", "kettlebell", "plate", "smith", "ez", "trap", "hex", "landmine"]
+        if equipment.contains(where: { item in loadWords.contains(where: { item.contains($0) }) }) {
+            return true
+        }
+        let name = exercise.name.lowercased()
+        return loadWords.contains { name.contains($0) }
     }
 
     public static func setIsValidCompletion(

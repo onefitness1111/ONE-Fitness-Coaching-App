@@ -19,7 +19,7 @@ struct RootView: View {
     var body: some View {
         ZStack {
             WatchTheme.bg.ignoresSafeArea()
-            if !store.signedIn && !store.sampleData {
+            if !store.signedIn && !store.sampleData && !store.testAccountData {
                 SignInView()
             } else if store.engine.phase == .summary {
                 SummaryView()

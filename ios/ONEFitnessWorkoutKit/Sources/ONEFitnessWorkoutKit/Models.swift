@@ -134,17 +134,55 @@ public struct ExercisePrescription: Codable, Equatable, Identifiable, Sendable {
     public var prescribedSets: Int { sets > 0 ? sets : 3 }
 }
 
+/// Day-level boxing clock. Mirrors the iPhone `boxing` object:
+/// total rounds, round length, and the break between rounds.
+public struct BoxingDayClock: Codable, Equatable, Sendable {
+    public var totalRounds: Int
+    public var roundSeconds: Int
+    public var breakSeconds: Int
+
+    public init(totalRounds: Int, roundSeconds: Int, breakSeconds: Int) {
+        self.totalRounds = totalRounds
+        self.roundSeconds = roundSeconds
+        self.breakSeconds = breakSeconds
+    }
+
+    public static func parse(_ raw: Any?) -> BoxingDayClock? {
+        guard let dict = raw as? [String: Any] else { return nil }
+        let rounds = intValue(dict["totalRounds"])
+        let work = intValue(dict["roundSeconds"])
+        let rest = intValue(dict["breakSeconds"])
+        guard let rounds, let work, let rest, rounds >= 1, work >= 1, rest >= 0 else { return nil }
+        return BoxingDayClock(totalRounds: rounds, roundSeconds: work, breakSeconds: rest)
+    }
+
+    private static func intValue(_ raw: Any?) -> Int? {
+        if let value = raw as? Int { return value }
+        if let value = raw as? NSNumber { return value.intValue }
+        if let value = raw as? String { return Int(value) }
+        return nil
+    }
+}
+
 public struct ProgramDay: Codable, Equatable, Identifiable, Sendable {
     public var id: String
     public var title: String
     public var exercises: [ExercisePrescription]
     public var suggested: Bool
+    public var boxing: BoxingDayClock?
 
-    public init(id: String, title: String, exercises: [ExercisePrescription], suggested: Bool = false) {
+    public init(
+        id: String,
+        title: String,
+        exercises: [ExercisePrescription],
+        suggested: Bool = false,
+        boxing: BoxingDayClock? = nil
+    ) {
         self.id = id
         self.title = title
         self.exercises = exercises
         self.suggested = suggested
+        self.boxing = boxing
     }
 }
 

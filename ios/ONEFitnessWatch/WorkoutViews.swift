@@ -23,7 +23,7 @@ struct ExerciseView: View {
         let engine = store.engine
         let exercise = engine.displayedExercise
         VStack(alignment: .leading, spacing: 4) {
-            if store.sampleData { SampleBanner() }
+            if let label = store.bannerLabel { SampleBanner(label: label) }
             HStack {
                 SyncChip(status: store.syncStatus)
                 Spacer()
@@ -194,10 +194,20 @@ struct ExerciseView: View {
                     .foregroundStyle(WatchTheme.txt)
             }
         }
-        if kind == .boxing {
-            Text("Round \(store.boxingRound) of \(store.engine.currentExercise?.rounds ?? store.engine.currentExercise?.prescribedSets ?? 1)")
+        if kind == .boxing || store.engine.day?.boxing != nil {
+            let total = store.engine.day?.boxing?.totalRounds ?? store.engine.currentExercise?.rounds ?? 1
+            Text("Round \(store.boxingRound) of \(total)")
                 .font(WatchTheme.body(11))
                 .foregroundStyle(WatchTheme.mute)
+            if store.boxingTimerRunning || store.boxingPhase == "done" {
+                Text("\(store.boxingPhase == "break" ? "Break" : "Round") \(WorkoutRules.formatRestClock(store.boxingSecondsLeft ?? 0))")
+                    .font(WatchTheme.title(12))
+                    .foregroundStyle(WatchTheme.txt)
+            } else {
+                Button("Start round") { store.startBoxingTimer() }
+                    .font(WatchTheme.body(12))
+                    .foregroundStyle(WatchTheme.txt)
+            }
         }
     }
 }
@@ -264,7 +274,7 @@ struct MetricsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if store.sampleData { SampleBanner() }
+            if let label = store.bannerLabel { SampleBanner(label: label) }
             Text("Metrics")
                 .font(WatchTheme.title(14))
                 .foregroundStyle(WatchTheme.txt)
@@ -296,7 +306,7 @@ struct PauseView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            if store.sampleData { SampleBanner() }
+            if let label = store.bannerLabel { SampleBanner(label: label) }
             Text("Paused")
                 .font(WatchTheme.display(24))
                 .foregroundStyle(WatchTheme.txt)
@@ -317,7 +327,7 @@ struct FinishConfirmView: View {
     var body: some View {
         let stats = store.engine.summary(heartRate: store.heartRate, calories: store.calories)
         VStack(spacing: 8) {
-            if store.sampleData { SampleBanner() }
+            if let label = store.bannerLabel { SampleBanner(label: label) }
             Text(stats.incomplete ? "Finish incomplete workout?" : "Finish workout?")
                 .font(WatchTheme.title(14))
                 .foregroundStyle(WatchTheme.txt)
@@ -344,7 +354,7 @@ struct SummaryView: View {
         let stats = store.engine.summary(heartRate: store.heartRate, calories: store.calories)
         ScrollView {
             VStack(alignment: .leading, spacing: 6) {
-                if store.sampleData { SampleBanner() }
+                if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text(stats.incomplete ? "Incomplete workout" : "Workout complete")
                     .font(WatchTheme.title(14))
                     .foregroundStyle(stats.incomplete ? WatchTheme.warning : WatchTheme.txt)
