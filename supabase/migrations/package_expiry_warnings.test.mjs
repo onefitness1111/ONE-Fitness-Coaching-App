@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 
 const sql = readFileSync(new URL("./20261230120000_package_expiry_warnings.sql", import.meta.url), "utf8");
-const held = readFileSync(new URL("./20261211120000_session_low_and_package_end.sql", import.meta.url), "utf8");
+const held = readFileSync(new URL("./20261230220000_session_low_and_package_end.sql", import.meta.url), "utf8");
 const expiry = readFileSync(new URL("./20261228233000_package_calendar_expiry.sql", import.meta.url), "utf8");
 const linked = readFileSync(new URL("./20261229201000_package_expiry_plan_linked_sessions.sql", import.meta.url), "utf8");
 const body = sql.replace(/^--.*$/gm, "");

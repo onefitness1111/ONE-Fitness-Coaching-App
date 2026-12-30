@@ -5,7 +5,8 @@
 // Vault secret apply_requests_cron. The password is not stored in this file.
 //
 // The database decides who is due and writes it once. This function sends
-// that queue. Running it again does not send a second time.
+// that queue. A row is marked sent only after the send finishes. Running
+// it again does not send a second time: each channel is claimed first.
 //
 // Clients get a push and, unless they opted out of email, a branded email.
 // At 0 they also get a text when they have opted in. The owner gets a push.
@@ -34,6 +35,7 @@ const CORS_HEADERS = {
 
 type Job = {
   client_id: string;
+  entry_key: string;
   plan_id: string;
   enrollment_start: string;
   cycle_key: string;
@@ -44,6 +46,8 @@ type Job = {
   renewal_label: string | null;
   title: string;
   body: string;
+  notify_client: boolean;
+  skip_client_email: boolean;
 };
 
 serve(async (req) => {
@@ -70,9 +74,8 @@ serve(async (req) => {
 
     const { data: claimed, error: claimErr } = await admin
       .from("session_alert_outbox")
-      .update({ processed_at: new Date().toISOString() })
-      .is("processed_at", null)
-      .select("client_id, plan_id, enrollment_start, cycle_key, threshold, plan_kind, plan_name, remaining, renewal_label, title, body");
+      .select("client_id, entry_key, plan_id, enrollment_start, cycle_key, threshold, plan_kind, plan_name, remaining, renewal_label, title, body, notify_client, skip_client_email")
+      .is("processed_at", null);
     if (claimErr) throw new Error("Couldn't claim session alerts.");
 
     const jobs = (claimed || []) as Job[];
@@ -82,6 +85,15 @@ serve(async (req) => {
     for (const job of jobs) {
       try {
         await deliver(admin, job, business);
+        const { error: doneErr } = await admin
+          .from("session_alert_outbox")
+          .update({ processed_at: new Date().toISOString() })
+          .eq("client_id", job.client_id)
+          .eq("entry_key", job.entry_key)
+          .eq("cycle_key", job.cycle_key)
+          .eq("threshold", job.threshold)
+          .is("processed_at", null);
+        if (doneErr) throw new Error("Couldn't mark the session alert sent.");
         sent += 1;
       } catch (e) {
         console.error("session alert send failed:", e instanceof Error ? e.message : String(e));
@@ -115,7 +127,7 @@ function coachIdOf(row: unknown): string {
 async function claimChannel(admin: any, job: Job, recipientId: string, channel: string): Promise<boolean> {
   const { error } = await admin.from("client_event_alerts").insert({
     kind: job.threshold === "0" ? "sessions-0" : "sessions-2",
-    ref: `${job.plan_id}|${job.cycle_key}|${channel}`,
+    ref: `${job.entry_key || job.plan_id}|${job.cycle_key}|${channel}`,
     recipient_id: recipientId,
     caller_id: job.client_id,
   });
@@ -123,6 +135,14 @@ async function claimChannel(admin: any, job: Job, recipientId: string, channel: 
   if ((error as { code?: string }).code === "23505") return false;
   console.error("session alert dedupe failed");
   return true;
+}
+
+// deno-lint-ignore no-explicit-any
+async function releaseChannel(admin: any, job: Job, recipientId: string, channel: string): Promise<void> {
+  await admin.from("client_event_alerts").delete()
+    .eq("kind", job.threshold === "0" ? "sessions-0" : "sessions-2")
+    .eq("ref", `${job.entry_key || job.plan_id}|${job.cycle_key}|${channel}`)
+    .eq("recipient_id", recipientId);
 }
 
 // deno-lint-ignore no-explicit-any
@@ -141,12 +161,15 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
   };
 
   // Packages at 2 already get a push and a home card from package-renewal-alerts.
-  const pushClient = !(job.plan_kind === "package" && job.threshold === "2");
+  // When another purchase still has sessions, the client is not told to renew.
+  const notifyClient = job.notify_client !== false;
+  const pushClient = notifyClient && !(job.plan_kind === "package" && job.threshold === "2");
   if (pushClient && await claimChannel(admin, job, job.client_id, "push")) {
     await notifyProfile(admin, job.client_id, job.title, job.body, false, data);
   }
 
-  if (!optedOut && email && await claimChannel(admin, job, job.client_id, "email")) {
+  const sendEmail = notifyClient && !job.skip_client_email && !optedOut && email && await claimChannel(admin, job, job.client_id, "email");
+  if (sendEmail) {
     const key = emailTemplateKey(job.plan_kind, job.threshold);
     const stored = await loadTemplate(admin, key);
     const template = stored && stored.enabled
@@ -178,16 +201,18 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
       try {
         await sendHtmlEmailOrThrow(email, subject, html);
       } catch (e) {
-        console.error("session alert email failed:", e instanceof Error ? e.message : String(e));
+        await releaseChannel(admin, job, job.client_id, "email");
+        throw e;
       }
     }
   }
 
-  if (job.threshold === "0" && await claimChannel(admin, job, job.client_id, "sms")) {
+  if (notifyClient && job.threshold === "0" && await claimChannel(admin, job, job.client_id, "sms")) {
     try {
       await smsClientIfOptedIn(admin, job.client_id, `${job.title}. ${job.body}`, "sessions-low");
     } catch (e) {
-      console.error("session alert text failed:", e instanceof Error ? e.message : String(e));
+      await releaseChannel(admin, job, job.client_id, "sms");
+      throw e;
     }
   }
 
