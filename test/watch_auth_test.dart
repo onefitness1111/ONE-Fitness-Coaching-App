@@ -58,6 +58,20 @@ void main() {
     );
   });
 
+  test("a loaded client id must equal the auth user id", () {
+    expect(
+      watchAuthAction(
+        hasSession: true,
+        signedOut: false,
+        clientConfirmed: true,
+        staffConfirmed: false,
+        sessionUserId: "client-1",
+        confirmedClientId: "demo-alex",
+      ),
+      WatchAuthAction.wait,
+    );
+  });
+
   test("sign-out clears the watch", () {
     expect(
       watchAuthAction(

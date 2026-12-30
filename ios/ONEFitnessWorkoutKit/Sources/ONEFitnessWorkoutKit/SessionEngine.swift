@@ -178,6 +178,15 @@ public final class SessionEngine: @unchecked Sendable {
         crownPreviewPartner = preview && partnerIndex != nil
     }
 
+    /// The exercise on screen is the one Log Set and Crown edits apply to.
+    public func focusDisplayedExercise() {
+        guard crownPreviewPartner, let partner = partnerIndex else {
+            crownPreviewPartner = false
+            return
+        }
+        swipeToExercise(partner)
+    }
+
     public func openCompletedSet(_ number: Int) {
         guard let exercise = currentExercise else { return }
         guard number >= 1 && number <= exercise.prescribedSets else { return }
@@ -291,6 +300,7 @@ public final class SessionEngine: @unchecked Sendable {
     /// Confirms the current draft. Placeholders are not logged until this call.
     @discardableResult
     public func logSet(now: Date = Date()) -> Bool {
+        focusDisplayedExercise()
         guard phase == .active, let exercise = currentExercise, let attempt else { return false }
         var draft = currentDraft()
         // Confirm typed values only. Placeholders stay placeholders.
@@ -328,7 +338,7 @@ public final class SessionEngine: @unchecked Sendable {
             completedTime: draft.time,
             completedDistance: draft.distance,
             completed: true,
-            setLoggedAt: ISO8601DateFormatter().string(from: now)
+            setLoggedAt: WatchTimestamp.string(from: now)
         )
         if kind == .boxing {
             set.completedReps = draft.reps ?? 1
@@ -372,6 +382,32 @@ public final class SessionEngine: @unchecked Sendable {
                 at: now,
                 attemptId: attempt.id
             ))
+            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+                clientId: clientId,
+                date: logDate,
+                dayId: day?.id ?? "",
+                programId: program?.id ?? "",
+                exerciseId: exercise.id,
+                setNum: undo.setNum,
+                field: "time",
+                value: restored?.completedTime.flatMap { WorkoutRules.parseRestSeconds($0).map(Double.init) },
+                at: now,
+                attemptId: attempt.id,
+                text: restored?.completedTime
+            ))
+            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+                clientId: clientId,
+                date: logDate,
+                dayId: day?.id ?? "",
+                programId: program?.id ?? "",
+                exerciseId: exercise.id,
+                setNum: undo.setNum,
+                field: "distance",
+                value: nil,
+                at: now,
+                attemptId: attempt.id,
+                text: restored?.completedDistance
+            ))
             syncStatus = .pendingSync
         }
         drafts = undo.drafts
@@ -381,7 +417,7 @@ public final class SessionEngine: @unchecked Sendable {
         lastUndo = nil
         restRemaining = nil
         restRunning = false
-        syncStatus = .savedLocally
+        syncStatus = pendingOps.isEmpty ? .savedLocally : .pendingSync
     }
 
     public func skipRest() {
@@ -456,6 +492,21 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public func applyRemote(exerciseId: String, setNum: Int, field: String, value: Double?, at: Date) {
+        applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: value, text: nil, at: at)
+    }
+
+    public func applyRemoteText(exerciseId: String, setNum: Int, field: String, text: String?, at: Date) {
+        applyRemoteValue(exerciseId: exerciseId, setNum: setNum, field: field, number: nil, text: text, at: at)
+    }
+
+    private func applyRemoteValue(
+        exerciseId: String,
+        setNum: Int,
+        field: String,
+        number: Double?,
+        text: String?,
+        at: Date
+    ) {
         let stampKey = "\(exerciseId)|\(setNum)|\(field)"
         if let previous = remoteStamps[stampKey], at <= previous { return }
         remoteStamps[stampKey] = at
@@ -463,13 +514,13 @@ public final class SessionEngine: @unchecked Sendable {
         var set = sets[setNum] ?? LoggedSet(setNum: setNum)
         switch field {
         case "reps":
-            set.completedReps = value.map { Int($0) }
+            set.completedReps = number.map { Int($0) }
         case "weight":
-            set.completedWeight = value
+            set.completedWeight = number
         case "time":
-            set.completedTime = value.map { WorkoutRules.formatRestClock(Int($0)) }
+            set.completedTime = text ?? number.map { WorkoutRules.formatRestClock(Int($0)) }
         case "distance":
-            set.completedDistance = value.map { String(format: "%.0f m", $0) }
+            set.completedDistance = text ?? number.map { String($0) }
         default:
             break
         }
@@ -482,9 +533,9 @@ public final class SessionEngine: @unchecked Sendable {
                 distance: set.completedDistance
             )
         }
+        set.setLoggedAt = WatchTimestamp.string(from: at)
         sets[setNum] = set
         logged[exerciseId] = sets
-        _ = at
     }
 
     public func summary(heartRate: Int?, calories: Int?) -> WorkoutSummaryStats {
@@ -509,8 +560,38 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public func currentDraft() -> SetDraft {
-        guard let exercise = currentExercise else { return SetDraft() }
-        return drafts[draftKey(exercise.id, setNum, exercise.isUnilateral ? side : nil)] ?? SetDraft()
+        guard let exercise = displayedExercise ?? currentExercise else { return SetDraft() }
+        let number = displayedSetNum(for: exercise)
+        let draftSide = exercise.isUnilateral ? displayedSide(for: exercise) : nil
+        return drafts[draftKey(exercise.id, number, draftSide)] ?? SetDraft()
+    }
+
+    private func displayedSetNum(for exercise: ExercisePrescription) -> Int {
+        if exercise.id == currentExercise?.id { return setNum }
+        return WorkoutRules.nextUnfinishedSet(exercise: exercise, logged: logged[exercise.id] ?? [:]) ?? 1
+    }
+
+    private func displayedSide(for exercise: ExercisePrescription) -> Side {
+        if exercise.id == currentExercise?.id { return side }
+        if let existing = logged[exercise.id]?[displayedSetNum(for: exercise)], existing.firstSideReps != nil, existing.completed == false {
+            return .other
+        }
+        return .first
+    }
+
+    /// Boxing stores finished rounds the same way the iPhone timer does.
+    public func recordBoxingRounds(exerciseId: String, rounds: Int, planned: Int, now: Date = Date()) {
+        var sets = logged[exerciseId] ?? [:]
+        let set = LoggedSet(
+            setNum: 1,
+            completedReps: rounds,
+            completed: rounds > 0,
+            setLoggedAt: WatchTimestamp.string(from: now)
+        )
+        sets[1] = set
+        logged[exerciseId] = sets
+        _ = planned
+        syncStatus = .savedLocally
     }
 
     public func sideLabel() -> String? {
@@ -549,23 +630,32 @@ public final class SessionEngine: @unchecked Sendable {
         if side == .first {
             set.firstSideReps = draft.reps
             set.firstSideWeight = draft.weightLbs
+            set.firstSideTime = draft.time
             set.completed = false
             store(exerciseId: exercise.id, set: set)
             drafts[draftKey(exercise.id, setNum, .first)] = draft
             side = .other
-            drafts[draftKey(exercise.id, setNum, .other)] = SetDraft()
+            var other = SetDraft()
+            other.reps = draft.reps
+            other.weightLbs = draft.weightLbs
+            drafts[draftKey(exercise.id, setNum, .other)] = other
             return true
         }
         set.otherSideReps = draft.reps
         set.otherSideWeight = draft.weightLbs
+        set.otherSideTime = draft.time
         set.completedReps = draft.reps
         set.completedWeight = draft.weightLbs ?? set.firstSideWeight
-        set.completedTime = draft.time
+        set.completedTime = draft.time ?? set.firstSideTime
         set.completedDistance = draft.distance
-        let firstDone = (set.firstSideReps ?? 0) > 0 || WorkoutRules.hasPositiveMeasure(set.completedTime) || WorkoutRules.hasPositiveMeasure(draft.time)
-        let otherDone = (set.otherSideReps ?? 0) > 0 || WorkoutRules.hasPositiveMeasure(draft.time) || WorkoutRules.hasPositiveMeasure(draft.distance)
+        let firstDone = (set.firstSideReps ?? 0) > 0
+            || WorkoutRules.hasPositiveMeasure(set.firstSideTime)
+            || WorkoutRules.hasPositiveMeasure(set.completedDistance)
+        let otherDone = (set.otherSideReps ?? 0) > 0
+            || WorkoutRules.hasPositiveMeasure(set.otherSideTime)
+            || WorkoutRules.hasPositiveMeasure(draft.distance)
         set.completed = firstDone && otherDone
-        set.setLoggedAt = ISO8601DateFormatter().string(from: now)
+        set.setLoggedAt = WatchTimestamp.string(from: now)
         store(exerciseId: exercise.id, set: set)
         enqueue(exercise: exercise, set: set, attempt: attempt, now: now)
         if set.completed {
@@ -659,8 +749,9 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     private func mutateDraft(_ body: (inout SetDraft) -> Void) {
-        guard let exercise = currentExercise else { return }
-        let key = draftKey(exercise.id, setNum, exercise.isUnilateral ? side : nil)
+        guard let exercise = displayedExercise ?? currentExercise else { return }
+        let number = displayedSetNum(for: exercise)
+        let key = draftKey(exercise.id, number, exercise.isUnilateral ? displayedSide(for: exercise) : nil)
         var draft = drafts[key] ?? SetDraft()
         body(&draft)
         draft.confirmed = false
@@ -771,7 +862,7 @@ public final class SessionEngine: @unchecked Sendable {
             dayId: day?.id ?? "",
             dayTitle: day?.title ?? "",
             exercises: exercisesLogged,
-            loggedAt: ISO8601DateFormatter().string(from: now),
+            loggedAt: WatchTimestamp.string(from: now),
             loggedBy: "client",
             durationMin: minutes,
             incomplete: incomplete,

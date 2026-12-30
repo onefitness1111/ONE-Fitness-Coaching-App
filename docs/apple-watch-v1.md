@@ -109,7 +109,10 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 5. Sign-out leaves unsynced workouts on the watch, bound to that client id. They are not shown or uploaded for another account. The same client can sync them after signing back in.
 5a. The phone sends a watch token only after the account is confirmed as that signed-in client. A default or still-loading role does not send a token. A confirmed coach or owner clears the watch. Once a real client role loads, that client is authorized.
 6. The watch token is the phone access token. When it expires, local workouts stay until the phone reconnects. The refresh token is never copied.
-7. App Store privacy: declare account-linked Fitness, Health, and User ID, used for app functionality, not tracking. Health answers cover heart rate and energy shown during the workout. Workout sets are sent to the existing account backend.
+7. App Store privacy: declare account-linked Fitness and User ID, used for app functionality, not tracking. Workout sets are sent to the existing account backend. Heart rate and energy stay on the watch and in Apple Health. They are not uploaded in the workout log. The iPhone tree has no PrivacyInfo.xcprivacy; the watch manifest no longer declares Health as collected data.
+8. Saved weights stay canonical total pounds and display in the user's lb or kg unit. Added-to-bar and per-dumbbell settings change entry only. Confirming an unchanged edit keeps the stored pounds.
+9. Carry-over prefers an exact set match first. Only when that set was never completed does the closest earlier completed set fill the suggestion. Phone and watch use the same rule.
+10. `start_live_day` still inserts the day-start marker. After the staged migration it conflicts on the legacy partial unique index, because the old unique constraint is gone.
 
 ## Physical-device checklist
 

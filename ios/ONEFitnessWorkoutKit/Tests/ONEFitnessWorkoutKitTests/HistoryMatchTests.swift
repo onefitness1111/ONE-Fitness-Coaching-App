@@ -105,6 +105,7 @@ final class HistoryMatchTests: XCTestCase {
         XCTAssertEqual(hit?.weight, 450)
         XCTAssertEqual(WorkoutRules.displayLoggedWeight(totalLbs: 450), "450")
         XCTAssertEqual(WorkoutRules.displayUnitLabel(), "lbs")
+        XCTAssertEqual(WorkoutRules.displayLoggedWeight(totalLbs: 450, unit: .kg), "204.1")
     }
 
     func testLibraryIdCarriesARenamedExercise() {

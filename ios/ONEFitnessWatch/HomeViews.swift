@@ -34,7 +34,7 @@ struct ChooseDayView: View {
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(WatchTheme.txt)
                 ForEach(store.programs.filter { $0.status == "active" }) { program in
-                    ForEach(program.programDays.filter { !$0.suggested }) { day in
+                    ForEach(CycleLogic.choosableDays(program: program)) { day in
                         Button {
                             store.chooseDay = false
                             store.start(program: program, day: day)
@@ -67,18 +67,33 @@ struct ChooseDayView: View {
 
 struct SyncChip: View {
     let status: SyncStatus
+    var reconnect: Bool = false
+    var offline: Bool = false
 
     var body: some View {
-        if status != .synced {
-            HStack(spacing: 3) {
-                Image(systemName: status == .pendingSync ? "arrow.triangle.2.circlepath" : "internaldrive")
-                    .font(.system(size: 9, weight: .semibold))
-                Text(status == .pendingSync ? "Waiting to sync" : "Saved on Watch")
-                    .font(.system(size: 10, weight: .medium))
-            }
-            .foregroundStyle(WatchTheme.mute)
-            .offset(y: -11)
-            .accessibilityLabel(status == .pendingSync ? "Waiting to sync" : "Saved on Watch")
+        HStack(spacing: 3) {
+            Image(systemName: icon)
+                .font(.system(size: 9, weight: .semibold))
+            Text(label)
+                .font(.system(size: 10, weight: .medium))
         }
+        .foregroundStyle(WatchTheme.mute)
+        .offset(y: -11)
+        .accessibilityLabel(label)
+    }
+
+    private var label: String {
+        if reconnect { return "Reconnect iPhone" }
+        if status == .synced { return "Synced" }
+        if status == .pendingSync { return "Waiting to sync" }
+        if offline { return "Saved on Watch" }
+        return "Saved on Watch"
+    }
+
+    private var icon: String {
+        if reconnect { return "iphone.slash" }
+        if status == .synced { return "checkmark" }
+        if status == .pendingSync { return "arrow.triangle.2.circlepath" }
+        return "internaldrive"
     }
 }

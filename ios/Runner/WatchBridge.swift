@@ -42,20 +42,24 @@ final class WatchBridge: NSObject, WCSessionDelegate {
       send(call.arguments as? [String: Any] ?? [:], type: "programs")
       result(nil)
     case "isWatchAvailable":
-      result(WCSession.isSupported() && WCSession.default.isPaired)
+      result(WCSession.isSupported() && WCSession.default.isPaired && WCSession.default.isWatchAppInstalled)
     default:
       result(FlutterMethodNotImplemented)
     }
   }
 
-  /// Wakes a paired watch into the workout. No watch means no Health call.
+  /// Wakes a paired watch that has the app installed. No watch means no Health call.
   private func wakePairedWatch() {
-    guard WCSession.isSupported(), WCSession.default.isPaired else { return }
+    guard WCSession.isSupported(), WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
     guard HKHealthStore.isHealthDataAvailable() else { return }
     let config = HKWorkoutConfiguration()
     config.activityType = .traditionalStrengthTraining
     config.locationType = .indoor
-    HKHealthStore().startWatchApp(with: config) { _, _ in }
+    HKHealthStore().startWatchApp(with: config) { _, error in
+      if error != nil {
+        // The phone workout continues. The watch can still open from the start message.
+      }
+    }
   }
 
   private func send(_ payload: [String: Any], type: String) {

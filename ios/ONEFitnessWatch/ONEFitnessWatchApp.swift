@@ -1,7 +1,18 @@
 import SwiftUI
+import WatchKit
+import HealthKit
+
+final class WatchAppDelegate: NSObject, WKApplicationDelegate {
+    func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
+        Task { @MainActor in
+            WatchSessionStore.sharedForLaunch?.handleWatchAppStart(workoutConfiguration)
+        }
+    }
+}
 
 @main
 struct ONEFitnessWatchApp: App {
+    @WKApplicationDelegateAdaptor(WatchAppDelegate.self) private var delegate
     @StateObject private var store = WatchSessionStore()
 
     var body: some Scene {
@@ -56,7 +67,11 @@ struct RootView: View {
             .toolbar {
                 if store.screenshotScene != "icons" {
                     ToolbarItem(placement: .topBarLeading) {
-                        SyncChip(status: store.syncStatus)
+                        SyncChip(
+                            status: store.syncStatus,
+                            reconnect: store.statusMessage == "Reconnect iPhone",
+                            offline: store.offline
+                        )
                     }
                 }
             }

@@ -173,19 +173,36 @@ public struct ProgramDay: Codable, Equatable, Identifiable, Sendable {
     public var exercises: [ExercisePrescription]
     public var suggested: Bool
     public var boxing: BoxingDayClock?
+    public var startHere: Bool
+    public var countsTowardFive: Bool
 
     public init(
         id: String,
         title: String,
         exercises: [ExercisePrescription],
         suggested: Bool = false,
-        boxing: BoxingDayClock? = nil
+        boxing: BoxingDayClock? = nil,
+        startHere: Bool = false,
+        countsTowardFive: Bool = true
     ) {
         self.id = id
         self.title = title
         self.exercises = exercises
         self.suggested = suggested
         self.boxing = boxing
+        self.startHere = startHere
+        self.countsTowardFive = countsTowardFive
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        title = try c.decode(String.self, forKey: .title)
+        exercises = try c.decode([ExercisePrescription].self, forKey: .exercises)
+        suggested = try c.decodeIfPresent(Bool.self, forKey: .suggested) ?? false
+        boxing = try c.decodeIfPresent(BoxingDayClock.self, forKey: .boxing)
+        startHere = try c.decodeIfPresent(Bool.self, forKey: .startHere) ?? false
+        countsTowardFive = try c.decodeIfPresent(Bool.self, forKey: .countsTowardFive) ?? true
     }
 }
 
@@ -215,6 +232,8 @@ public struct LoggedSet: Codable, Equatable, Sendable {
     public var otherSideReps: Int?
     public var firstSideWeight: Double?
     public var otherSideWeight: Double?
+    public var firstSideTime: String?
+    public var otherSideTime: String?
     public var setLoggedAt: String?
 
     public init(
@@ -229,6 +248,8 @@ public struct LoggedSet: Codable, Equatable, Sendable {
         otherSideReps: Int? = nil,
         firstSideWeight: Double? = nil,
         otherSideWeight: Double? = nil,
+        firstSideTime: String? = nil,
+        otherSideTime: String? = nil,
         setLoggedAt: String? = nil
     ) {
         self.setNum = setNum
@@ -242,6 +263,8 @@ public struct LoggedSet: Codable, Equatable, Sendable {
         self.otherSideReps = otherSideReps
         self.firstSideWeight = firstSideWeight
         self.otherSideWeight = otherSideWeight
+        self.firstSideTime = firstSideTime
+        self.otherSideTime = otherSideTime
         self.setLoggedAt = setLoggedAt
     }
 }

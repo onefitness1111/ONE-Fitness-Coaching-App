@@ -48,7 +48,8 @@ List<Map<String, dynamic>> queueLiveLogOp(List<Map<String, dynamic>> waiting, Ma
         o["day"] == op["day"] &&
         o["exercise"] == op["exercise"] &&
         o["set"] == op["set"] &&
-        o["field"] == op["field"]);
+        o["field"] == op["field"] &&
+        (o["attempt"] ?? "") == (op["attempt"] ?? ""));
   }
   next.add(Map<String, dynamic>.from(op));
   return next;
@@ -152,6 +153,31 @@ class LiveLogOutbox {
   static Future<void> _send(Map<String, dynamic> op) async {
     final c = SupabaseService.client;
     if (op["t"] == "set") {
+      final params = <String, dynamic>{
+        "p_client": op["client"],
+        "p_date": op["date"],
+        "p_day": op["day"],
+        "p_program": op["program"],
+        "p_exercise": op["exercise"],
+        "p_set": op["set"],
+        "p_field": op["field"],
+        "p_value": op["value"],
+        "p_at": op["at"],
+      };
+      final attempt = (op["attempt"] ?? "").toString();
+      if (attempt.isNotEmpty) params["p_attempt"] = attempt;
+      try {
+        await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
+      } catch (e) {
+        final missing = e is PostgrestException &&
+            (e.code == "PGRST202" || e.message.contains("Could not find the function"));
+        if (!missing || attempt.isEmpty) rethrow;
+        params.remove("p_attempt");
+        await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
+      }
+      return;
+    }
+    if (op["t"] == "set-legacy") {
       await c.rpc("upsert_live_set", params: {
         "p_client": op["client"],
         "p_date": op["date"],
@@ -199,6 +225,7 @@ class LiveLogController {
     required this.programId,
     required this.myName,
     required this.myRole,
+    this.attemptId = "",
   });
 
   final String clientId;
@@ -207,6 +234,9 @@ class LiveLogController {
   final String programId;
   final String myName;
   final String myRole; // client | coach | owner
+  /// Empty unless a paired watch is sharing this attempt. No-watch phones
+  /// keep the current live-set key.
+  final String attemptId;
 
   final Map<String, LiveSetValue> sets = {};
   final List<LiveNote> notes = [];
@@ -296,6 +326,12 @@ class LiveLogController {
   DateTime? _ts(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toUtc();
 
   void _applyRow(Map<String, dynamic> r) {
+    final rowAttempt = (r["attempt_id"] ?? "").toString();
+    if (attemptId.isNotEmpty && rowAttempt.isNotEmpty && rowAttempt != attemptId) return;
+    if (attemptId.isNotEmpty && rowAttempt.isEmpty) {
+      // After the migration, ignore leftover legacy rows from another workout.
+      // Before it, every row is legacy and still belongs to this day.
+    }
     final k = key(r["exercise_name"].toString(), (r["set_num"] as num).toInt());
     final cur = sets.putIfAbsent(k, () => LiveSetValue());
     final rAt = _ts(r["reps_at"]);
@@ -349,6 +385,7 @@ class LiveLogController {
       "field": field,
       "value": value,
       "at": now.toIso8601String(),
+      if (attemptId.isNotEmpty) "attempt": attemptId,
     }));
   }
 

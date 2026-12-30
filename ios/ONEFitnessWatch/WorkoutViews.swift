@@ -47,6 +47,12 @@ struct ExerciseView: View {
                                 .padding(.bottom, max(4, gap))
                             WatchPrimaryButton(title: "Log Set") { store.logSet() }
                                 .accessibilityLabel(logSetLabel(engine))
+                            if let hint = store.logSetHint {
+                                Text(hint)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(WatchTheme.mute)
+                                    .multilineTextAlignment(.center)
+                            }
                         }
                     }
                     .padding(.horizontal, WatchScale.sidePad(in: geo.size))
@@ -67,7 +73,7 @@ struct ExerciseView: View {
         .digitalCrownRotation(
             $store.crownValue,
             from: 0,
-            through: 2000,
+            through: store.editingField == nil ? 1 : store.crownRange.upperBound,
             by: store.editingField == nil ? 1 : store.crownStep,
             sensitivity: .low
         )
@@ -179,7 +185,7 @@ struct ExerciseView: View {
                 valueColumn(field: "reps", unit: "REPS", text: repsText(engine), confirmed: repsConfirmed(engine))
                 if kind == .strength {
                     divider
-                    valueColumn(field: "weight", unit: engine.prefs.unitLabel.uppercased(), text: weightText(engine), confirmed: weightConfirmed(engine))
+                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine))
                 }
             case .timed, .boxing:
                 valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.currentExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil)
@@ -230,6 +236,19 @@ struct ExerciseView: View {
         .buttonStyle(.plain)
         .simultaneousGesture(LongPressGesture().onEnded { _ in store.recall(field) })
         .accessibilityLabel("\(unit) \(text)")
+        .accessibilityAdjustableAction { direction in
+            store.beginEdit(field)
+            switch direction {
+            case .increment:
+                store.crownValue += store.crownStep
+            case .decrement:
+                store.crownValue = max(0, store.crownValue - store.crownStep)
+            default:
+                break
+            }
+            store.applyCrown()
+        }
+        .accessibilityAction(named: "Recall previous") { store.recall(field) }
     }
 
     private func repsText(_ engine: SessionEngine) -> String {
@@ -239,10 +258,24 @@ struct ExerciseView: View {
     }
 
     private func weightText(_ engine: SessionEngine) -> String {
+        if store.editingField == "weight" {
+            return WorkoutRules.formatLoggedWeight(store.crownValue, unit: engine.prefs.unit)
+        }
         if let weight = engine.currentDraft().weightLbs ?? engine.placeholderWeightLbs() {
-            return WorkoutRules.displayLoggedWeight(totalLbs: weight)
+            return WorkoutRules.displayLoggedWeight(totalLbs: weight, unit: engine.prefs.unit)
         }
         return "—"
+    }
+
+    private func weightUnitLabel(_ engine: SessionEngine) -> String {
+        guard let exercise = engine.displayedExercise ?? engine.currentExercise else {
+            return WorkoutRules.displayUnitLabel(unit: engine.prefs.unit).uppercased()
+        }
+        let kind = WorkoutRules.loadKind(equipment: exercise.equipment, name: exercise.name, laterality: exercise.laterality)
+        if store.editingField == "weight" {
+            return WorkoutRules.weightInputLabel(prefs: engine.prefs, kind: kind).uppercased()
+        }
+        return WorkoutRules.displayUnitLabel(unit: engine.prefs.unit).uppercased()
     }
 
     private func repsConfirmed(_ engine: SessionEngine) -> Bool {
@@ -338,11 +371,13 @@ struct ExerciseView: View {
                 .foregroundStyle(WatchTheme.mute)
                 .padding(.bottom, WatchScale.gap(in: available))
             if store.boxingPhase == "done" {
-                WatchPrimaryButton(title: "Log rounds") { store.logBoxingRounds() }
+                WatchPrimaryButton(title: "Done") { store.completeBoxingRound() }
             } else if store.boxingTimerRunning {
+                WatchPrimaryButton(title: "Complete round") { store.completeBoxingRound() }
                 WatchGhostButton(title: "Skip") { store.skipBoxingPhase() }
             } else {
                 WatchPrimaryButton(title: "Start round") { store.startBoxingTimer() }
+                WatchGhostButton(title: "Complete round") { store.completeBoxingRound() }
             }
         }
         if kind == .timed {
@@ -383,7 +418,7 @@ struct FieldEditor: View {
         .digitalCrownRotation(
             $store.crownValue,
             from: 0,
-            through: store.editingField == "weight" ? 500 : 100,
+            through: store.crownRange.upperBound,
             by: store.crownStep,
             sensitivity: .medium
         )
@@ -477,7 +512,7 @@ struct RestScreen: View {
         let reps = engine.currentDraft().reps ?? engine.placeholderReps()
         let weight = engine.currentDraft().weightLbs ?? engine.placeholderWeightLbs()
         if let reps, let weight {
-            return "\(reps) reps · \(WorkoutRules.displayLoggedWeight(totalLbs: weight)) lbs"
+            return "\(reps) reps · \(WorkoutRules.displayLoggedWeight(totalLbs: weight, unit: engine.prefs.unit)) \(WorkoutRules.displayUnitLabel(unit: engine.prefs.unit))"
         }
         if let reps { return "\(reps) reps" }
         return "Next set"

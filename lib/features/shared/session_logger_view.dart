@@ -217,6 +217,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
   String? _dayId;
   bool _sessionStarted = false;
   final Map<String, SetDraft> _sessionData = {};
+  final Map<String, String> _setLoggedAt = {};
   final Map<String, int> _roundsCompleted = {};
   bool _saved = false;
   bool _saving = false;
@@ -585,6 +586,11 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     _detachLive();
     if (!widget.liveSync || widget.client.id.isEmpty || dayId.isEmpty) return;
     final role = widget.authorRole ?? widget.loggedBy;
+    final watchAttempt = WatchHandoff.instance.attemptFor(
+      clientId: widget.client.id,
+      programId: prog.id,
+      dayId: dayId,
+    );
     final c = LiveLogController(
       clientId: widget.client.id,
       date: isoToday(),
@@ -592,6 +598,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       programId: prog.id,
       myName: widget.authorName ?? (role == "client" ? "Client" : "Coach"),
       myRole: role,
+      attemptId: watchAttempt ?? "",
     );
     _live = c;
     c.remoteTick.addListener(() => _applyLive(c));
@@ -755,7 +762,15 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     }
   }
 
-  bool _hasDraftSets() => _sessionData.values.any((d) => d.reps != null || d.weight != null);
+  bool _hasDraftSets() =>
+      _sessionData.values.any(
+        (d) =>
+            d.reps != null ||
+            d.weight != null ||
+            (d.time != null && d.time!.trim().isNotEmpty) ||
+            (d.distance != null && d.distance!.trim().isNotEmpty),
+      ) ||
+      _roundsCompleted.values.any((n) => n > 0);
 
   Future<void> _leaveDay() async {
     if (_hasDraftSets() && !_saved) {
@@ -1123,8 +1138,11 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     final day = _currentDay();
     final prog = _currentProgram();
     if (day == null || prog == null) return;
-    // Keep phone work that has not been saved. A watch finish must not delete it.
-    if (_hasDraftSets()) return;
+    // Phone-only sets stay in this session and are saved before it closes.
+    if (_hasDraftSets()) {
+      unawaited(_saveSession(prog, day));
+      return;
+    }
     _detachLive();
     widget._store.dropAttempt(
       sessionId: widget.sessionId,
@@ -1300,6 +1318,13 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
         _sessionData["${exercise.name}__$setNum"];
   }
 
+  String _stampFor(ExercisePrescription exercise, int setNum) {
+    return _setLoggedAt["${exercise.id}__$setNum"] ??
+        _setLoggedAt["${exercise.exerciseId}__$setNum"] ??
+        _setLoggedAt["${exercise.name}__$setNum"] ??
+        DateTime.now().toUtc().toIso8601String();
+  }
+
   ExercisePrescription? _exerciseNamed(String exerciseName) {
     final day = _currentDay();
     if (day == null) return null;
@@ -1356,6 +1381,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       if (field == "distance") draft.distance = value as String?;
       for (final key in keys) {
         _sessionData[key] = draft;
+        _setLoggedAt[key] = DateTime.now().toUtc().toIso8601String();
       }
     });
     _writePlace();
@@ -1581,7 +1607,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
           completedWeight: weight,
           completedTime: d?.time,
           completedDistance: d?.distance,
-          setLoggedAt: DateTime.now().toUtc().toIso8601String(),
+          setLoggedAt: _stampFor(ex, setNum),
           completed: setIsValidCompletion(
             kind: kind,
             reps: d?.reps,

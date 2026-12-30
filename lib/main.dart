@@ -194,6 +194,9 @@ class _RootGateState extends ConsumerState<_RootGate> {
     // the matching intent-filter/CFBundleURLTypes entries.
     if (!kIsWeb) _initDeepLinks();
     WatchBridge.listenForWatchEvents();
+    WeightLoggingStore.instance.addListener(() {
+      unawaited(_syncWatchAuth(ref));
+    });
     try {
       _authSub = SupabaseService.client.auth.onAuthStateChange.listen((data) {
         if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
@@ -481,6 +484,9 @@ class _RootContent extends ConsumerWidget {
         if (kIsWeb && next != null) openPendingProfile(ref, client: false);
       }
       if (kIsWeb) syncPortalAddress(ref, settingPassword: false);
+    });
+    ref.listen(clientInfoProvider, (prev, next) {
+      unawaited(_syncWatchAuth(ref));
     });
     ref.listen(clientSignedInProvider, (prev, next) {
       unawaited(_syncWatchAuth(ref));

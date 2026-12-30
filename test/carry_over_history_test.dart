@@ -201,4 +201,36 @@ void main() {
     expect(last.weight, 155);
     expect(last.reps, 6);
   });
+
+  test("an older exact set wins over a newer earlier set", () {
+    final client = ClientRecord(
+      id: "c",
+      workoutLogs: [
+        _log(
+          id: "older",
+          date: "2026-11-01",
+          dayId: "push-now",
+          exercise: "Barbell flat bench press",
+          loggedAt: "2026-11-01T12:00:00",
+          sets: const [
+            LoggedSet(setNum: 4, completed: true, completedReps: 5, completedWeight: 185),
+          ],
+        ),
+        _log(
+          id: "newer",
+          date: "2026-11-06",
+          dayId: "push-now",
+          exercise: "Barbell flat bench press",
+          loggedAt: "2026-11-06T12:00:00",
+          sets: const [
+            LoggedSet(setNum: 1, completed: true, completedReps: 8, completedWeight: 135),
+            LoggedSet(setNum: 3, completed: true, completedReps: 6, completedWeight: 155),
+          ],
+        ),
+      ],
+    );
+    final last = getLastSetData(client, "Barbell flat bench press", 4, "push-now");
+    expect(last.weight, 185);
+    expect(last.reps, 5);
+  });
 }

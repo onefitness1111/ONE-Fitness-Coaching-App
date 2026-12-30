@@ -33,7 +33,8 @@ final class LiveSyncTests: XCTestCase {
         engine.undoLastSet()
         XCTAssertNil(engine.logged["rx-bench"]?[1])
         XCTAssertTrue(engine.pendingOps.contains { $0.exerciseId == "rx-bench" && $0.setNum == 1 && $0.field == "reps" && $0.value == nil })
-        XCTAssertEqual(engine.pendingOps.filter { $0.exerciseId == "rx-bench" && $0.setNum == 1 }.count, 2)
+        XCTAssertEqual(engine.pendingOps.filter { $0.exerciseId == "rx-bench" && $0.setNum == 1 }.count, 4)
+        XCTAssertEqual(engine.syncStatus, .pendingSync)
     }
 
     func testSameAttemptDoesNotCreateASecondLogId() {

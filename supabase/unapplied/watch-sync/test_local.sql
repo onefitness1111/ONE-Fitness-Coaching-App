@@ -21,6 +21,17 @@ create table public.client_records (
   profile_id uuid primary key references public.profiles(id),
   data jsonb not null default '{}'::jsonb
 );
+create table if not exists public.live_day_runs (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null,
+  log_date date not null,
+  day_id text not null,
+  program_id text,
+  started_by uuid,
+  started_role text,
+  trainer_id uuid,
+  ended_at timestamptz
+);
 create table public.live_set_logs (
   id uuid primary key default gen_random_uuid(),
   client_id uuid not null references public.profiles(id) on delete cascade,
@@ -154,7 +165,13 @@ select public.append_workout_log(
 );
 select public.append_workout_log(
   '11111111-1111-1111-1111-111111111111',
-  '{"id":"attempt-a","exercises":[{"name":"Bench","sets":[{"setNum":1,"completed":true,"completedReps":6,"setLoggedAt":"2026-12-30T11:00:00Z"},{"setNum":2,"completed":true,"completedReps":7,"setLoggedAt":"2026-12-30T12:05:00Z"}]}]}'::jsonb
+  '{"id":"attempt-a","loggedAt":"2026-12-30T12:04:00Z","exercises":[{"name":"Bench","sets":[{"setNum":1,"completed":true,"completedReps":6,"setLoggedAt":"2026-12-30T11:00:00Z"},{"setNum":2,"completed":true,"completedReps":7,"setLoggedAt":"2026-12-30T12:05:00Z"}]}]}'::jsonb
+);
+
+-- A later coach save that omits set 2 deletes it.
+select public.append_workout_log(
+  '11111111-1111-1111-1111-111111111111',
+  '{"id":"attempt-a","loggedAt":"2026-12-30T13:00:00Z","exercises":[{"name":"Bench","sets":[{"setNum":1,"completed":true,"completedReps":8,"setLoggedAt":"2026-12-30T12:00:00Z"}]}]}'::jsonb
 );
 
 do $$
@@ -168,7 +185,7 @@ begin
     from client_records, jsonb_array_elements(data->'workoutLogs'->0->'exercises'->0->'sets') s
    where s->>'setNum' = '2';
   if reps1 <> 8 then raise exception 'older set replaced newer set'; end if;
-  if reps2 <> 7 then raise exception 'missing set was dropped'; end if;
+  if reps2 is not null then raise exception 'coach deletion was undone'; end if;
 end $$;
 
 -- Old workout log without set timestamps still replaces.

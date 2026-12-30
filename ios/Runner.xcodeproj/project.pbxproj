@@ -10,16 +10,22 @@
 		1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */ = {isa = PBXBuildFile; fileRef = 1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */; };
 		331C808B294A63AB00263BE5 /* RunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 331C807B294A618700263BE5 /* RunnerTests.swift */; };
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
-		A1B2C3D4E5F60718293A4B5D /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* GoogleService-Info.plist */; };
 		4DDD229A681CBC91E979459F /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 4955E267D33FE37E3ECFE706 /* Pods_Runner.framework */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		74858FB11ED2DC5600515811 /* StoryVideoExporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FB01ED2DC5600515811 /* StoryVideoExporter.swift */; };
 		74858FB21ED2DC5600515812 /* SocialShare.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FB31ED2DC5600515812 /* SocialShare.swift */; };
+		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A023CC1C7E959E8DA3AD5CFA /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 02CEB7F5BFB4D82C3AF34560 /* Pods_RunnerTests.framework */; };
-		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
+		A10F17E55A7C400100000009 /* ONEFitnessWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000002 /* ONEFitnessWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10F17E55A7C400100000011 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000010 /* WatchBridge.swift */; };
+		A10F17E55A7C400100000013 /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000012 /* WatchConnectivity.framework */; };
+		A10F17E55A7C400100000015 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000014 /* HealthKit.framework */; };
+		A10F17E55A7C400100000017 /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000016 /* WatchConnectivity.framework */; };
+		A10F17E55A7C400100000019 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000018 /* Assets.xcassets */; };
+		A10F17E55A7C40010000001D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40010000001C /* PrivacyInfo.xcprivacy */; };
 		A10F17E55A7C400300000001 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000001 /* Models.swift */; };
 		A10F17E55A7C400300000002 /* Rules.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000002 /* Rules.swift */; };
 		A10F17E55A7C400300000003 /* SessionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000003 /* SessionEngine.swift */; };
@@ -34,22 +40,25 @@
 		A10F17E55A7C40030000000C /* WatchConnectivityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000C /* WatchConnectivityBridge.swift */; };
 		A10F17E55A7C40030000000D /* HealthWorkoutController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000D /* HealthWorkoutController.swift */; };
 		A10F17E55A7C40030000000E /* TipDirector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000E /* TipDirector.swift */; };
-		A10F17E55A7C400300000010 /* FixtureSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000010 /* FixtureSeed.swift */; };
 		A10F17E55A7C40030000000F /* TipOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000F /* TipOverlay.swift */; };
+		A10F17E55A7C400300000010 /* FixtureSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000010 /* FixtureSeed.swift */; };
 		A10F17E55A7C400300000011 /* EquipmentMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000011 /* EquipmentMap.swift */; };
 		A10F17E55A7C400300000012 /* EquipmentIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000012 /* EquipmentIcons.swift */; };
+		A10F17E55A7C400300000013 /* Timestamps.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000013 /* Timestamps.swift */; };
+		A10F17E55A7C400300000014 /* HTTPOutcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000014 /* HTTPOutcome.swift */; };
+		A10F17E55A7C400300000015 /* ProgramParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000015 /* ProgramParser.swift */; };
+		A10F17E55A7C400300000016 /* CycleLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000016 /* CycleLogic.swift */; };
+		A10F17E55A7C400300000017 /* OutboxQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000017 /* OutboxQueue.swift */; };
+		A10F17E55A7C400300000018 /* AccountVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000018 /* AccountVault.swift */; };
+		A10F17E55A7C400300000019 /* LiveReconcile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000019 /* LiveReconcile.swift */; };
+		A10F17E55A7C40030000001A /* BoxingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001A /* BoxingSession.swift */; };
+		A10F17E55A7C40030000001B /* CarryOverVectors.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001B /* CarryOverVectors.swift */; };
 		A10F17E55A7C400500000001 /* Montserrat-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */; };
 		A10F17E55A7C400500000002 /* Montserrat-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */; };
 		A10F17E55A7C400500000003 /* Montserrat-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000003 /* Montserrat-SemiBold.ttf */; };
 		A10F17E55A7C400500000004 /* Montserrat-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000004 /* Montserrat-Bold.ttf */; };
 		A10F17E55A7C400500000005 /* BebasNeue-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000005 /* BebasNeue-Regular.ttf */; };
-		A10F17E55A7C400100000011 /* WatchBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000010 /* WatchBridge.swift */; };
-		A10F17E55A7C400100000013 /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000012 /* WatchConnectivity.framework */; };
-		A10F17E55A7C400100000015 /* HealthKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000014 /* HealthKit.framework */; };
-		A10F17E55A7C400100000017 /* WatchConnectivity.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000016 /* WatchConnectivity.framework */; };
-		A10F17E55A7C400100000019 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000018 /* Assets.xcassets */; };
-		A10F17E55A7C40010000001D /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40010000001C /* PrivacyInfo.xcprivacy */; };
-		A10F17E55A7C400100000009 /* ONEFitnessWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400100000002 /* ONEFitnessWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A1B2C3D4E5F60718293A4B5D /* GoogleService-Info.plist in Resources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* GoogleService-Info.plist */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -60,7 +69,6 @@
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
 		};
-
 		A10F17E55A7C40010000000B /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
@@ -69,7 +77,6 @@
 			remoteInfo = ONEFitnessWatch;
 		};
 /* End PBXContainerItemProxy section */
-
 
 /* Begin PBXCopyFilesBuildPhase section */
 		9705A1C41CF9048500538489 /* Embed Frameworks */ = {
@@ -82,7 +89,6 @@
 			name = "Embed Frameworks";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-
 		A10F17E55A7C400100000008 /* Embed Watch Content */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -95,7 +101,6 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
-
 
 /* Begin PBXFileReference section */
 		01EDC8ECAFC6E287BE8BC624 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
@@ -114,18 +119,25 @@
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		74858FB01ED2DC5600515811 /* StoryVideoExporter.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = StoryVideoExporter.swift; sourceTree = "<group>"; };
 		74858FB31ED2DC5600515812 /* SocialShare.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = SocialShare.swift; sourceTree = "<group>"; };
+		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
 		9740EEB31CF90195004384FC /* Generated.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Generated.xcconfig; path = Flutter/Generated.xcconfig; sourceTree = "<group>"; };
-		A10F17E55A7C40010000001E /* Watch.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Watch.xcconfig; path = Flutter/Watch.xcconfig; sourceTree = "<group>"; };
 		97C146EE1CF9000F007C117D /* Runner.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Runner.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		97C146FB1CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/Main.storyboard; sourceTree = "<group>"; };
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		A1B2C3D4E5F60718293A4B5C /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
-		A358722407C93B4D8ED749D2 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
-		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
+		A10F17E55A7C400100000002 /* ONEFitnessWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ONEFitnessWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10F17E55A7C400100000010 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
+		A10F17E55A7C400100000012 /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
+		A10F17E55A7C400100000014 /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
+		A10F17E55A7C400100000016 /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
+		A10F17E55A7C400100000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = ONEFitnessWatch/Assets.xcassets; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40010000001A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = ONEFitnessWatch/Info.plist; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40010000001B /* ONEFitnessWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = ONEFitnessWatch.entitlements; path = ONEFitnessWatch/ONEFitnessWatch.entitlements; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40010000001C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = ONEFitnessWatch/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40010000001E /* Watch.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Watch.xcconfig; path = Flutter/Watch.xcconfig; sourceTree = "<group>"; };
 		A10F17E55A7C400200000001 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Models.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/Models.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000002 /* Rules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Rules.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/Rules.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000003 /* SessionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SessionEngine.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/SessionEngine.swift; sourceTree = SOURCE_ROOT; };
@@ -140,24 +152,26 @@
 		A10F17E55A7C40020000000C /* WatchConnectivityBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchConnectivityBridge.swift; path = ONEFitnessWatch/WatchConnectivityBridge.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C40020000000D /* HealthWorkoutController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HealthWorkoutController.swift; path = ONEFitnessWatch/HealthWorkoutController.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C40020000000E /* TipDirector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipDirector.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/TipDirector.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000000F /* TipOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipOverlay.swift; path = ONEFitnessWatch/TipOverlay.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000010 /* FixtureSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FixtureSeed.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/FixtureSeed.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000011 /* EquipmentMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EquipmentMap.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/EquipmentMap.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000012 /* EquipmentIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EquipmentIcons.swift; path = ONEFitnessWatch/EquipmentIcons.swift; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C40020000000F /* TipOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipOverlay.swift; path = ONEFitnessWatch/TipOverlay.swift; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Regular.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Regular.ttf; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Medium.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Medium.ttf; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C400400000003 /* Montserrat-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-SemiBold.ttf; path = ONEFitnessWatch/Fonts/Montserrat-SemiBold.ttf; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C400400000004 /* Montserrat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Bold.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Bold.ttf; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C400400000005 /* BebasNeue-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = BebasNeue-Regular.ttf; path = ONEFitnessWatch/Fonts/BebasNeue-Regular.ttf; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C400100000002 /* ONEFitnessWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ONEFitnessWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10F17E55A7C400100000010 /* WatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBridge.swift; sourceTree = "<group>"; };
-		A10F17E55A7C400100000012 /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
-		A10F17E55A7C400100000014 /* HealthKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = HealthKit.framework; path = System/Library/Frameworks/HealthKit.framework; sourceTree = SDKROOT; };
-		A10F17E55A7C400100000016 /* WatchConnectivity.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WatchConnectivity.framework; path = System/Library/Frameworks/WatchConnectivity.framework; sourceTree = SDKROOT; };
-		A10F17E55A7C400100000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; name = Assets.xcassets; path = ONEFitnessWatch/Assets.xcassets; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C40010000001A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; name = Info.plist; path = ONEFitnessWatch/Info.plist; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C40010000001B /* ONEFitnessWatch.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; name = ONEFitnessWatch.entitlements; path = ONEFitnessWatch/ONEFitnessWatch.entitlements; sourceTree = SOURCE_ROOT; };
-		A10F17E55A7C40010000001C /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = PrivacyInfo.xcprivacy; path = ONEFitnessWatch/PrivacyInfo.xcprivacy; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000013 /* Timestamps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Timestamps.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/Timestamps.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000014 /* HTTPOutcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HTTPOutcome.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/HTTPOutcome.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000015 /* ProgramParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProgramParser.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/ProgramParser.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000016 /* CycleLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CycleLogic.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/CycleLogic.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000017 /* OutboxQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OutboxQueue.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/OutboxQueue.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000018 /* AccountVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AccountVault.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/AccountVault.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000019 /* LiveReconcile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiveReconcile.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/LiveReconcile.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001A /* BoxingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BoxingSession.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/BoxingSession.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001B /* CarryOverVectors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CarryOverVectors.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/CarryOverVectors.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Montserrat-Regular.ttf"; path = "ONEFitnessWatch/Fonts/Montserrat-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Montserrat-Medium.ttf"; path = "ONEFitnessWatch/Fonts/Montserrat-Medium.ttf"; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000003 /* Montserrat-SemiBold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Montserrat-SemiBold.ttf"; path = "ONEFitnessWatch/Fonts/Montserrat-SemiBold.ttf"; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000004 /* Montserrat-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "Montserrat-Bold.ttf"; path = "ONEFitnessWatch/Fonts/Montserrat-Bold.ttf"; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400400000005 /* BebasNeue-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = "BebasNeue-Regular.ttf"; path = "ONEFitnessWatch/Fonts/BebasNeue-Regular.ttf"; sourceTree = SOURCE_ROOT; };
+		A1B2C3D4E5F60718293A4B5C /* GoogleService-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "GoogleService-Info.plist"; sourceTree = "<group>"; };
+		A358722407C93B4D8ED749D2 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -171,15 +185,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-		F015392EE63E966828DC5ABD /* Frameworks */ = {
-			isa = PBXFrameworksBuildPhase;
-			buildActionMask = 2147483647;
-			files = (
-				A023CC1C7E959E8DA3AD5CFA /* Pods_RunnerTests.framework in Frameworks */,
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-		};
-
 		A10F17E55A7C400100000004 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -189,8 +194,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		F015392EE63E966828DC5ABD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A023CC1C7E959E8DA3AD5CFA /* Pods_RunnerTests.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
-
 
 /* Begin PBXGroup section */
 		331C8082294A63A400263BE5 /* RunnerTests */ = {
@@ -257,44 +269,6 @@
 			path = Runner;
 			sourceTree = "<group>";
 		};
-		E4289F606EF6982CFB2019A2 /* Pods */ = {
-			isa = PBXGroup;
-			children = (
-				5CB762CB1A8DDDF0D1FC4055 /* Pods-Runner.debug.xcconfig */,
-				19E70C34B257D097DFF8E67F /* Pods-Runner.release.xcconfig */,
-				13D6F6D9391C22242719B8FE /* Pods-Runner.profile.xcconfig */,
-				A358722407C93B4D8ED749D2 /* Pods-RunnerTests.debug.xcconfig */,
-				1CB94FFFEA1D89A7385BA9C3 /* Pods-RunnerTests.release.xcconfig */,
-				01EDC8ECAFC6E287BE8BC624 /* Pods-RunnerTests.profile.xcconfig */,
-			);
-			name = Pods;
-			path = Pods;
-			sourceTree = "<group>";
-		};
-		FBB51AC6943BDE98319D3950 /* Frameworks */ = {
-			isa = PBXGroup;
-			children = (
-				4955E267D33FE37E3ECFE706 /* Pods_Runner.framework */,
-				02CEB7F5BFB4D82C3AF34560 /* Pods_RunnerTests.framework */,
-			);
-			name = Frameworks;
-			sourceTree = "<group>";
-		};
-
-		A10F17E55A7C400100000007 /* ONEFitnessWorkoutKit */ = {
-			isa = PBXGroup;
-			children = (
-				A10F17E55A7C400200000001 /* Models.swift */,
-				A10F17E55A7C400200000002 /* Rules.swift */,
-				A10F17E55A7C400200000003 /* SessionEngine.swift */,
-				A10F17E55A7C400200000004 /* SampleData.swift */,
-				A10F17E55A7C40020000000E /* TipDirector.swift */,
-				A10F17E55A7C400200000010 /* FixtureSeed.swift */,
-				A10F17E55A7C400200000011 /* EquipmentMap.swift */,
-			);
-			name = ONEFitnessWorkoutKit;
-			sourceTree = "<group>";
-		};
 		A10F17E55A7C400100000006 /* ONEFitnessWatch */ = {
 			isa = PBXGroup;
 			children = (
@@ -322,6 +296,52 @@
 			name = ONEFitnessWatch;
 			sourceTree = "<group>";
 		};
+		A10F17E55A7C400100000007 /* ONEFitnessWorkoutKit */ = {
+			isa = PBXGroup;
+			children = (
+				A10F17E55A7C400200000001 /* Models.swift */,
+				A10F17E55A7C400200000002 /* Rules.swift */,
+				A10F17E55A7C400200000003 /* SessionEngine.swift */,
+				A10F17E55A7C400200000004 /* SampleData.swift */,
+				A10F17E55A7C40020000000E /* TipDirector.swift */,
+				A10F17E55A7C400200000010 /* FixtureSeed.swift */,
+				A10F17E55A7C400200000011 /* EquipmentMap.swift */,
+				A10F17E55A7C400200000013 /* Timestamps.swift */,
+				A10F17E55A7C400200000014 /* HTTPOutcome.swift */,
+				A10F17E55A7C400200000015 /* ProgramParser.swift */,
+				A10F17E55A7C400200000016 /* CycleLogic.swift */,
+				A10F17E55A7C400200000017 /* OutboxQueue.swift */,
+				A10F17E55A7C400200000018 /* AccountVault.swift */,
+				A10F17E55A7C400200000019 /* LiveReconcile.swift */,
+				A10F17E55A7C40020000001A /* BoxingSession.swift */,
+				A10F17E55A7C40020000001B /* CarryOverVectors.swift */,
+			);
+			name = ONEFitnessWorkoutKit;
+			sourceTree = "<group>";
+		};
+		E4289F606EF6982CFB2019A2 /* Pods */ = {
+			isa = PBXGroup;
+			children = (
+				5CB762CB1A8DDDF0D1FC4055 /* Pods-Runner.debug.xcconfig */,
+				19E70C34B257D097DFF8E67F /* Pods-Runner.release.xcconfig */,
+				13D6F6D9391C22242719B8FE /* Pods-Runner.profile.xcconfig */,
+				A358722407C93B4D8ED749D2 /* Pods-RunnerTests.debug.xcconfig */,
+				1CB94FFFEA1D89A7385BA9C3 /* Pods-RunnerTests.release.xcconfig */,
+				01EDC8ECAFC6E287BE8BC624 /* Pods-RunnerTests.profile.xcconfig */,
+			);
+			name = Pods;
+			path = Pods;
+			sourceTree = "<group>";
+		};
+		FBB51AC6943BDE98319D3950 /* Frameworks */ = {
+			isa = PBXGroup;
+			children = (
+				4955E267D33FE37E3ECFE706 /* Pods_Runner.framework */,
+				02CEB7F5BFB4D82C3AF34560 /* Pods_RunnerTests.framework */,
+			);
+			name = Frameworks;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -345,9 +365,6 @@
 			productType = "com.apple.product-type.bundle.unit-test";
 		};
 		97C146ED1CF9000F007C117D /* Runner */ = {
-			packageProductDependencies = (
-				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
-			);
 			isa = PBXNativeTarget;
 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
 			buildPhases = (
@@ -359,6 +376,7 @@
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
 				A10F17E55A7C400100000008 /* Embed Watch Content */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
+				00518DCD298A708AEA503C98 /* [CP] Embed Pods Frameworks */,
 			);
 			buildRules = (
 			);
@@ -366,11 +384,13 @@
 				A10F17E55A7C40010000000A /* PBXTargetDependency */,
 			);
 			name = Runner;
+			packageProductDependencies = (
+				78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */,
+			);
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
 		};
-
 		A10F17E55A7C400100000001 /* ONEFitnessWatch */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = A10F17E55A7C40010000000F /* Build configuration list for PBXNativeTarget "ONEFitnessWatch" */;
@@ -390,12 +410,8 @@
 		};
 /* End PBXNativeTarget section */
 
-
 /* Begin PBXProject section */
 		97C146E61CF9000F007C117D /* Project object */ = {
-			packageReferences = (
-				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */,
-			);
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
@@ -425,6 +441,9 @@
 				Base,
 			);
 			mainGroup = 97C146E51CF9000F007C117D;
+			packageReferences = (
+				781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "FlutterGeneratedPluginSwiftPackage" */,
+			);
 			productRefGroup = 97C146EF1CF9000F007C117D /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -456,7 +475,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-
 		A10F17E55A7C400100000005 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -473,8 +491,24 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
-
 /* Begin PBXShellScriptBuildPhase section */
+		00518DCD298A708AEA503C98 /* [CP] Embed Pods Frameworks */ = {
+			isa = PBXShellScriptBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-frameworks-${CONFIGURATION}-input-files.xcfilelist",
+			);
+			name = "[CP] Embed Pods Frameworks";
+			outputFileListPaths = (
+				"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-frameworks-${CONFIGURATION}-output-files.xcfilelist",
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PODS_ROOT}/Target Support Files/Pods-Runner/Pods-Runner-frameworks.sh\"\n";
+			showEnvVarsInLog = 0;
+		};
 		154FE08790C6BE5F9FE5A174 /* [CP] Check Pods Manifest.lock */ = {
 			isa = PBXShellScriptBuildPhase;
 			buildActionMask = 2147483647;
@@ -573,7 +607,6 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
-
 		A10F17E55A7C400100000003 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -596,11 +629,19 @@
 				A10F17E55A7C40030000000F /* TipOverlay.swift in Sources */,
 				A10F17E55A7C400300000011 /* EquipmentMap.swift in Sources */,
 				A10F17E55A7C400300000012 /* EquipmentIcons.swift in Sources */,
+				A10F17E55A7C400300000013 /* Timestamps.swift in Sources */,
+				A10F17E55A7C400300000014 /* HTTPOutcome.swift in Sources */,
+				A10F17E55A7C400300000015 /* ProgramParser.swift in Sources */,
+				A10F17E55A7C400300000016 /* CycleLogic.swift in Sources */,
+				A10F17E55A7C400300000017 /* OutboxQueue.swift in Sources */,
+				A10F17E55A7C400300000018 /* AccountVault.swift in Sources */,
+				A10F17E55A7C400300000019 /* LiveReconcile.swift in Sources */,
+				A10F17E55A7C40030000001A /* BoxingSession.swift in Sources */,
+				A10F17E55A7C40030000001B /* CarryOverVectors.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
-
 
 /* Begin PBXTargetDependency section */
 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
@@ -608,14 +649,12 @@
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
 		};
-
 		A10F17E55A7C40010000000A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = A10F17E55A7C400100000001 /* ONEFitnessWatch */;
 			targetProxy = A10F17E55A7C40010000000B /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
-
 
 /* Begin PBXVariantGroup section */
 		97C146FA1CF9000F007C117D /* Main.storyboard */ = {
@@ -695,16 +734,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = TYLF59NMJR;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.onefitness.onefitness;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
@@ -886,16 +925,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = TYLF59NMJR;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.onefitness.onefitness;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
@@ -911,16 +950,16 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = TYLF59NMJR;
 				ENABLE_BITCODE = NO;
 				INFOPLIST_FILE = Runner/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.onefitness.onefitness;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_OBJC_BRIDGING_HEADER = "Runner/Runner-Bridging-Header.h";
@@ -929,7 +968,6 @@
 			};
 			name = Release;
 		};
-
 		A10F17E55A7C40010000000C /* Debug */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A10F17E55A7C40010000001E /* Watch.xcconfig */;
@@ -949,13 +987,13 @@
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;
 			};
 			name = Debug;
 		};
-
 		A10F17E55A7C40010000000D /* Release */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A10F17E55A7C40010000001E /* Watch.xcconfig */;
@@ -981,7 +1019,6 @@
 			};
 			name = Release;
 		};
-
 		A10F17E55A7C40010000000E /* Profile */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = A10F17E55A7C40010000001E /* Watch.xcconfig */;
@@ -1040,7 +1077,6 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
-
 		A10F17E55A7C40010000000F /* Build configuration list for PBXNativeTarget "ONEFitnessWatch" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
@@ -1054,11 +1090,12 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
-		781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage" */ = {
+		781AD8BC2B33823900A9FFBB /* XCLocalSwiftPackageReference "FlutterGeneratedPluginSwiftPackage" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage;
 		};
 /* End XCLocalSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
 		78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */ = {
 			isa = XCSwiftPackageProductDependency;

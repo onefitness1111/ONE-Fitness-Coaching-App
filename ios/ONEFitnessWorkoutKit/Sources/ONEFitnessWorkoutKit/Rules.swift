@@ -203,13 +203,42 @@ public enum WorkoutRules {
         return String(n)
     }
 
-    /// Canonical stored pounds, formatted the same for everyone.
-    /// Logging settings never change a displayed or already-saved weight.
-    public static func displayLoggedWeight(totalLbs: Double) -> String {
-        formatLoggedWeight(totalLbs)
+    /// Canonical stored pounds, shown in the user's lb/kg unit.
+    /// Loading-method settings never change a displayed or already-saved weight.
+    public static func displayLoggedWeight(totalLbs: Double, unit: WeightUnit = .lbs) -> String {
+        if unit == .kg {
+            return formatLoggedWeight(lbsToKg(totalLbs), unit: .kg)
+        }
+        return formatLoggedWeight(totalLbs, unit: .lbs)
     }
 
-    public static func displayUnitLabel() -> String { "lbs" }
+    public static func displayUnitLabel(unit: WeightUnit = .lbs) -> String {
+        unit == .kg ? "kg" : "lbs"
+    }
+
+    /// Crown step for a newly typed entry. Saved values stay unchanged until
+    /// the client actually turns the Crown.
+    public static func crownStep(field: String, prefs: WeightLoggingPrefs, kind: LoadKind, entered: Double) -> Double {
+        if field != "weight" { return 1 }
+        if prefs.unit == .kg { return 2.5 }
+        if kind.isDumbbell, entered <= 20 { return 2.5 }
+        return 5
+    }
+
+    public static func crownRange(field: String, prefs: WeightLoggingPrefs) -> ClosedRange<Double> {
+        switch field {
+        case "reps":
+            return 0...100
+        case "weight":
+            return prefs.unit == .kg ? 0...500 : 0...1100
+        case "time":
+            return 0...3600
+        case "distance":
+            return 0...50000
+        default:
+            return 0...100
+        }
+    }
 
     /// Turns the number in the box into canonical total pounds.
     public static func enteredToCanonicalLbs(
@@ -374,7 +403,7 @@ public enum WorkoutRules {
             }
         }
 
-        if !filled() {
+        if reps == nil || weight == nil || time == nil || distance == nil {
             takeClosestEarlier(ordered: ordered, exercise: exercise, setNum: setNum, dayId: dayId, take: take)
         }
 
