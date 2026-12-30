@@ -16,6 +16,10 @@ echo "package audit runner"
 echo "started $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
 echo
+echo "== purchase identity =="
+bash "$ROOT/scripts/run_purchase_identity_tests.sh"
+
+echo
 echo "== billing handlers =="
 bash "$ROOT/scripts/run_billing_e2e.sh"
 

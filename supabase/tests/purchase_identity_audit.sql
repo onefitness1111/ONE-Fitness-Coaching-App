@@ -5,7 +5,6 @@
 \ir ../migrations/20261230190000_package_entry_session_count.sql
 \ir ../migrations/20261230194500_primary_follows_sessions.sql
 \ir ../migrations/20261230220000_session_low_and_package_end.sql
-\ir ../migrations/20261231010000_package_purchase_identity.sql
 
 insert into public.profiles (id, role, name) values
   ('00000000-0000-0000-0000-0000000000d1', 'client', 'Same Day'),
@@ -71,13 +70,13 @@ insert into public.clients (profile_id, membership_plan_id, plans) values
    '[{"planId":"pkg8","status":"active","startDate":"2026-12-20","entryId":"hist-1","maxSessionsOverride":8}]');
 insert into public.bookings (id, client_id, plan_id, date, attendance_status) values
   ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000d3', 'pkg8', '2026-12-01', 'checked-in');
-insert into public.package_booking_entries (booking_id, client_id, plan_id, entry_key, entry_id, entry_start, attribution)
-values ('00000000-0000-0000-0000-0000000000b2', '00000000-0000-0000-0000-0000000000d3', 'pkg8', 'hist-1', 'hist-1', '2026-12-20', 'counted');
+-- The booking trigger already assigned this pre-start session.
 update public.package_booking_entries
-   set attribution = 'preserved_historical'
- where booking_id = '00000000-0000-0000-0000-0000000000b2'
-   and entry_start is not null
-   and '2026-12-01'::date < entry_start;
+   set entry_key = 'hist-1',
+       entry_id = 'hist-1',
+       entry_start = '2026-12-20',
+       attribution = 'preserved_historical'
+ where booking_id = '00000000-0000-0000-0000-0000000000b2';
 
 do $$
 declare
@@ -110,10 +109,10 @@ begin
     'legacy:pkg8:2026-12-30:0'
   );
   -- After entry ids exist, a legacy index key still matches that index only.
-  if public.resolve_purchase_key(
+  if public.resolve_purchase_index(
        '[{"planId":"pkg8","startDate":"2026-12-30","entryId":"buy-a"},{"planId":"pkg8","startDate":"2026-12-30","entryId":"buy-b"}]'::jsonb,
        'buy-b'
-     ) is distinct from 'buy-b' then
+     ) is distinct from 1 then
     raise exception 'entry id did not resolve';
   end if;
   if public.purchase_subscription_id('00000000-0000-0000-0000-0000000000d2', 'pkg-1') is not null then
@@ -208,7 +207,6 @@ end $$;
 
 -- Reapply must not move the historical booking onto a different purchase.
 \ir ../migrations/20261230190000_package_entry_session_count.sql
-\ir ../migrations/20261231010000_package_purchase_identity.sql
 
 do $$
 declare

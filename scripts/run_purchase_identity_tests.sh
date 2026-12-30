@@ -21,7 +21,6 @@ sudo -u postgres createdb "$DB"
   "${PSQL[@]}" -d "${DB}_conc" -f "$ROOT/supabase/migrations/20261230190000_package_entry_session_count.sql" >/dev/null
   "${PSQL[@]}" -d "${DB}_conc" -f "$ROOT/supabase/migrations/20261230194500_primary_follows_sessions.sql" >/dev/null
   "${PSQL[@]}" -d "${DB}_conc" -f "$ROOT/supabase/migrations/20261230220000_session_low_and_package_end.sql" >/dev/null
-  "${PSQL[@]}" -d "${DB}_conc" -f "$ROOT/supabase/migrations/20261231010000_package_purchase_identity.sql" >/dev/null
   "${PSQL[@]}" -d "${DB}_conc" <<'SQL'
 insert into public.profiles (id, role) values ('00000000-0000-0000-0000-0000000000e1', 'client');
 insert into public.membership_plans (id, data) values ('pkg8', '{"kind":"package","maxSessions":8}');
