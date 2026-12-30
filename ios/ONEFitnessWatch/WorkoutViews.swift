@@ -45,7 +45,7 @@ struct ExerciseView: View {
                         } else {
                             valuesRow(engine: engine)
                                 .padding(.bottom, max(4, gap))
-                            if engine.prescribedSetsComplete() {
+                            if engine.prescribedSetsComplete() && store.editingField == nil {
                                 WatchPrimaryButton(title: "Finish Workout") { store.requestFinish() }
                             } else {
                                 WatchPrimaryButton(title: "Log Set") { store.logSet() }
@@ -464,10 +464,13 @@ struct RestScreen: View {
         let engine = store.engine
         let exercise = engine.currentExercise
         GeometryReader { geo in
-            let gap: CGFloat = 6
-            let nextHeight = max(28, WatchScale.py(32))
-            let skipHeight: CGFloat = 36
-            let ring = max(48, WatchScale.ringDiameter - 8)
+            let compact = geo.size.height < 175
+            let gap: CGFloat = compact ? 4 : 6
+            let nextHeight: CGFloat = compact ? 24 : max(28, WatchScale.py(32))
+            let skipHeight: CGFloat = compact ? 32 : 36
+            let header: CGFloat = 28
+            let availableForRing = geo.size.height - (header + nextHeight + 44 + gap * 3 + 8)
+            let ring = max(44, min(WatchScale.ringDiameter, availableForRing.rounded(.down)))
             VStack(spacing: gap) {
                 VStack(spacing: 1) {
                     Text(exercise?.name ?? "")

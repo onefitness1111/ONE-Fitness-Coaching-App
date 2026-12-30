@@ -96,6 +96,45 @@ void main() {
     expect(started, ["att-1", "att-2"]);
   });
 
+  test("bind then open returns the watch attempt for discard, finish, and edits", () async {
+    final ended = <String>[];
+    final life = WatchAttemptLifecycle(
+      startAttempt: (id) async => id,
+      endAttempt: (id) async => ended.add(id),
+    );
+    life.bind("day-1", "phone-attempt");
+    final opened = life.attemptIdForDay(sharedAttempt: "watch-attempt", localAttempt: "phone-attempt");
+    expect(opened, "watch-attempt");
+    await life.discard(fallbackAttemptId: opened);
+    expect(ended, ["watch-attempt"]);
+  });
+
+  test("an unresolved watch op stays queued until capability is confirmed", () async {
+    final calls = <String>[];
+    LiveLogOutbox.debugCapability = () async => false;
+    LiveLogOutbox.debugSend = (op) async {
+      calls.add((op["attempt"] ?? "").toString().isEmpty ? "legacy" : "watch");
+    };
+    await LiveLogOutbox.add({
+      "t": "set",
+      "by": "client-a",
+      "client": "client-a",
+      "date": "2026-12-30",
+      "day": "push",
+      "exercise": "Bench",
+      "set": 1,
+      "field": "reps",
+      "value": 8,
+      "attempt": "att-a",
+      "awaitCapability": true,
+    });
+    for (var i = 0; i < 20 && calls.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      await LiveLogOutbox.flush();
+    }
+    expect(calls, ["legacy"]);
+  });
+
   test("unknown capability is not confirmed off", () {
     expect(WatchSyncCapability.confirmedOff, isFalse);
     expect(WatchSyncCapability.unknown, isFalse);

@@ -168,8 +168,8 @@ class LiveLogOutbox {
     debugSend = null;
     debugRetryDelay = null;
     debugCapability = null;
-    holdForCapability = false;
     pendingAttemptStart = null;
+    attemptCapability.clear();
     lastAuthoritative = null;
     _authoritativeListeners.clear();
     _generation = 0;
@@ -363,7 +363,7 @@ class LiveLogOutbox {
   static bool _respectBackoff = false;
 
   static Future<void> flush({bool respectBackoff = false}) async {
-    if (_flushing || holdForCapability) return;
+    if (_flushing) return;
     _respectBackoff = respectBackoff;
     if (debugSend == null && !SupabaseService.isReady) return;
     final me = _userId();
@@ -389,6 +389,17 @@ class LiveLogOutbox {
         final index = ops.indexWhere((item) => sameLiveLogOp(item, submitted));
         if (index < 0) continue;
         var op = ops[index];
+        if (op["awaitCapability"] == true) {
+          final resolved = await _resolveAwaiting(op);
+          if (!resolved) {
+            failed = true;
+            continue;
+          }
+          final fresh = await _load();
+          final freshIndex = fresh.indexWhere((item) => sameLiveLogOp(item, op));
+          if (freshIndex < 0) continue;
+          op = fresh[freshIndex];
+        }
         final watchShared = op["t"] == "set" && (op["attempt"] ?? "").toString().isNotEmpty;
         if (op["by"] != me) continue;
         // Held and backoff state belongs to watch-shared writes only.
@@ -513,9 +524,37 @@ class LiveLogOutbox {
 
   static Future<void>? pendingAttemptStart;
 
-  /// While a watch probe has not returned, queued sets stay on disk and are
-  /// not sent as legacy rows.
-  static bool holdForCapability = false;
+  /// Confirmed capability for an attempt. True is watch, false is legacy.
+  static final Map<String, bool> attemptCapability = {};
+
+  /// Resolve every unresolved op for this attempt the same way. Returns false
+  /// while capability is still unknown, leaving the ops queued.
+  static Future<bool> _resolveAwaiting(Map<String, dynamic> op) async {
+    final attempt = (op["attempt"] ?? "").toString();
+    var on = attempt.isNotEmpty ? attemptCapability[attempt] : null;
+    if (on == null) {
+      if (debugCapability != null) {
+        on = await debugCapability!();
+      } else {
+        await WatchSyncCapability.reprobe();
+        if (WatchSyncCapability.unknown || WatchSyncCapability.cached == null) return false;
+        on = WatchSyncCapability.cached == true;
+      }
+      if (attempt.isNotEmpty) attemptCapability[attempt] = on;
+    }
+    final ops = await _load();
+    for (var i = 0; i < ops.length; i++) {
+      final item = ops[i];
+      if (item["awaitCapability"] != true) continue;
+      if ((item["attempt"] ?? "").toString() != attempt) continue;
+      final next = Map<String, dynamic>.from(item)..remove("awaitCapability");
+      if (!on) next.remove("attempt");
+      ops[i] = next;
+    }
+    _ops = ops;
+    await _save();
+    return true;
+  }
 
   static Future<void> _send(Map<String, dynamic> op) async {
     final c = SupabaseService.client;
@@ -958,6 +997,8 @@ class LiveLogController {
       if (textField) "text": value,
       "at": now.toIso8601String(),
       if (sharedAttempt.isNotEmpty || attemptId.isNotEmpty) "attempt": sharedAttempt.isNotEmpty ? sharedAttempt : attemptId,
+      if ((sharedAttempt.isNotEmpty || attemptId.isNotEmpty) && !WatchSyncCapability.confirmedOn && !WatchSyncCapability.confirmedOff)
+        "awaitCapability": true,
     };
     if (myRole != "client" && sharedAttempt.isEmpty) {
       _coachSessionEdits.removeWhere((edit) =>

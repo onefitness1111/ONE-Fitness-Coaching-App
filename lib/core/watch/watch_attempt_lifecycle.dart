@@ -36,9 +36,17 @@ class WatchAttemptLifecycle {
 
   void pinLocal(String attemptId) {
     if (attemptId.isEmpty) return;
-    if (attemptKey.isNotEmpty && attemptId != attemptKey && attemptId != pinnedId) return;
     watchSession = true;
     if (pinnedId.isEmpty) pinnedId = attemptId;
+  }
+
+  /// The attempt id for the day currently bound. A watch-opened id wins over
+  /// the phone's local id, including after bind-then-open.
+  String attemptIdForDay({String sharedAttempt = "", String localAttempt = ""}) {
+    if (sharedAttempt.isNotEmpty) return sharedAttempt;
+    if (pinnedId.isNotEmpty) return pinnedId;
+    if (attemptKey.isNotEmpty) return attemptKey;
+    return localAttempt;
   }
 
   Future<void> ensureStarted(String attemptId) {
@@ -66,9 +74,9 @@ class WatchAttemptLifecycle {
     if (starting != null) await starting;
   }
 
-  Future<void> discard() async {
+  Future<void> discard({String fallbackAttemptId = ""}) async {
     await beforeFinish();
-    final id = pinnedId;
+    final id = pinnedId.isNotEmpty ? pinnedId : fallbackAttemptId;
     if (id.isEmpty) return;
     try {
       await endAttempt(id);
