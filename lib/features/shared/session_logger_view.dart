@@ -1256,6 +1256,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       _saved = true;
       _sessionStarted = false;
       _attemptId = "";
+      _watchLife.reset();
       _restSecondsLeft = null;
     });
   }
@@ -1272,6 +1273,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       sessionId: widget.sessionId,
     );
     _attemptId = attempt.id;
+    _watchLife.bind(dayId, attempt.id);
     if (widget.loggedBy == "client") {
       unawaited(WatchBridge.isWatchAvailable().then((available) {
         _watchAvailable = available;
@@ -1332,6 +1334,27 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       if (announce) _pendingLiveDayId = dayId;
     }
     _writePlace();
+  }
+
+  Future<void> _confirmWatchAttemptAfterProbe() async {
+    final dayId = _dayId ?? "";
+    final attemptId = _attemptId;
+    await WatchSyncCapability.reprobe();
+    if (!mounted || _dayId != dayId || _attemptId != attemptId) return;
+    if (WatchSyncCapability.cached == true && !WatchSyncCapability.unknown) {
+      _watchLife.bind(dayId, attemptId);
+      _watchLife.pinLocal(attemptId);
+      _live?.attachWatchAttempt(_watchLife.pinnedId);
+      LiveLogOutbox.pendingAttemptStart = _watchLife.ensureStarted(attemptId);
+      await LiveLogOutbox.stampAttempt(
+        clientId: widget.client.id,
+        date: isoToday(),
+        dayId: dayId,
+        attemptId: _watchLife.pinnedId,
+      );
+    }
+    LiveLogOutbox.holdForCapability = false;
+    unawaited(LiveLogOutbox.flush());
   }
 
   /// Marks the open day live (and coach-led when staff log it). Runs once,
@@ -1414,8 +1437,13 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     }
     setState(() => _ending = true);
     _pendingLiveDayId = null;
-    if (choice == "end" && _watchLife.watchSession) {
-      await _watchLife.discard();
+    if (choice == "end") {
+      final openId = _live?.sharedAttempt ?? "";
+      if (openId.isNotEmpty) _watchLife.pinLocal(openId);
+      if (_watchLife.watchSession || openId.isNotEmpty) {
+        if (!_watchLife.watchSession && openId.isNotEmpty) _watchLife.pinLocal(openId);
+        await _watchLife.discard();
+      }
     }
     await LiveActivity.closeAllDays(widget.client.id);
     LiveActivity.changed();
@@ -1572,10 +1600,16 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     // runs once in the background and the outbox waits for it.
     if (field == "reps" || field == "weight" || field == "time" || field == "distance") {
       final role = widget.authorRole ?? widget.loggedBy;
-      if (role == "client" && _watchAvailable && _attemptId.isNotEmpty && WatchSyncCapability.cached != false) {
+      if (role == "client" && _watchAvailable && _attemptId.isNotEmpty && WatchSyncCapability.cached == true && !WatchSyncCapability.unknown) {
+        _watchLife.bind(_dayId ?? "", _attemptId);
         _watchLife.pinLocal(_attemptId);
-        _live?.sharedAttempt = _watchLife.pinnedId;
+        _live?.attachWatchAttempt(_watchLife.pinnedId);
         LiveLogOutbox.pendingAttemptStart = _watchLife.ensureStarted(_attemptId);
+      } else if (role == "client" && _watchAvailable && _attemptId.isNotEmpty && !WatchSyncCapability.confirmedOff) {
+        // Capability is not confirmed yet. Queue the set, then stamp it onto
+        // the shared attempt once the probe returns true.
+        LiveLogOutbox.holdForCapability = true;
+        unawaited(_confirmWatchAttemptAfterProbe());
       }
       _live?.setField(exercise?.id ?? exerciseName, setNum, field, value);
     }
@@ -1791,6 +1825,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     // Finish uses the attempt pinned for this session. Do not look up an open
     // attempt by date and day here: that can attach a different workout.
     if (!mounted) return;
+    if (LiveLogOutbox.holdForCapability) await _confirmWatchAttemptAfterProbe();
     if (_watchLife.watchSession) {
       await _watchLife.beforeFinish();
       if (_watchLife.pinnedId.isNotEmpty) {
@@ -1972,6 +2007,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       _swaps.clear();
       _swapFrom.clear();
       _attemptId = "";
+      _watchLife.reset();
       _restSecondsLeft = null;
     });
     _writePlace();
@@ -2096,6 +2132,8 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
                         setState(() {
                           _selectedProgId = p.id;
                           _dayId = null;
+                          _attemptId = "";
+                          _watchLife.reset();
                           _sessionStarted = false;
                           _sessionData.clear();
                           _focusIndex = 0;

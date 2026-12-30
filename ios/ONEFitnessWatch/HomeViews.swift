@@ -4,26 +4,28 @@ struct HomeView: View {
     @EnvironmentObject var store: WatchSessionStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("ONE Fitness")
-                .font(.system(size: 20, weight: .bold))
-                .foregroundStyle(WatchTheme.txt)
-            Text("Coaching App")
-                .font(.system(size: 12))
-                .foregroundStyle(WatchTheme.mute)
-            Spacer(minLength: 0)
-            if store.hasActiveWorkout {
-                WatchPrimaryButton(title: "Resume Workout") { store.resume() }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("ONE Fitness")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(WatchTheme.txt)
+                Text("Coaching App")
+                    .font(.system(size: 12))
+                    .foregroundStyle(WatchTheme.mute)
+                if store.hasActiveWorkout {
+                    WatchPrimaryButton(title: "Resume Workout") { store.resume() }
+                }
+                WatchPrimaryButton(title: "Start Next Workout") { store.startNextWorkout() }
+                WatchGhostButton(title: "Choose Workout Day") { store.chooseDay = true }
+                WatchGhostButton(title: "Help") { store.showHelp = true }
+                if store.syncStatus == .heldChanges {
+                    WatchGhostButton(title: "Couldn't save") { store.showRejectedChanges = true }
+                }
             }
-            WatchPrimaryButton(title: "Start Next Workout") { store.startNextWorkout() }
-            WatchGhostButton(title: "Choose Workout Day") { store.chooseDay = true }
-            WatchGhostButton(title: "Help") { store.showHelp = true }
-            if store.syncStatus == .heldChanges {
-                WatchGhostButton(title: "Couldn't save") { store.showRejectedChanges = true }
-            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 10)
-        .padding(.bottom, 8)
+        .scrollIndicators(.hidden)
     }
 }
 
@@ -111,7 +113,7 @@ struct RejectedChangesView: View {
             Text("Couldn't save")
                 .font(.system(size: 18, weight: .bold))
                 .foregroundStyle(WatchTheme.txt)
-            Text("Some set changes were rejected. Retry them, or dismiss and keep the workout on this watch.")
+            Text("\(store.runtime.sync.queue.deadLetters.count) set changes couldn't save. Retry them, or dismiss and keep the workout on this watch.")
                 .font(.system(size: 13))
                 .foregroundStyle(WatchTheme.bodyText)
             Spacer(minLength: 0)
@@ -120,6 +122,8 @@ struct RejectedChangesView: View {
             Button("Back") { store.showRejectedChanges = false }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 8)

@@ -168,6 +168,8 @@ class LiveLogOutbox {
     debugSend = null;
     debugRetryDelay = null;
     debugCapability = null;
+    holdForCapability = false;
+    pendingAttemptStart = null;
     lastAuthoritative = null;
     _authoritativeListeners.clear();
     _generation = 0;
@@ -361,7 +363,7 @@ class LiveLogOutbox {
   static bool _respectBackoff = false;
 
   static Future<void> flush({bool respectBackoff = false}) async {
-    if (_flushing) return;
+    if (_flushing || holdForCapability) return;
     _respectBackoff = respectBackoff;
     if (debugSend == null && !SupabaseService.isReady) return;
     final me = _userId();
@@ -511,12 +513,16 @@ class LiveLogOutbox {
 
   static Future<void>? pendingAttemptStart;
 
+  /// While a watch probe has not returned, queued sets stay on disk and are
+  /// not sent as legacy rows.
+  static bool holdForCapability = false;
+
   static Future<void> _send(Map<String, dynamic> op) async {
     final c = SupabaseService.client;
     if (op["t"] == "set") {
-      final pending = pendingAttemptStart;
-      if (pending != null) await pending;
       final attempt = (op["attempt"] ?? "").toString();
+      final pending = pendingAttemptStart;
+      if (attempt.isNotEmpty && pending != null) await pending;
       if (attempt.isNotEmpty) {
         final coachWrite = op["client"] != op["by"];
         final row = await c
@@ -675,6 +681,7 @@ class LiveLogController {
       if (status == RealtimeSubscribeStatus.subscribed && !_disposed) {
         unawaited(_reload());
         unawaited(LiveLogOutbox.flush());
+        unawaited(LiveLogOutbox.retryHeldAfterCapability());
       }
     });
     // Safety net behind the realtime socket (e.g. a mobile network handover).
@@ -682,9 +689,40 @@ class LiveLogController {
   }
 
   RealtimeChannel? _watchChannel;
+  RealtimeChannel? _attemptsChannel;
   String _watchChannelAttempt = "";
+
+  void _ensureAttemptsChannel() {
+    if (_attemptsChannel != null || WatchSyncCapability.cached != true || !SupabaseService.isReady) return;
+    final channel = SupabaseService.client.channel(
+      "watch_attempts_${clientId}_${dayId.hashCode}_${DateTime.now().microsecondsSinceEpoch}",
+    );
+    channel.onPostgresChanges(
+      event: PostgresChangeEvent.all,
+      schema: "public",
+      table: "watch_attempts",
+      filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: "client_id", value: clientId),
+      callback: (payload) {
+        final rec = payload.newRecord;
+        final id = (rec["attempt_id"] ?? "").toString();
+        if (id.isNotEmpty && rec["day_id"]?.toString() == dayId && rec["status"]?.toString() == "open") {
+          attachWatchAttempt(id);
+          unawaited(_reload());
+        }
+      },
+    );
+    _attemptsChannel = channel;
+    channel.subscribe();
+  }
   final List<Map<String, dynamic>> _coachSessionEdits = [];
   String _coachPushedAttempt = "";
+
+  /// Pin a discovered or started attempt and attach its live-set channel now.
+  void attachWatchAttempt(String id) {
+    if (id.isEmpty) return;
+    sharedAttempt = id;
+    _ensureWatchChannel();
+  }
 
   void _ensureWatchChannel() {
     if (sharedAttempt.isEmpty || WatchSyncCapability.cached != true) return;
@@ -727,6 +765,7 @@ class LiveLogController {
       var rowQuery = c.from("live_set_logs").select().eq("client_id", clientId).eq("log_date", date).eq("day_id", dayId);
       if (programId.isNotEmpty) rowQuery = rowQuery.eq("program_id", programId);
       final rows = await rowQuery;
+      if (WatchSyncCapability.cached == true) _ensureAttemptsChannel();
       if (sharedAttempt.isEmpty && WatchSyncCapability.cached == true) {
         try {
           final found = await c.rpc("watch_open_attempt", params: {
@@ -969,6 +1008,8 @@ class LiveLogController {
     if (c != null) SupabaseService.client.removeChannel(c);
     final watch = _watchChannel;
     if (watch != null) SupabaseService.client.removeChannel(watch);
+    final attempts = _attemptsChannel;
+    if (attempts != null) SupabaseService.client.removeChannel(attempts);
     remoteTick.dispose();
     notesTick.dispose();
   }

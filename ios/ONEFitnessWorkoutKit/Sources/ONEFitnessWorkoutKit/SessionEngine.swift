@@ -1043,6 +1043,10 @@ public final class SessionEngine: @unchecked Sendable {
         syncStatus = .pendingSync
     }
 
+    public func prescribedSetsComplete() -> Bool {
+        allPrescribedSetsComplete()
+    }
+
     private func allPrescribedSetsComplete() -> Bool {
         for exercise in exercises {
             for setNum in 1...exercise.prescribedSets {

@@ -1,5 +1,8 @@
-/// Attempt start, finish ordering, and discard for one phone session.
-/// The session screen calls these methods. It does not start the attempt itself.
+import "../live_log/live_log_sync.dart";
+
+/// Attempt start, finish ordering, and discard for one phone day.
+/// State is keyed to the day and attempt that created it. A late start from a
+/// previous day cannot pin onto the next day.
 class WatchAttemptLifecycle {
   WatchAttemptLifecycle({required this.startAttempt, required this.endAttempt});
 
@@ -7,32 +10,57 @@ class WatchAttemptLifecycle {
   final Future<void> Function(String attemptId) endAttempt;
 
   Future<void>? _starting;
+  String dayId = "";
+  String attemptKey = "";
   String pinnedId = "";
   bool watchSession = false;
+  int _generation = 0;
 
-  /// Pin the local id immediately so the first set queues on the watch path
-  /// even if the start RPC is still in flight or the phone is offline.
+  /// Bind this lifecycle to the day and attempt now on screen.
+  void bind(String nextDayId, String nextAttemptId) {
+    if (dayId == nextDayId && attemptKey == nextAttemptId) return;
+    reset();
+    dayId = nextDayId;
+    attemptKey = nextAttemptId;
+  }
+
+  void reset() {
+    _generation++;
+    pinnedId = "";
+    watchSession = false;
+    _starting = null;
+    dayId = "";
+    attemptKey = "";
+    LiveLogOutbox.pendingAttemptStart = null;
+  }
+
   void pinLocal(String attemptId) {
     if (attemptId.isEmpty) return;
+    if (attemptKey.isNotEmpty && attemptId != attemptKey && attemptId != pinnedId) return;
     watchSession = true;
     if (pinnedId.isEmpty) pinnedId = attemptId;
   }
 
   Future<void> ensureStarted(String attemptId) {
     pinLocal(attemptId);
-    return _starting ??= _start(attemptId);
+    final generation = _generation;
+    return _starting ??= _start(attemptId, generation);
   }
 
-  Future<void> _start(String attemptId) async {
+  Future<void> _start(String attemptId, int generation) async {
     try {
       final canonical = await startAttempt(attemptId);
+      if (generation != _generation) return;
       if (canonical.isNotEmpty) pinnedId = canonical;
     } catch (_) {
       // Keep the local id. Queued watch writes retry; they do not fall back.
+    } finally {
+      if (generation == _generation && identical(LiveLogOutbox.pendingAttemptStart, _starting)) {
+        LiveLogOutbox.pendingAttemptStart = null;
+      }
     }
   }
 
-  /// Finish waits for the in-flight start so Set 1 is not dropped.
   Future<void> beforeFinish() async {
     final starting = _starting;
     if (starting != null) await starting;
@@ -45,8 +73,6 @@ class WatchAttemptLifecycle {
     try {
       await endAttempt(id);
     } catch (_) {}
-    pinnedId = "";
-    watchSession = false;
-    _starting = null;
+    reset();
   }
 }

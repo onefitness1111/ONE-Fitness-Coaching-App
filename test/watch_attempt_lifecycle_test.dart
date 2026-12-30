@@ -75,6 +75,27 @@ void main() {
     live.dispose();
   });
 
+  test("a late start from the previous day does not pin the next day", () async {
+    final started = <String>[];
+    final life = WatchAttemptLifecycle(
+      startAttempt: (id) async {
+        started.add(id);
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+        return "canonical-$id";
+      },
+      endAttempt: (_) async {},
+    );
+    life.bind("day-1", "att-1");
+    final first = life.ensureStarted("att-1");
+    life.bind("day-2", "att-2");
+    await first;
+    expect(life.pinnedId, isEmpty);
+    expect(life.dayId, "day-2");
+    await life.ensureStarted("att-2");
+    expect(life.pinnedId, "canonical-att-2");
+    expect(started, ["att-1", "att-2"]);
+  });
+
   test("unknown capability is not confirmed off", () {
     expect(WatchSyncCapability.confirmedOff, isFalse);
     expect(WatchSyncCapability.unknown, isFalse);

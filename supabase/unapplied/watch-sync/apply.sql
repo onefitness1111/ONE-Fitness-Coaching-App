@@ -2616,15 +2616,22 @@ begin
       return;
     end if;
 
-    -- 3. After rollback, the client, the owner, or the coach bound to this
-    --    attempt can still save the finish. An unrelated coach cannot.
-    if v_uid = p_client
-       or coalesce(public.is_owner(), false)
-       or exists (
-         select 1 from public.watch_attempts a
-          where a.attempt_id = entry_id
-            and a.client_id = p_client
-            and a.session_coach_id = v_uid
+    -- 3. Only after rollback. The client and owner can still save. The bound
+    --    coach can save one finish for an unfinished attempt that rollback
+    --    ended within the last 2 hours. A later rewrite is rejected.
+    if not public.watch_sync_capability()
+       and (
+         v_uid = p_client
+         or coalesce(public.is_owner(), false)
+         or exists (
+           select 1 from public.watch_attempts a
+            where a.attempt_id = entry_id
+              and a.client_id = p_client
+              and a.session_coach_id = v_uid
+              and a.status = 'ended'
+              and a.finished_at is null
+              and a.ended_at >= now() - interval '2 hours'
+         )
        ) then
       v_updated := case when old_entry is not null
                         then public.merge_workout_log(old_entry, p_entry) || jsonb_build_object('watchShared', true)
@@ -2650,6 +2657,17 @@ begin
        where profile_id = p_client;
       delete from watch_internal.tx_log_grants
        where txid = v_txid and client_id = p_client and attempt_id = entry_id;
+      if v_uid is distinct from p_client and not coalesce(public.is_owner(), false) then
+        update public.watch_attempts
+           set status = 'finished',
+               finished_at = coalesce(finished_at, now()),
+               updated_at = now()
+         where attempt_id = entry_id
+           and client_id = p_client
+           and session_coach_id = v_uid
+           and status = 'ended'
+           and finished_at is null;
+      end if;
       return;
     end if;
 

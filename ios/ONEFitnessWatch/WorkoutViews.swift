@@ -45,8 +45,12 @@ struct ExerciseView: View {
                         } else {
                             valuesRow(engine: engine)
                                 .padding(.bottom, max(4, gap))
-                            WatchPrimaryButton(title: "Log Set") { store.logSet() }
-                                .accessibilityLabel(logSetLabel(engine))
+                            if engine.prescribedSetsComplete() {
+                                WatchPrimaryButton(title: "Finish Workout") { store.requestFinish() }
+                            } else {
+                                WatchPrimaryButton(title: "Log Set") { store.logSet() }
+                                    .accessibilityLabel(logSetLabel(engine))
+                            }
                             if let hint = store.logSetHint {
                                 Text(hint)
                                     .font(.system(size: 11))
@@ -111,6 +115,7 @@ struct ExerciseView: View {
                     boxingDrill: exercise?.boxingDrill == true
                 ) {
                     EquipmentIconView(icon: icon, size: 14)
+                        .accessibilityHidden(true)
                 }
                 Text(engine.day?.boxing == nil
                      ? "Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)"
@@ -137,7 +142,20 @@ struct ExerciseView: View {
     private func chipRow(engine: SessionEngine) -> some View {
         let side = engine.sideLabel()
         if engine.supersetLabel != nil || side != nil {
-            HStack(spacing: 4) {
+            ViewThatFits(in: .horizontal) {
+              HStack(spacing: 4) {
+                chipContents(engine: engine, side: side)
+              }
+              VStack(spacing: 4) {
+                chipContents(engine: engine, side: side)
+              }
+            }
+            .frame(maxWidth: .infinity)
+        }
+    }
+
+    @ViewBuilder
+    private func chipContents(engine: SessionEngine, side: String?) -> some View {
                 if let label = engine.supersetLabel {
                     Text(label.uppercased())
                         .font(.system(size: WatchScale.chip, weight: .bold))
@@ -160,9 +178,6 @@ struct ExerciseView: View {
                         .background(Color.white)
                         .clipShape(Capsule())
                 }
-            }
-            .frame(maxWidth: .infinity)
-        }
     }
 
     private func displayTitle(engine: SessionEngine, exercise: ExercisePrescription?) -> String {
@@ -302,7 +317,8 @@ struct ExerciseView: View {
         let reps = repsText(engine)
         let weight = weightText(engine)
         if weight == "—" { return "Log set, \(reps) reps" }
-        return "Log set, \(reps) reps, \(weight) pounds"
+        let unit = engine.prefs.unit == .kg ? "kilograms" : "pounds"
+        return "Log set, \(reps) reps, \(weight) \(unit)"
     }
 
     private var showsBelowFold: Bool {
@@ -317,6 +333,8 @@ struct ExerciseView: View {
             Button("Undo Set") { store.undo() }
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(WatchTheme.mute)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         completedSetSelector
     }
@@ -447,8 +465,9 @@ struct RestScreen: View {
         let exercise = engine.currentExercise
         GeometryReader { geo in
             let gap: CGFloat = 6
-            let nextHeight = max(20, WatchScale.py(22))
-            let skipHeight = max(20, WatchScale.py(22))
+            let nextHeight = max(28, WatchScale.py(32))
+            let skipHeight: CGFloat = 36
+            let ring = max(48, WatchScale.ringDiameter - 8)
             VStack(spacing: gap) {
                 VStack(spacing: 1) {
                     Text(exercise?.name ?? "")
@@ -463,7 +482,7 @@ struct RestScreen: View {
                         .monospacedDigit()
                 }
                 WatchCountdownRing(
-                    diameter: WatchScale.ringDiameter,
+                    diameter: ring,
                     progress: progress,
                     clock: WorkoutRules.formatRestClock(engine.restRemaining ?? 0),
                     label: "REST"
@@ -494,6 +513,8 @@ struct RestScreen: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
                 .accessibilityLabel("Skip Rest")
             }
             .padding(.horizontal, WatchScale.sidePad(in: geo.size))
@@ -574,6 +595,8 @@ struct PauseView: View {
             Button("Finish early") { store.requestFinish() }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .padding(.horizontal, 10)
     }
@@ -598,6 +621,8 @@ struct FinishConfirmView: View {
             Button("Keep training") { store.cancelFinish() }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .padding(.horizontal, 10)
     }
