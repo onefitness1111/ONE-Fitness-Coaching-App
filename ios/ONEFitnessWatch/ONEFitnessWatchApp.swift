@@ -53,8 +53,10 @@ struct RootView: View {
                 }
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    SyncChip(status: store.syncStatus)
+                if store.screenshotScene != "icons" {
+                    ToolbarItem(placement: .topBarLeading) {
+                        SyncChip(status: store.syncStatus)
+                    }
                 }
             }
         }

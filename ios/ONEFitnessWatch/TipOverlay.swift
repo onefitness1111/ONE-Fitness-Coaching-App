@@ -6,6 +6,13 @@ struct TipOverlay: View {
     let tip: WatchTip
 
     var body: some View {
+        ZStack {
+            Color.black.ignoresSafeArea()
+            tipCard
+        }
+    }
+
+    private var tipCard: some View {
         VStack(spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {

@@ -30,7 +30,7 @@ struct ExerciseView: View {
     private func workoutBody(engine: SessionEngine) -> some View {
         let exercise = engine.displayedExercise
         return ScrollView {
-            VStack(spacing: 6) {
+            VStack(spacing: 4) {
                 infoBlock(engine: engine, exercise: exercise)
                 if store.editingField != nil {
                     FieldEditor()
@@ -111,18 +111,21 @@ struct ExerciseView: View {
             HStack(spacing: 4) {
                 if let label = engine.supersetLabel {
                     Text(label.replacingOccurrences(of: "SUPERSET", with: "Superset"))
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(WatchTheme.txt)
-                        .padding(.horizontal, 8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(WatchTheme.chip)
                         .clipShape(Capsule())
                 }
                 if let side {
                     Text(side == "First Side" ? "First side" : "Other side")
-                        .font(.system(size: 10, weight: .bold))
+                        .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(Color.black)
-                        .padding(.horizontal, 8)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(Color.white)
                         .clipShape(Capsule())
@@ -159,7 +162,7 @@ struct ExerciseView: View {
                 valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? engine.currentExercise?.distance ?? "—", confirmed: engine.currentDraft().distance != nil)
             }
         }
-        .frame(height: 58)
+        .frame(height: 52)
     }
 
     private var divider: some View {
@@ -175,7 +178,7 @@ struct ExerciseView: View {
         } label: {
             VStack(spacing: 1) {
                 Text(text)
-                    .font(.system(size: 36, weight: .bold))
+                    .font(.system(size: 32, weight: .bold))
                     .monospacedDigit()
                     .tracking(-1.4)
                     .foregroundStyle(confirmed ? WatchTheme.txt : WatchTheme.mute)
@@ -382,7 +385,7 @@ struct RestScreen: View {
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: 1) {
                     Text(WorkoutRules.formatRestClock(engine.restRemaining ?? 0))
-                        .font(.system(size: 26, weight: .bold))
+                        .font(.system(size: 22, weight: .bold))
                         .monospacedDigit()
                         .foregroundStyle(WatchTheme.txt)
                     Text("REST")
@@ -409,6 +412,7 @@ struct RestScreen: View {
             WatchGhostButton(title: "Skip Rest") { store.skipRest() }
         }
         .padding(.horizontal, 10)
+        .padding(.top, 22)
     }
 
     private var progress: CGFloat {
@@ -433,19 +437,24 @@ struct MetricsView: View {
     @EnvironmentObject var store: WatchSessionStore
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Metrics")
-                .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(WatchTheme.txt)
-            metric("Heart rate", store.heartRate.map { "\($0)" } ?? "—", unit: "bpm")
-            metric("Elapsed", WorkoutRules.formatRestClock(store.engine.elapsedSeconds), unit: "")
-            metric("Calories", store.calories.map { "\($0)" } ?? "—", unit: "kcal")
-            WatchPrimaryButton(title: "Pause") { store.pause() }
-            Button("Finish") { store.requestFinish() }
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(WatchTheme.mute)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Metrics")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(WatchTheme.txt)
+                metric("Heart rate", store.heartRate.map { "\($0)" } ?? "—", unit: "bpm")
+                metric("Elapsed", WorkoutRules.formatRestClock(store.engine.elapsedSeconds), unit: "")
+                metric("Calories", store.calories.map { "\($0)" } ?? "—", unit: "kcal")
+                WatchPrimaryButton(title: "Pause") { store.pause() }
+                Button("Finish") { store.requestFinish() }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(WatchTheme.mute)
+                    .frame(maxWidth: .infinity)
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 8)
+            .padding(.bottom, 8)
         }
-        .padding(.horizontal, 10)
     }
 
     private func metric(_ title: String, _ value: String, unit: String) -> some View {
@@ -455,7 +464,7 @@ struct MetricsView: View {
                 .foregroundStyle(WatchTheme.mute)
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(value)
-                    .font(.system(size: 26, weight: .bold))
+                    .font(.system(size: 22, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(WatchTheme.txt)
                 if !unit.isEmpty {

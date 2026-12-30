@@ -60,40 +60,44 @@ struct EquipmentIconView: View {
 }
 
 struct EquipmentIconGrid: View {
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 5)
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 5)
+
+    private func iconRow(size: CGFloat) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(EquipmentIcon.allCases, id: \.self) { icon in
+                    EquipmentIconView(icon: icon, size: size)
+                }
+            }
+        }
+    }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 8) {
                 Text("Watch equipment icons")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(Color.white)
-                LazyVGrid(columns: columns, spacing: 10) {
+                LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(EquipmentIcon.allCases, id: \.self) { icon in
-                        VStack(spacing: 4) {
-                            EquipmentIconView(icon: icon, size: 28, showsTile: true)
-                                .scaleEffect(0.42)
-                                .frame(width: 40, height: 40)
+                        VStack(spacing: 2) {
+                            EquipmentIconView(icon: icon, size: 16)
+                                .frame(width: 28, height: 28)
+                                .background(Color.white.opacity(0.05))
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
                             Text(icon.displayName)
-                                .font(.system(size: 8, weight: .medium))
+                                .font(.system(size: 7, weight: .medium))
                                 .foregroundStyle(WatchTheme.mute)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.6)
+                                .minimumScaleFactor(0.5)
                         }
                     }
                 }
-                HStack(spacing: 4) {
-                    ForEach(EquipmentIcon.allCases, id: \.self) { icon in
-                        EquipmentIconView(icon: icon, size: 24)
-                    }
-                }
-                HStack(spacing: 4) {
-                    ForEach(EquipmentIcon.allCases, id: \.self) { icon in
-                        EquipmentIconView(icon: icon, size: 14)
-                    }
-                }
+                iconRow(size: 24)
+                iconRow(size: 14)
             }
-            .padding(8)
+            .padding(.horizontal, 6)
+            .padding(.top, 4)
         }
         .background(Color.black)
     }
