@@ -34,9 +34,8 @@ struct TipOverlay: View {
                     Text(tip.sentence)
                         .font(.system(size: compact ? 12 : 13))
                         .foregroundStyle(WatchTheme.bodyText)
-                        .lineSpacing(compact ? 0 : 2)
-                        .lineLimit(compact ? 3 : 4)
-                        .minimumScaleFactor(0.85)
+                        .lineSpacing(compact ? 1 : 2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 if tip.usesCrownDemo {
                     CrownDemoArt(reduceMotion: reduceMotion, compact: compact)
