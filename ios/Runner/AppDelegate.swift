@@ -12,6 +12,9 @@ import UIKit
       StoryVideoExporter.register(messenger: registrar.messenger())
       SocialShare.register(messenger: registrar.messenger())
     }
+    if let registrar = self.registrar(forPlugin: "WatchBridge") {
+      WatchBridge.register(messenger: registrar.messenger())
+    }
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 }

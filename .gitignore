@@ -51,3 +51,6 @@ app.*.map.json
 /website/node_modules/
 /website/dist/
 /website/.vite/
+
+ios/ONEFitnessWorkoutKit/.build/
+ios/ONEFitnessWorkoutKit/.swiftpm/

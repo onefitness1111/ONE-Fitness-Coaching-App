@@ -1,0 +1,68 @@
+import Foundation
+import WatchConnectivity
+
+final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
+    static let shared = WatchConnectivityBridge()
+    weak var store: WatchSessionStore?
+
+    func activate() {
+        guard WCSession.isSupported() else { return }
+        WCSession.default.delegate = self
+        WCSession.default.activate()
+    }
+
+    func sendSession() {
+        guard WCSession.default.activationState == .activated else { return }
+        guard let store else { return }
+        let payload: [String: Any] = [
+            "type": "session",
+            "attemptId": store.engine.attempt?.id ?? "",
+            "dayId": store.engine.day?.id ?? "",
+            "programId": store.engine.program?.id ?? "",
+            "exerciseIndex": store.engine.exerciseIndex,
+            "phase": store.engine.phase.rawValue,
+        ]
+        try? WCSession.default.updateApplicationContext(payload)
+        if WCSession.default.isReachable {
+            WCSession.default.sendMessage(payload, replyHandler: nil, errorHandler: nil)
+        }
+    }
+
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+
+    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+        handle(applicationContext)
+    }
+
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        handle(message)
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        handle(userInfo)
+    }
+
+    private func handle(_ message: [String: Any]) {
+        let type = message["type"] as? String ?? ""
+        Task { @MainActor in
+            guard let store else { return }
+            if type == "auth" {
+                store.applyAuth(
+                    clientId: message["clientId"] as? String ?? "",
+                    accessToken: message["accessToken"] as? String ?? "",
+                    refreshToken: message["refreshToken"] as? String ?? ""
+                )
+            } else if type == "start" {
+                store.applyRemoteStart(
+                    programId: message["programId"] as? String ?? "",
+                    dayId: message["dayId"] as? String ?? "",
+                    attemptId: message["attemptId"] as? String ?? UUID().uuidString
+                )
+            } else if type == "programs",
+                      let data = message["programs"] as? Data,
+                      let programs = try? JSONDecoder().decode([SavedProgram].self, from: data) {
+                store.programs = programs
+            }
+        }
+    }
+}

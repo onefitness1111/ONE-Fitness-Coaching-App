@@ -1,0 +1,328 @@
+import SwiftUI
+
+struct WorkoutPager: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        TabView {
+            ExerciseView()
+            MetricsView()
+        }
+        .tabViewStyle(.verticalPage)
+    }
+}
+
+struct ExerciseView: View {
+    @EnvironmentObject var store: WatchSessionStore
+    @State private var drag: CGFloat = 0
+
+    var body: some View {
+        let engine = store.engine
+        let exercise = engine.displayedExercise
+        VStack(alignment: .leading, spacing: 4) {
+            if store.sampleData { SampleBanner() }
+            HStack {
+                SyncChip(status: store.syncStatus)
+                Spacer()
+                if let crown = engine.superSetCrownLabel {
+                    Text(crown)
+                        .font(WatchTheme.body(9))
+                        .multilineTextAlignment(.trailing)
+                        .foregroundStyle(WatchTheme.accent)
+                }
+            }
+            if let label = engine.supersetLabel {
+                Text(label)
+                    .font(WatchTheme.body(10))
+                    .tracking(0.6)
+                    .foregroundStyle(WatchTheme.mute)
+            }
+            Text(exercise?.name ?? "")
+                .font(WatchTheme.title(15))
+                .foregroundStyle(WatchTheme.txt)
+                .lineLimit(2)
+            Text("Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)")
+                .font(WatchTheme.body(11))
+                .foregroundStyle(WatchTheme.mute)
+            if let side = engine.sideLabel() {
+                Text(side)
+                    .font(WatchTheme.title(12))
+                    .foregroundStyle(WatchTheme.accent)
+            }
+            if store.editingField != nil {
+                FieldEditor()
+            } else {
+                fields
+                WatchPrimaryButton(title: "LOG SET") { store.logSet() }
+                if engine.lastUndo != nil {
+                    Button("Undo Set") { store.undo() }
+                        .font(WatchTheme.body(11))
+                        .foregroundStyle(WatchTheme.mute)
+                }
+            }
+            if engine.restRunning || (engine.restRemaining ?? 0) > 0 {
+                RestBanner()
+            }
+        }
+        .padding(.horizontal, 2)
+        .focusable(store.editingField == nil && engine.partnerIndex != nil)
+        .digitalCrownRotation(
+            Binding(
+                get: { engine.crownPreviewPartner ? 1.0 : 0.0 },
+                set: { store.engine.setCrownPreview($0 > 0.5) }
+            ),
+            from: 0,
+            through: 1,
+            by: 1,
+            sensitivity: .low
+        )
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    if value.translation.width < -30 { store.swipe(1) }
+                    if value.translation.width > 30 { store.swipe(-1) }
+                }
+        )
+    }
+
+    @ViewBuilder
+    private var fields: some View {
+        let engine = store.engine
+        let kind = engine.currentExercise.map(WorkoutRules.logKind) ?? .strength
+        HStack(spacing: 6) {
+            switch kind {
+            case .strength, .bodyweight:
+                fieldBox(
+                    title: "reps",
+                    value: engine.currentDraft().reps.map(String.init),
+                    placeholder: engine.placeholderReps().map { "\($0) reps" },
+                    field: "reps"
+                )
+                if kind == .strength {
+                    fieldBox(
+                        title: "lbs",
+                        value: engine.currentDraft().weightLbs.map { WorkoutRules.displayLoggedWeight(totalLbs: $0) },
+                        placeholder: engine.placeholderWeightLbs().map { "\(WorkoutRules.displayLoggedWeight(totalLbs: $0)) lbs" },
+                        field: "weight"
+                    )
+                }
+            case .timed, .boxing:
+                fieldBox(
+                    title: "time",
+                    value: engine.currentDraft().time,
+                    placeholder: engine.currentExercise?.time,
+                    field: "time"
+                )
+                if let distance = engine.currentExercise?.distance, !distance.isEmpty {
+                    fieldBox(
+                        title: "dist",
+                        value: engine.currentDraft().distance,
+                        placeholder: distance,
+                        field: "distance"
+                    )
+                }
+            case .distance:
+                fieldBox(
+                    title: "time",
+                    value: engine.currentDraft().time,
+                    placeholder: engine.currentExercise?.time,
+                    field: "time"
+                )
+                fieldBox(
+                    title: "dist",
+                    value: engine.currentDraft().distance,
+                    placeholder: engine.currentExercise?.distance,
+                    field: "distance"
+                )
+            }
+        }
+    }
+
+    private func fieldBox(title: String, value: String?, placeholder: String?, field: String) -> some View {
+        let filled = value?.isEmpty == false
+        return VStack(spacing: 2) {
+            Text(filled ? value! : (placeholder ?? title))
+                .font(WatchTheme.title(14))
+                .foregroundStyle(filled ? WatchTheme.txt : WatchTheme.placeholder)
+            Text(title)
+                .font(WatchTheme.body(9))
+                .foregroundStyle(WatchTheme.mute)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+        .overlay(
+            RoundedRectangle(cornerRadius: 8)
+                .stroke(WatchTheme.line, lineWidth: 1)
+        )
+        .onTapGesture { store.beginEdit(field) }
+        .onLongPressGesture { store.recall(field) }
+    }
+}
+
+struct FieldEditor: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        VStack(spacing: 6) {
+            Text(store.editingField == "weight" ? "Weight" : (store.editingField ?? "").capitalized)
+                .font(WatchTheme.body(11))
+                .foregroundStyle(WatchTheme.mute)
+            Text(display)
+                .font(WatchTheme.display(28))
+                .foregroundStyle(WatchTheme.txt)
+            Text("Turn the Digital Crown")
+                .font(WatchTheme.body(10))
+                .foregroundStyle(WatchTheme.placeholder)
+            WatchPrimaryButton(title: "Done") { store.endEdit() }
+        }
+        .focusable()
+        .digitalCrownRotation(
+            $store.crownValue,
+            from: 0,
+            through: store.editingField == "weight" ? 500 : 100,
+            by: store.editingField == "weight" ? 2.5 : 1,
+            sensitivity: .medium
+        )
+        .onChange(of: store.crownValue) { _ in
+            store.applyCrown()
+        }
+    }
+
+    private var display: String {
+        if store.editingField == "weight" {
+            return "\(WorkoutRules.formatLoggedWeight(store.crownValue)) \(store.engine.prefs.unitLabel)"
+        }
+        if store.editingField == "time" {
+            return WorkoutRules.formatRestClock(Int(store.crownValue.rounded()))
+        }
+        return String(Int(store.crownValue.rounded()))
+    }
+}
+
+struct RestBanner: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        HStack {
+            Text("Rest \(WorkoutRules.formatRestClock(store.engine.restRemaining ?? 0))")
+                .font(WatchTheme.title(12))
+                .foregroundStyle(WatchTheme.txt)
+            Spacer()
+            Button("Skip") { store.skipRest() }
+                .font(WatchTheme.body(11))
+                .foregroundStyle(WatchTheme.mute)
+        }
+        .padding(.top, 2)
+    }
+}
+
+struct MetricsView: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if store.sampleData { SampleBanner() }
+            Text("Metrics")
+                .font(WatchTheme.title(14))
+                .foregroundStyle(WatchTheme.txt)
+            metric("Heart rate", store.heartRate.map { "\($0) bpm" } ?? "—")
+            metric("Elapsed", WorkoutRules.formatRestClock(store.engine.elapsedSeconds))
+            metric("Calories", store.calories.map { "\($0) kcal" } ?? "—")
+            WatchPrimaryButton(title: "Pause") { store.pause() }
+            Button("Finish") { store.requestFinish() }
+                .font(WatchTheme.body(12))
+                .foregroundStyle(WatchTheme.warning)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private func metric(_ title: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(title)
+                .font(WatchTheme.body(10))
+                .foregroundStyle(WatchTheme.mute)
+            Text(value)
+                .font(WatchTheme.display(22))
+                .foregroundStyle(WatchTheme.txt)
+        }
+    }
+}
+
+struct PauseView: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if store.sampleData { SampleBanner() }
+            Text("Paused")
+                .font(WatchTheme.display(24))
+                .foregroundStyle(WatchTheme.txt)
+            Text(WorkoutRules.formatRestClock(store.engine.elapsedSeconds))
+                .font(WatchTheme.body(13))
+                .foregroundStyle(WatchTheme.mute)
+            WatchPrimaryButton(title: "Resume") { store.resumeFromPause() }
+            Button("Finish early") { store.requestFinish() }
+                .font(WatchTheme.body(12))
+                .foregroundStyle(WatchTheme.warning)
+        }
+    }
+}
+
+struct FinishConfirmView: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        let stats = store.engine.summary(heartRate: store.heartRate, calories: store.calories)
+        VStack(spacing: 8) {
+            if store.sampleData { SampleBanner() }
+            Text(stats.incomplete ? "Finish incomplete workout?" : "Finish workout?")
+                .font(WatchTheme.title(14))
+                .foregroundStyle(WatchTheme.txt)
+                .multilineTextAlignment(.center)
+            if stats.incomplete {
+                Text("This will save as incomplete.")
+                    .font(WatchTheme.body(11))
+                    .foregroundStyle(WatchTheme.warning)
+            }
+            WatchPrimaryButton(title: "Finish") { store.confirmFinish(early: stats.incomplete) }
+            Button("Keep training") {
+                store.cancelFinish()
+            }
+            .font(WatchTheme.body(12))
+            .foregroundStyle(WatchTheme.mute)
+        }
+    }
+}
+
+struct SummaryView: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        let stats = store.engine.summary(heartRate: store.heartRate, calories: store.calories)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 6) {
+                if store.sampleData { SampleBanner() }
+                Text(stats.incomplete ? "Incomplete workout" : "Workout complete")
+                    .font(WatchTheme.title(14))
+                    .foregroundStyle(stats.incomplete ? WatchTheme.warning : WatchTheme.txt)
+                Text("\(stats.setsCompleted) of \(stats.setsPrescribed) sets")
+                    .font(WatchTheme.body(12))
+                    .foregroundStyle(WatchTheme.txt)
+                Text("Duration \(WorkoutRules.formatRestClock(stats.durationSeconds))")
+                    .font(WatchTheme.body(12))
+                    .foregroundStyle(WatchTheme.txt)
+                if let hr = stats.averageHeartRate {
+                    Text("Heart rate \(hr) bpm")
+                        .font(WatchTheme.body(12))
+                        .foregroundStyle(WatchTheme.txt)
+                }
+                if let kcal = stats.estimatedCalories {
+                    Text("Calories \(kcal)")
+                        .font(WatchTheme.body(12))
+                        .foregroundStyle(WatchTheme.txt)
+                }
+                SyncChip(status: store.syncStatus)
+            }
+        }
+    }
+}

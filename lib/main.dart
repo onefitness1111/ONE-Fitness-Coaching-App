@@ -25,6 +25,7 @@ import "core/widgets/change_password_form.dart";
 import "core/motion/skeleton.dart";
 import "core/theme/app_colors.dart";
 import "core/updates/app_update.dart";
+import "core/watch/watch_bridge.dart";
 import "core/updates/app_update_sheet.dart";
 import "core/theme/palette_scope.dart";
 import "data/providers/client_providers.dart";
@@ -193,6 +194,14 @@ class _RootGateState extends ConsumerState<_RootGate> {
       _authSub = SupabaseService.client.auth.onAuthStateChange.listen((data) {
         if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
           setState(() => _setPassword = true);
+        }
+        final session = data.session;
+        if (session != null && (session.refreshToken ?? "").isNotEmpty) {
+          unawaited(WatchBridge.authorizeWatch(
+            clientId: session.user.id,
+            accessToken: session.accessToken,
+            refreshToken: session.refreshToken!,
+          ));
         }
       });
     } catch (_) {
