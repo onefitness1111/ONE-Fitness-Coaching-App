@@ -4,6 +4,16 @@ import Foundation
 public final class SessionEngine: @unchecked Sendable {
     public private(set) var phase: WorkoutPhase = .idle
     public private(set) var attempt: WorkoutAttempt?
+
+    /// Server aliased an offline id onto the canonical attempt. Keep local sets.
+    public func adoptCanonicalAttempt(_ canonicalId: String) {
+        guard var current = attempt, !canonicalId.isEmpty, current.id != canonicalId else { return }
+        current.id = canonicalId
+        attempt = current
+        for index in pendingOps.indices {
+            pendingOps[index].attemptId = canonicalId
+        }
+    }
     public private(set) var program: SavedProgram?
     public private(set) var day: ProgramDay?
     public private(set) var exerciseIndex: Int = 0

@@ -101,6 +101,7 @@ List<Map<String, dynamic>> queueLiveLogOp(List<Map<String, dynamic>> waiting, Ma
 class LiveLogOutbox {
   /// Last authoritative row returned by upsert_live_set_v2, if the migration is applied.
   static Object? lastAuthoritative;
+  static String lastCanonicalAttempt = "";
   static final List<void Function(Object row, Map<String, dynamic> op)> _authoritativeListeners = [];
   static void Function(Object row, Map<String, dynamic> op)? get onAuthoritative =>
       _authoritativeListeners.isEmpty ? null : _authoritativeListeners.last;
@@ -258,6 +259,33 @@ class LiveLogOutbox {
     _ops = ops;
     await _save();
     unawaited(flush());
+  }
+
+  /// Coach sets typed before the watch attempt existed must ride the same attempt.
+  static Future<void> stampAttempt({
+    required String clientId,
+    required String date,
+    required String dayId,
+    required String attemptId,
+  }) async {
+    if (attemptId.isEmpty) return;
+    final ops = await _load();
+    var changed = false;
+    for (final op in ops) {
+      if (op["t"] == "set" &&
+          op["client"] == clientId &&
+          op["date"] == date &&
+          op["day"] == dayId &&
+          (op["attempt"] ?? "").toString().isEmpty) {
+        op["attempt"] = attemptId;
+        changed = true;
+      }
+    }
+    if (changed) {
+      _ops = ops;
+      await _save();
+      unawaited(flush());
+    }
   }
 
   static Future<void> add(Map<String, dynamic> op) async {
@@ -446,6 +474,8 @@ class LiveLogOutbox {
             )
             .timeout(const Duration(seconds: 15));
         LiveLogOutbox.lastAuthoritative = row;
+        final canonical = WatchSyncRequests.canonicalAttemptId(row);
+        if (canonical.isNotEmpty) LiveLogOutbox.lastCanonicalAttempt = canonical;
       } else {
         await c
             .rpc(WatchSyncRequests.legacySetRpc, params: WatchSyncRequests.legacySetParams(op))
@@ -606,6 +636,14 @@ class LiveLogController {
         } catch (_) {}
       }
       if (sharedAttempt.isNotEmpty) {
+        await LiveLogOutbox.stampAttempt(
+          clientId: clientId,
+          date: date,
+          dayId: dayId,
+          attemptId: sharedAttempt,
+        );
+      }
+      if (sharedAttempt.isNotEmpty) {
         try {
           final shared = await c.from("watch_live_sets").select().eq("client_id", clientId).eq("log_date", date).eq("day_id", dayId).eq("attempt_id", sharedAttempt);
           for (final r in shared) {
@@ -647,9 +685,11 @@ class LiveLogController {
     final expected = sharedAttempt.isNotEmpty ? sharedAttempt : attemptId;
     if (expected.isNotEmpty && opAttempt.isNotEmpty && opAttempt != expected) return;
     final mapped = Map<String, dynamic>.from(row);
+    final canonical = WatchSyncRequests.canonicalAttemptId(mapped);
+    if (canonical.isNotEmpty) sharedAttempt = canonical;
     mapped["exercise_name"] ??= op["exercise"];
     mapped["set_num"] ??= op["set"];
-    mapped["attempt_id"] ??= op["attempt"];
+    mapped["attempt_id"] ??= canonical.isNotEmpty ? canonical : op["attempt"];
     _applyRow(mapped, submitted: op, conflict: mapped["applied"] == false);
     _bumpRemote();
   }
@@ -893,8 +933,30 @@ class LiveActivity {
   /// two open rows for one program day. Set logs stay writable. Matching
   /// start-of-day markers in live_set_logs are closed too; real set rows
   /// are not touched.
-  static Future<void> closeOtherDays(String clientId, {required String keepDayId, String? keepDate}) async {
+  static Future<List<String>> closeOtherDays(String clientId, {required String keepDayId, String? keepDate}) async {
     final now = DateTime.now().toUtc().toIso8601String();
+    final kept = <String>[];
+    // Watch sessions use the RPC so a day that still has an open attempt stays
+    // open and the caller can keep showing it. Everyone else keeps the direct close.
+    if (WatchSyncCapability.cached == true) {
+      try {
+        final result = await SupabaseService.client.rpc("watch_close_other_days", params: {
+          "p_client": clientId,
+          "p_keep_day": keepDayId,
+          "p_keep_date": keepDate,
+        });
+        if (result is Map && result["kept"] is List) {
+          for (final row in result["kept"] as List) {
+            if (row is Map && (row["day_id"] ?? "").toString().isNotEmpty) {
+              kept.add(row["day_id"].toString());
+            }
+          }
+        }
+        return kept;
+      } catch (_) {
+        // If the RPC is missing, fall through to the ordinary close.
+      }
+    }
     try {
       var q = SupabaseService.client
           .from("live_day_runs")
@@ -907,6 +969,7 @@ class LiveActivity {
       await q;
     } catch (_) {}
     await closeOpenStartMarkers(clientId, now: now, keepDayId: keepDayId, keepDate: keepDate);
+    return kept;
   }
 
   /// End / timeout. Closes the live marker only, not the workout log, and

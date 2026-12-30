@@ -232,6 +232,12 @@ public final class WatchRuntime: @unchecked Sendable {
             engine.dropAcknowledged(against: sync.queue)
             for sent in report.sentRows {
                 if let row = sent.row {
+                    let canonical = WatchSyncRequests.canonicalAttemptId(row)
+                    if !canonical.isEmpty, canonical != engine.attempt?.id {
+                        engine.adoptCanonicalAttempt(canonical)
+                        sync.queue.adoptAttempt(canonical)
+                        backend.rememberAttempt(canonical)
+                    }
                     applyStoredRow(row, submitted: sent.op)
                 }
             }
@@ -365,6 +371,7 @@ public final class WatchRuntime: @unchecked Sendable {
               let program = engine.program,
               !clientId.isEmpty else { return }
         let started = WatchAccount(clientId: clientId, generation: generation, attemptId: engine.attempt?.id ?? "")
+        backend.rememberAttempt(engine.attempt?.id ?? "")
         do {
             let rows = try await backend.loadLiveSets(
                 clientId: clientId,

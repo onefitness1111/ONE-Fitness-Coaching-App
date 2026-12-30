@@ -1,299 +1,179 @@
--- Disables watch sync and restores the live legacy functions.
--- In-progress watch rows stay in watch_live_sets and watch_attempt_runs.
--- Legacy live_set_logs and client_records rows are not deleted.
+-- rollback_v4.sql (Hardened Round 4 — Post-Review Simplified Architecture)
+-- Disables Watch synchronization cleanly WITHOUT deleting, exposing, or allowing unauthorized
+-- modification of retained Watch records.
+-- Clients without a watch keep 100% today's live_day_runs handoff behavior after rollback.
+-- Guard triggers on client_records, live_set_logs, and live_day_runs REMAIN ACTIVE after rollback!
 
-revoke all on function public.watch_open_attempt(uuid, date, text) from public, anon, authenticated;
-revoke all on function public.watch_append_own_log(jsonb) from public, anon, authenticated;
-revoke all on function public.watch_upsert_own_set(date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon, authenticated;
-do $$ begin
-  revoke all on function public.watch_upsert_coach_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon, authenticated;
-exception when undefined_function then null;
-end $$;
-revoke all on function public.upsert_watch_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from public, anon, authenticated;
-revoke all on function public.append_watch_workout_log(uuid, jsonb) from public, anon, authenticated;
+begin;
 
-do $$
-begin
-  if exists (select 1 from pg_publication where pubname = 'supabase_realtime')
-     and exists (
-       select 1 from pg_publication_tables
-        where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'watch_live_sets'
-     ) then
-    alter publication supabase_realtime drop table public.watch_live_sets;
-  end if;
-end $$;
-
+-- 1. Capability probe reports false
 create or replace function public.watch_sync_capability()
 returns boolean
 language sql
 stable
 security definer
 set search_path = public, pg_temp
-as $$ select false $$;
-
-CREATE OR REPLACE FUNCTION public.upsert_live_set(p_client uuid, p_date date, p_day text, p_program text, p_exercise text, p_set integer, p_field text, p_value numeric, p_at timestamp with time zone)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-begin
-  if auth.uid() is null
-     or (
-       auth.uid() is distinct from p_client
-       and not coalesce(public.is_owner(), false)
-       and not coalesce(public.coach_works_with_client(p_client), false)
-     ) then
-    raise exception 'Not allowed.';
-  end if;
-  if p_field not in ('reps', 'weight') then
-    raise exception 'unknown field %', p_field;
-  end if;
-
-  insert into public.live_set_logs (client_id, log_date, day_id, program_id, exercise_name, set_num)
-  values (p_client, p_date, p_day, p_program, p_exercise, p_set)
-  on conflict (client_id, log_date, day_id, exercise_name, set_num) do nothing;
-
-  if p_field = 'reps' then
-    update public.live_set_logs
-       set reps = p_value::int, reps_at = p_at, reps_by = auth.uid(), updated_at = now()
-     where client_id = p_client and log_date = p_date and day_id = p_day
-       and exercise_name = p_exercise and set_num = p_set
-       and (p_program is null or program_id is null or program_id = p_program)
-       and (reps_at is null or reps_at < p_at);
-  else
-    update public.live_set_logs
-       set weight = p_value, weight_at = p_at, weight_by = auth.uid(), updated_at = now()
-     where client_id = p_client and log_date = p_date and day_id = p_day
-       and exercise_name = p_exercise and set_num = p_set
-       and (p_program is null or program_id is null or program_id = p_program)
-       and (weight_at is null or weight_at < p_at);
-  end if;
-end;
-$function$;
-
-CREATE OR REPLACE FUNCTION public.append_workout_log(p_client uuid, p_entry jsonb)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-declare
-  row_data jsonb;
-  logs jsonb;
-  entry_id text;
-  i int;
-  found boolean := false;
-begin
-  if auth.uid() is null
-     or (
-       auth.uid() is distinct from p_client
-       and not coalesce(public.is_owner(), false)
-       and not coalesce(public.coach_works_with_client(p_client), false)
-     ) then
-    raise exception 'Not allowed.';
-  end if;
-  if p_entry is null or coalesce(p_entry->>'id', '') = '' then
-    raise exception 'A workout needs an id.';
-  end if;
-
-  select data into row_data from public.client_records where profile_id = p_client for update;
-  if row_data is null then
-    insert into public.client_records (profile_id, data)
-    values (p_client, jsonb_build_object('workoutLogs', jsonb_build_array(p_entry)));
-    return;
-  end if;
-
-  logs := coalesce(row_data->'workoutLogs', '[]'::jsonb);
-  if jsonb_typeof(logs) <> 'array' then
-    logs := '[]'::jsonb;
-  end if;
-  entry_id := p_entry->>'id';
-  for i in 0 .. jsonb_array_length(logs) - 1 loop
-    if logs->i->>'id' = entry_id then
-      logs := jsonb_set(logs, array[i::text], p_entry);
-      found := true;
-      exit;
-    end if;
-  end loop;
-  if not found then
-    logs := logs || jsonb_build_array(p_entry);
-  end if;
-  update public.client_records
-     set data = jsonb_set(row_data, '{workoutLogs}', logs, true)
-   where profile_id = p_client;
-end;
-$function$;
-
-CREATE OR REPLACE FUNCTION public.end_live_logs(p_client uuid, p_date date, p_day text DEFAULT NULL::text)
- RETURNS void
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-begin
-  if auth.uid() is null
-     or (
-       auth.uid() is distinct from p_client
-       and not coalesce(public.is_owner(), false)
-       and not coalesce(public.coach_works_with_client(p_client), false)
-     ) then
-    raise exception 'Not allowed.';
-  end if;
-  if p_day is null then
-    update public.live_set_logs set ended_at = now()
-     where client_id = p_client and log_date = p_date and ended_at is null
-       and (attempt_id is null or not public.watch_attempt_known(attempt_id)
-            or auth.uid() = p_client or coalesce(public.is_owner(), false));
-    update public.live_day_runs set ended_at = now()
-     where client_id = p_client and log_date = p_date and ended_at is null;
-    return;
-  end if;
-  update public.live_set_logs set ended_at = now()
-   where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null
-     and (attempt_id is null or not public.watch_attempt_known(attempt_id)
-          or auth.uid() = p_client or coalesce(public.is_owner(), false));
-  update public.live_day_runs set ended_at = now()
-   where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null;
-end;
-$function$;
-
-revoke all on function public.upsert_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz) from public, anon;
-grant execute on function public.upsert_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz) to authenticated, service_role;
-revoke all on function public.append_workout_log(uuid, jsonb) from public, anon;
-grant execute on function public.append_workout_log(uuid, jsonb) to authenticated, service_role;
-revoke all on function public.end_live_logs(uuid, date, text) from public, anon;
-grant execute on function public.end_live_logs(uuid, date, text) to authenticated, service_role;
-
--- Keep watch mirrors hidden from coaches after rollback. Phone-only rows stay readable.
-drop policy if exists live_set_logs_rw on public.live_set_logs;
-create policy live_set_logs_rw on public.live_set_logs
-  for all using (
-    client_id = (select auth.uid())
-    or (select public.is_owner())
-    or (
-      coach_works_with_client(client_id)
-      and (
-        attempt_id is null
-        or not watch_internal.attempt_is_watch(attempt_id)
-      )
-    )
-  )
-  with check ((client_id = (select auth.uid())) or (select is_owner()) or coach_works_with_client(client_id));
-
--- After rollback, watch tables are readable only by the client or owner.
-drop policy if exists watch_attempts_read on public.watch_attempts;
-create policy watch_attempts_read on public.watch_attempts
-  for select using (
-    client_id = (select auth.uid())
-    or (select public.is_owner())
-  );
-
-drop policy if exists watch_attempt_runs_read on public.watch_attempt_runs;
-create policy watch_attempt_runs_read on public.watch_attempt_runs
-  for select using (
-    client_id = (select auth.uid())
-    or (select public.is_owner())
-  );
-
-drop policy if exists watch_live_sets_rw on public.watch_live_sets;
-create policy watch_live_sets_rw on public.watch_live_sets
-  for select using (
-    client_id = (select auth.uid())
-    or (select public.is_owner())
-  );
-
-revoke all on function public.watch_publish_attempt(text) from public, anon, authenticated;
-revoke all on function public.watch_mirror_legacy_set(uuid, date, text, text, text, integer, text, numeric, timestamptz) from public, anon, authenticated;
-revoke all on function public.watch_open_attempt_id(uuid, date, text) from public, anon, authenticated;
-revoke all on function public.watch_match_attempt(uuid, date, text, boolean, text) from public, anon, authenticated;
-revoke all on function public.watch_lock(uuid) from public, anon, authenticated;
-revoke all on function public.watch_session_active(uuid, date, text) from public, anon, authenticated;
-revoke all on function public.watch_coach_authorized(uuid, date, text) from public, anon, authenticated;
-revoke all on function public.watch_attempt_known(text) from public, anon, authenticated;
-do $$ begin
-  revoke all on function public.watch_delayed_session_coach(uuid, date, text, text) from public, anon, authenticated;
-exception when undefined_function then null;
-end $$;
-do $$ begin
-  revoke all on function public.watch_run_tied_to_attempt(uuid, date, text) from public, anon, authenticated;
-exception when undefined_function then null;
-end $$;
-revoke all on function public.watch_sync_capability() from public, anon;
+as $$
+  select false;
+$$;
+revoke all on function public.watch_sync_capability() from public, anon, authenticated;
 grant execute on function public.watch_sync_capability() to authenticated, service_role;
 
--- Restore the live start_live_day body. Watch tables stay in place.
-CREATE OR REPLACE FUNCTION public.start_live_day(p_client uuid, p_date date, p_day text, p_program text, p_role text, p_trainer uuid)
- RETURNS uuid
- LANGUAGE plpgsql
- SECURITY DEFINER
- SET search_path TO 'public', 'pg_temp'
-AS $function$
-declare
-  existing uuid;
-  new_id uuid;
-  marker text;
+-- 2. Revoke EXECUTE on Watch sync/write RPCs from authenticated
+revoke execute on function public.watch_start_attempt(uuid, date, text, text, text, timestamptz) from authenticated;
+revoke execute on function public.watch_open_attempt(uuid, date, text) from authenticated;
+revoke execute on function public.watch_upsert_own_set(date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from authenticated;
+revoke execute on function public.watch_upsert_coach_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text, boolean) from authenticated;
+revoke execute on function public.watch_end_attempt(text) from authenticated;
+revoke execute on function public.append_watch_workout_log(uuid, jsonb) from authenticated;
+revoke execute on function public.watch_append_own_log(jsonb) from authenticated;
+revoke execute on function public.watch_set_workout_comment(uuid, text, text, timestamptz) from authenticated;
+revoke execute on function public.watch_close_other_days(uuid, text, date) from authenticated;
+
+-- 3. Remove watch_attempts and watch_live_sets from realtime publication
+do $$
 begin
-  if auth.uid() is null then
+  if exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'watch_attempts') then
+    alter publication supabase_realtime drop table public.watch_attempts;
+  end if;
+  if exists (select 1 from pg_publication_tables where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'watch_live_sets') then
+    alter publication supabase_realtime drop table public.watch_live_sets;
+  end if;
+end $$;
+
+-- 3b. Close any currently open Watch attempts so live_day_runs are never left takeover-locked after rollback (P2-2)
+update public.watch_attempts
+   set status = 'ended',
+       ended_at = coalesce(ended_at, now()),
+       updated_at = now()
+ where status = 'open';
+
+update public.watch_live_sets
+   set ended_at = coalesce(ended_at, now())
+ where ended_at is null;
+
+-- 4. Lock retained Watch tables to client-own + owner-only SELECT (zero coach access after rollback)
+drop policy if exists watch_attempts_select on public.watch_attempts;
+create policy watch_attempts_select on public.watch_attempts
+  for select to authenticated
+  using (client_id = (select auth.uid()) or (select public.is_owner()));
+
+drop policy if exists watch_live_sets_select on public.watch_live_sets;
+create policy watch_live_sets_select on public.watch_live_sets
+  for select to authenticated
+  using (client_id = (select auth.uid()) or (select public.is_owner()));
+
+-- 5. Restore 6-arg start_live_day (100% today's no-Watch handoff behavior + anti-impersonation)
+drop function if exists public.start_live_day(uuid, date, text, text, text, uuid, text);
+create or replace function public.start_live_day(
+  p_client uuid, p_date date, p_day text, p_program text, p_role text, p_trainer uuid
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_existing public.live_day_runs%rowtype;
+  v_new_id uuid;
+  v_trainer uuid := p_trainer;
+  v_marker text;
+  v_now timestamptz := now();
+begin
+  if v_uid is null or p_role not in ('client', 'coach', 'owner') then
     raise exception 'Not allowed.';
   end if;
-  if p_role not in ('client', 'coach', 'owner') then
-    raise exception 'Not allowed.';
-  end if;
-  if auth.uid() is distinct from p_client
+  if v_uid is distinct from p_client
      and not coalesce(public.is_owner(), false)
      and not coalesce(public.coach_works_with_client(p_client), false) then
     raise exception 'Not allowed.';
   end if;
-  if p_role = 'client' and auth.uid() is distinct from p_client and not coalesce(public.is_owner(), false) then
+  if p_role = 'client' and v_uid is distinct from p_client and not coalesce(public.is_owner(), false) then
     raise exception 'Not allowed.';
   end if;
-
-  update public.live_day_runs
-     set ended_at = now()
-   where client_id = p_client
-     and ended_at is null
-     and (day_id is distinct from p_day or log_date is distinct from p_date);
-
-  update public.live_set_logs
-     set ended_at = now()
-   where client_id = p_client
-     and ended_at is null
-     and exercise_name in ('__day_started_coach__', '__day_started_client__')
-     and (day_id is distinct from p_day or log_date is distinct from p_date);
-
-  select id into existing
-  from public.live_day_runs
-  where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null
-  limit 1;
-  if existing is not null then
-    if p_role in ('coach', 'owner') then
-      update public.live_day_runs
-         set started_role = p_role,
-             trainer_id = coalesce(p_trainer, trainer_id),
-             started_by = auth.uid()
-       where id = existing;
+  if p_role = 'owner' and not coalesce(public.is_owner(), false) then
+    raise exception 'Not allowed.';
+  end if;
+  if coalesce(public.is_coach(), false) and not coalesce(public.is_owner(), false) and v_uid is distinct from p_client then
+    if p_role <> 'coach' or (p_trainer is not null and p_trainer is distinct from v_uid) then
+      raise exception 'Not allowed.';
     end if;
-    return existing;
+    v_trainer := v_uid;
+  end if;
+
+  update public.live_day_runs r set ended_at = v_now
+   where r.client_id = p_client and r.ended_at is null
+     and (r.day_id is distinct from p_day or r.log_date is distinct from p_date)
+     and (v_uid = p_client or coalesce(public.is_owner(), false)
+          or not watch_internal.live_run_has_open_watch(r.id)
+          or (r.started_role = 'coach' and coalesce(r.trainer_id, r.started_by) = v_uid)
+          or r.started_role = 'client'
+          or r.started_at < v_now - interval '3 hours');
+
+  update public.live_set_logs s set ended_at = v_now
+   where s.client_id = p_client and s.ended_at is null
+     and s.exercise_name in ('__day_started_coach__', '__day_started_client__')
+     and (s.day_id is distinct from p_day or s.log_date is distinct from p_date)
+     and not exists (
+       select 1 from public.live_day_runs r
+        where r.client_id = s.client_id and r.log_date = s.log_date and r.day_id = s.day_id and r.ended_at is null
+     );
+
+  select * into v_existing
+    from public.live_day_runs
+   where client_id = p_client and log_date = p_date and day_id = p_day and ended_at is null
+   for update;
+
+  if found then
+    if not watch_internal.live_run_has_open_watch(v_existing.id) then
+      -- Preserve 100% today's no-Watch handoff behavior
+      if p_role in ('coach', 'owner') then
+        update public.live_day_runs
+           set started_role = p_role,
+               trainer_id = coalesce(v_trainer, v_uid),
+               started_by = v_uid
+         where id = v_existing.id;
+      end if;
+      return v_existing.id;
+    elsif not coalesce(public.is_owner(), false)
+          and v_uid is distinct from p_client
+          and v_existing.started_role in ('coach', 'owner')
+          and coalesce(v_existing.trainer_id, v_existing.started_by) is distinct from v_uid
+          and v_existing.started_at >= v_now - interval '3 hours' then
+      raise exception 'Another coach is already running this session.';
+    elsif v_existing.started_role = 'client' and p_role in ('coach', 'owner')
+          or v_existing.started_at < v_now - interval '3 hours'
+          or (coalesce(public.is_owner(), false) and p_role in ('coach', 'owner') and coalesce(v_existing.trainer_id, v_existing.started_by) is distinct from v_uid) then
+      update public.live_day_runs set ended_at = v_now where id = v_existing.id;
+    else
+      return v_existing.id;
+    end if;
   end if;
 
   insert into public.live_day_runs (
     client_id, log_date, day_id, program_id, started_by, started_role, trainer_id
   ) values (
-    p_client, p_date, p_day, p_program, auth.uid(), p_role, p_trainer
-  ) returning id into new_id;
+    p_client, p_date, p_day, p_program, v_uid, p_role,
+    case when p_role = 'client' then null else coalesce(v_trainer, v_uid) end
+  ) returning id into v_new_id;
 
-  marker := case when p_role = 'client' then '__day_started_client__' else '__day_started_coach__' end;
+  v_marker := case when p_role = 'client' then '__day_started_client__' else '__day_started_coach__' end;
   insert into public.live_set_logs (
     client_id, log_date, day_id, program_id, exercise_name, set_num, reps, reps_at, reps_by
   ) values (
-    p_client, p_date, p_day, p_program, marker, 0, 0, now(), auth.uid()
+    p_client, p_date, p_day, p_program, v_marker, 0, 0, v_now, v_uid
   )
   on conflict (client_id, log_date, day_id, exercise_name, set_num)
-  do update set ended_at = null, updated_at = now(), reps_at = now(), reps_by = auth.uid();
+  do update set ended_at = null, updated_at = v_now, reps_at = v_now, reps_by = v_uid;
 
-  return new_id;
+  return v_new_id;
 end;
-$function$;
-revoke all on function public.start_live_day(uuid, date, text, text, text, uuid) from public, anon;
+$$;
+revoke all on function public.start_live_day(uuid, date, text, text, text, uuid) from public, anon, authenticated;
 grant execute on function public.start_live_day(uuid, date, text, text, text, uuid) to authenticated, service_role;
+
+-- NOTE: trg_client_records_protect_watch_logs, trg_live_set_logs_protect_watch, and
+-- trg_live_day_runs_guard REMAIN ACTIVE after rollback.
+
+commit;

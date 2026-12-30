@@ -5,7 +5,7 @@ class WatchSyncRequests {
   static const legacyLiveColumns =
       "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at,attempt_id";
   static const watchLiveColumns =
-      "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at,attempt_id,time_text,time_at,distance_text,distance_at,revision,reps_cleared,weight_cleared,time_cleared,distance_cleared";
+      "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at,attempt_id,time_text,time_at,distance_text,distance_at,revision,reps_cleared,weight_cleared,time_cleared,distance_cleared,first_side_reps,first_side_reps_at,first_side_reps_cleared,other_side_reps,other_side_reps_at,other_side_reps_cleared,first_side_weight,first_side_weight_at,first_side_weight_cleared,other_side_weight,other_side_weight_at,other_side_weight_cleared,first_side_time,first_side_time_at,first_side_time_cleared,other_side_time,other_side_time_at,other_side_time_cleared,completed,completed_at";
 
   static const capabilityRpc = "watch_sync_capability";
   static const ownSetRpc = "watch_upsert_own_set";
@@ -14,6 +14,10 @@ class WatchSyncRequests {
   static const watchLogRpc = "append_watch_workout_log";
   static const legacyLogRpc = "append_workout_log";
   static const openAttemptRpc = "watch_open_attempt";
+  static const startAttemptRpc = "watch_start_attempt";
+  static const endAttemptRpc = "watch_end_attempt";
+  static const commentRpc = "watch_set_workout_comment";
+  static const closeOtherDaysRpc = "watch_close_other_days";
 
   /// Client writes omit p_client. Coach writes include it.
   static String watchSetRpc({required bool coachWrite}) =>
@@ -23,7 +27,11 @@ class WatchSyncRequests {
     Map<String, dynamic> op, {
     required bool coachWrite,
   }) {
-    final textField = op["field"] == "time" || op["field"] == "distance";
+    final field = (op["field"] ?? "").toString();
+    final textField = field == "time" ||
+        field == "distance" ||
+        field == "firstSideTime" ||
+        field == "otherSideTime";
     return {
       if (coachWrite) "p_client": op["client"],
       "p_date": op["date"],
@@ -51,6 +59,34 @@ class WatchSyncRequests {
         "p_value": op["value"],
         "p_at": op["at"],
       };
+
+  static Map<String, dynamic> startAttemptParams({
+    required String clientId,
+    required String date,
+    required String dayId,
+    required String programId,
+    required String attemptId,
+    String? startedAt,
+  }) =>
+      {
+        "p_client": clientId,
+        "p_date": date,
+        "p_day": dayId,
+        "p_program": programId,
+        "p_attempt_id": attemptId,
+        if (startedAt != null) "p_started_at": startedAt,
+      };
+
+  /// Canonical attempt id from a start or upsert response. Empty when absent.
+  static String canonicalAttemptId(Object? response) {
+    if (response is Map) {
+      final id = (response["attempt_id"] ?? "").toString();
+      if (id.isNotEmpty) return id;
+      final row = response["row"];
+      if (row is Map) return (row["attempt_id"] ?? "").toString();
+    }
+    return "";
+  }
 
   static bool missingCapability({String? code, String? message}) {
     final text = message ?? "";

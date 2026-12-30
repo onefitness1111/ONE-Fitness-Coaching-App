@@ -1,0 +1,44 @@
+{
+  "own_set": {
+    "path": "/rpc/watch_upsert_own_set",
+    "body": {
+      "p_date": "2026-12-30",
+      "p_day": "day-contract",
+      "p_program": "prog-1",
+      "p_exercise": "Bench Press",
+      "p_set": 1,
+      "p_field": "weight",
+      "p_value": 135,
+      "p_at": "2026-12-30T22:23:11.364578Z",
+      "p_attempt": "att-contract-dart-live",
+      "p_cleared": false
+    }
+  },
+  "coach_set": {
+    "path": "/rpc/watch_upsert_coach_set",
+    "body": {
+      "p_client": "10000000-0000-0000-0000-000000000004",
+      "p_date": "2026-12-30",
+      "p_day": "day-contract",
+      "p_program": "prog-1",
+      "p_exercise": "Bench Press",
+      "p_set": 1,
+      "p_field": "reps",
+      "p_value": 8,
+      "p_at": "2026-12-30T22:23:11.364578Z",
+      "p_attempt": "att-contract-dart-live",
+      "p_cleared": false
+    }
+  },
+  "start": {
+    "path": "/rpc/watch_start_attempt",
+    "body": {
+      "p_client": "10000000-0000-0000-0000-000000000004",
+      "p_date": "2026-12-30",
+      "p_day": "day-contract",
+      "p_program": "prog-1",
+      "p_attempt_id": "att-contract-dart-live",
+      "p_started_at": "2026-12-30T22:23:11.364578Z"
+    }
+  }
+}

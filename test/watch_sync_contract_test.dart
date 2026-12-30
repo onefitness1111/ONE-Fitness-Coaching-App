@@ -73,6 +73,35 @@ void main() {
     );
   });
 
+  test("unilateral timed sets send p_text and a start response adopts the canonical attempt", () {
+    final timed = WatchSyncRequests.watchSetParams({
+      "date": "2026-12-30",
+      "day": "push",
+      "program": "prog",
+      "exercise": "Split squat",
+      "set": 1,
+      "field": "firstSideTime",
+      "value": null,
+      "text": "00:40",
+      "attempt": "attempt-a",
+      "at": "2026-12-30T12:00:00Z",
+    }, coachWrite: false);
+    expect(timed["p_text"], "00:40");
+    expect(timed.containsKey("p_client"), false);
+    expect(
+      WatchSyncRequests.canonicalAttemptId({"attempt_id": "canonical-a", "applied": true}),
+      "canonical-a",
+    );
+    final start = WatchSyncRequests.startAttemptParams(
+      clientId: "client",
+      date: "2026-12-30",
+      dayId: "push",
+      programId: "prog",
+      attemptId: "attempt-a",
+    );
+    expect(start["p_attempt_id"], "attempt-a");
+  });
+
   test("only a missing function is a definitive capability miss", () {
     expect(WatchSyncRequests.missingCapability(code: "PGRST202", message: ""), true);
     expect(WatchSyncRequests.missingCapability(code: "42703", message: "column does not exist"), false);

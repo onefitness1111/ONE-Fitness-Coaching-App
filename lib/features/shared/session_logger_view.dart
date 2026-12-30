@@ -1258,6 +1258,15 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       final day = prog.programDays.where((d) => d.id == dayId);
       unawaited(() async {
         if (!await WatchBridge.isWatchAvailable()) return;
+        // Pin the local attempt before the first set so the phone and the
+        // watch share one id. The server attempt is created on that first set.
+        WatchHandoff.instance.rememberSession(
+          clientId: widget.client.id,
+          programId: prog.id,
+          dayId: dayId,
+          attemptId: attempt.id,
+        );
+        if (_live != null && _dayId == dayId) _live!.sharedAttempt = attempt.id;
         await WatchSyncCapability.whenReady(() => WatchBridge.startWorkout(
           clientId: widget.client.id,
           programId: prog.id,
@@ -1314,7 +1323,41 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     final me = SupabaseService.currentUser?.id;
     final today = isoToday();
     unawaited(() async {
-      await LiveActivity.closeOtherDays(widget.client.id, keepDayId: dayId, keepDate: today);
+      final kept = await LiveActivity.closeOtherDays(widget.client.id, keepDayId: dayId, keepDate: today);
+      if (mounted && kept.isNotEmpty) {
+        setState(() => _liveDays = {dayId, ...kept});
+      }
+      if (role == "client" && _attemptId.isNotEmpty && await WatchBridge.isWatchAvailable()) {
+        await WatchSyncCapability.reprobe();
+        if (WatchSyncCapability.cached == true) {
+          try {
+            final started = await SupabaseService.client.rpc(
+              "watch_start_attempt",
+              params: {
+                "p_client": widget.client.id,
+                "p_date": today,
+                "p_day": dayId,
+                "p_program": prog.id,
+                "p_attempt_id": _attemptId,
+              },
+            );
+            final canonical = started is Map ? (started["attempt_id"] ?? "").toString() : "";
+            if (canonical.isNotEmpty) {
+              _attemptId = canonical;
+              _live?.sharedAttempt = canonical;
+              WatchHandoff.instance.rememberSession(
+                clientId: widget.client.id,
+                programId: prog.id,
+                dayId: dayId,
+                attemptId: canonical,
+              );
+            }
+          } catch (_) {
+            // Capability can drop between the probe and the start. Keep the
+            // local attempt and leave the set queued; do not write a legacy row.
+          }
+        }
+      }
       await SupabaseService.startLiveDay(
         clientId: widget.client.id,
         date: today,
@@ -1739,20 +1782,8 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
               WatchHandoff.instance.endedAttemptId == _attemptId));
 
   Future<void> _saveSession(SavedProgram prog, ProgramDay day) async {
-    if ((_live?.sharedAttempt ?? "").isEmpty && SupabaseService.isReady) {
-      await WatchSyncCapability.reprobe();
-      if (WatchSyncCapability.cached == true) {
-        try {
-          final found = await SupabaseService.client.rpc("watch_open_attempt", params: {
-            "p_client": widget.client.id,
-            "p_date": isoToday(),
-            "p_day": day.id,
-          });
-          final shared = (found ?? "").toString();
-          if (shared.isNotEmpty) _live?.sharedAttempt = shared;
-        } catch (_) {}
-      }
-    }
+    // Finish uses the attempt pinned for this session. Do not look up an open
+    // attempt by date and day here: that can attach a different workout.
     if (!mounted) return;
     final watchShared = _watchSharedAttempt;
     if (watchShared) {

@@ -7018,6 +7018,12 @@ class SupabaseService {
     if (s.weightAt != null) "weightAt": s.weightAt,
     if (s.timeAt != null) "timeAt": s.timeAt,
     if (s.distanceAt != null) "distanceAt": s.distanceAt,
+    if (s.firstSideRepsAt != null) "firstSideRepsAt": s.firstSideRepsAt,
+    if (s.otherSideRepsAt != null) "otherSideRepsAt": s.otherSideRepsAt,
+    if (s.firstSideWeightAt != null) "firstSideWeightAt": s.firstSideWeightAt,
+    if (s.otherSideWeightAt != null) "otherSideWeightAt": s.otherSideWeightAt,
+    if (s.firstSideTimeAt != null) "firstSideTimeAt": s.firstSideTimeAt,
+    if (s.otherSideTimeAt != null) "otherSideTimeAt": s.otherSideTimeAt,
     if (s.clearedFields.isNotEmpty) "clearedFields": s.clearedFields,
   };
 

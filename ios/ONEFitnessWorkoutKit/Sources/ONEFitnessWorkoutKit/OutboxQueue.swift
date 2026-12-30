@@ -29,6 +29,11 @@ public struct FinishAck: Equatable, Sendable {
 public struct OutboxQueue: Codable, Equatable, Sendable {
     public var clientId: String
     public var ops: [OutboxOp]
+
+    public mutating func adoptAttempt(_ canonicalId: String) {
+        guard !canonicalId.isEmpty else { return }
+        for index in ops.indices { ops[index].attemptId = canonicalId }
+    }
     public var finishes: [WorkoutLogEntry]
     public var deadLetters: [DeadLetter]
     public var issuedRevision: Int
@@ -184,6 +189,11 @@ public protocol WatchBackend: Sendable {
     func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws -> [String: Any]?
     func appendWorkoutLog(clientId: String, entry: WorkoutLogEntry, accessToken: String) async throws
     func loadLiveSets(clientId: String, dayId: String, programId: String, date: String, accessToken: String) async throws -> [[String: Any]]
+    func rememberAttempt(_ attemptId: String)
+}
+
+public extension WatchBackend {
+    func rememberAttempt(_ attemptId: String) {}
 }
 
 public extension WatchBackend {

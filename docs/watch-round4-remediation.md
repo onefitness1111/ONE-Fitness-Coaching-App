@@ -1,67 +1,50 @@
-# Watch round 4 remediation — items 5, 6, 7, 9, and matching tests
+# Watch round 4 remediation
 
-Audited commit: `714582ae1f111903c1992b6acd671a6d10d002e9`
-Previous client head: `c9e4efa6fde3cbf66d1019180f21b1ab9cf88fe2`
+Phase 1 client head: `3ca9382530bd7f11a67407de56804c1c4821acdc`
+This report covers the backend redesign and the remaining round 4 items.
 
-This run does not change SQL authorization, attempt-joining, or capability logic (items 1–4 and 8). The backend stays behind `WatchBackend`.
+The staged SQL stays under `supabase/unapplied/watch-sync/`. It was applied only to a local PostgreSQL 17 database. Nothing was written to live Supabase.
 
-Status values: `fixed`, `partial`, `deferred`, `unchanged`.
+## Owner decision
 
-`WatchRuntime` owns session, timer, auth, restore, finish, and sync state. `WatchSessionStore` forwards to that runtime and does not copy state back and forth.
+Only the coach running the active session sees live watch sets. Active means that coach's counting booking at that time, or that coach started the workout with `start_live_day`. No booking is required, and any coach who works with the client can start one. The owner keeps access. The bound coach can finish for 2 hours.
 
-## Phone held-op choice
+## Idle rule
 
-The iPhone UI is unchanged. A rejected watch-shared Dart op stays on disk as `held`. It is retried after the next successful capability check (`LiveLogOutbox.retryHeldAfterCapability`). The finished workout save still writes the local set values, so a held live upsert does not drop the set from the saved log. No Retry/Dismiss screen was added on the phone.
+A quiet gap does not split the client's unfinished workout when they reopen the phone. `watch_open_attempt` returns that client's open, unexpired attempt even after 30 minutes (`apply.sql` `watch_open_attempt`). A coach still cannot discover an idle private attempt. A new attempt id after more than 30 idle minutes on an unbound attempt starts a separate workout. Covered by `D8.3`, `D8.3b`, and `D8.3c` in `test_adversarial.sql`.
 
-Non-watch Dart ops keep the `dd3cfed` behavior: a permanent failure is dropped, and `preservedCompletedWeight` still keeps a previous weight when the incoming value is empty.
+## Findings
 
-## HealthKit
+| ID | Result | Code | Test |
+| --- | --- | --- | --- |
+| 1 | Legacy writes cannot bypass watch authorization. Rollback keeps retained watch rows private. | `apply.sql` guards and `rollback.sql` | Suites A and C, `POST_ROLLBACK_PASS` |
+| 2 | Coach access is bound to the stored attempt, booking or coach start, and the time window. Owner keeps access. 2-hour finish. | `watch_internal.authorize_attempt` | Suites B, D, E |
+| 3 | Direct table writes cannot forge a watch grant or replace a protected log. | RLS, guard triggers, grant allowlist | PostgREST HTTP suite |
+| 4 | One open attempt per client and program day. Aliases join offline ids. Finish does not look up an attempt by date and day. | `watch_start_attempt`; `session_logger_view.dart` finish path | Suite F, Suite G |
+| 5–7, 9 | Client fixes from the previous head remain. | `WatchRuntime`, `LiveLogOutbox` | Swift 163, watch Flutter tests |
+| 8 | Capability fails closed. Watch writes do not fall back to legacy upserts. No-watch phones keep an empty attempt id. | `WatchSyncCapability`, `LiveLogOutbox._send` | `watch_live_controller_test.dart` |
+| Handoff | Start Workout on the phone pins the local attempt and opens the watch before the server attempt exists. The first logged set creates it. | `session_logger_view.dart` `_ensureAttempt` | contract fixtures |
+| Coach sets before the attempt | Imported into `watch_live_sets` when the attempt is created, and folded into the single saved log. | `import_pre_attempt_sets`, `overlay_live_sets` | `G1.1`–`G1.3` |
+| One saved log | Second finish merges onto the same attempt id. | `append_watch_workout_log` | `G1.2` |
+| closeOtherDays | A run with an open watch attempt stays open, and the screen keeps that day marked live. | `watch_close_other_days`; `LiveActivity.closeOtherDays` | `G2.1`, `G2.2` |
 
-The iPhone app does not write HealthKit workouts. `WatchBridge` only calls `HKHealthStore.startWatchApp`. The watch is the only writer. The unused `hk-phone-saved-*` flag was removed. Each attempt is recorded once under `hk-saved-<attemptId>`. Sign-out discards an unfinished watch workout.
+## Verification
 
-| ID | Bullet | Code | Test | Status |
-| --- | --- | --- | --- | --- |
-| 5.1 | Durable unique operation identity and revision | `Rules.swift` `queueLiveLogOp`; Dart persisted revision | `testRevisionDoesNotRestartAfterAck`, `revision does not restart after the queue drains` | fixed |
-| 5.2 | Acknowledge only the exact submitted operation | `SessionEngine.markSynced` | `testStaleAckDoesNotRemoveNewerRevision` | fixed |
-| 5.3 | Remove rejected ops from engine and outbox | `WatchRuntime.flush` drops rejected ops | `testRejectedOpStaysRejectedAfterRestart` | fixed |
-| 5.4 | Do not resurrect quarantined or acknowledged ops | `dropRejected`, `dropAcknowledged`, persist skips absorb while flush is in flight | `testPersistDuringFlushDoesNotResurrectASentOp` | fixed |
-| 5.5 | Preserve ops added during flush | `WatchRuntime.flush` drains again after the in-flight send | `testOpAddedDuringFlushIsDrainedWithoutASecondManualFlush` | fixed |
-| 5.6 | Retain rejected changes for review | Watch Retry/Dismiss; phone held ops stay durable | `testRetryDeadLettersPutsTheExactOpsBackOnTheQueue`, `held watch ops retry only after a successful capability check` | fixed |
-| 5.7 | Account isolation during sign-out and in-flight HTTP | generation checks after flush and Dart awaits | `testAccountSwitchDuringFlushDoesNotApplyOldAck` | fixed |
-| 5.8 | Synced only when pending work is accepted | `.heldChanges` vs `.actionRequired` | `testRejectedChangesUseHeldStatusNotReconnect` | fixed |
-| 6.1 | Carry per-field stamps and clears | `SessionEngine.stampLoggedFields` | `testLogSetStampsOnlyFieldsThatWereEntered` | fixed |
-| 6.2 | Distinguish omitted fields from intentional clears | enqueue queues a nil clear | `testEditingALoggedSetAndClearingWeightQueuesAClear` | fixed |
-| 6.3 | Intentional weight clears | watch-shared phone clear stays; non-watch `preservedCompletedWeight` matches main | `test/workout_logging_program_fixes_test.dart` | unchanged |
-| 6.4 | Stale values cannot revive a newer clear | authoritative apply respects local stamps | `testNewerLocalRepsSurviveOlderAuthoritativeRow` | fixed |
-| 6.5 | Consume the server stored row | `FlushReport.sentRows` pairs each row with its op | `testFlushPairsStoredRowWithTheSubmittedOp` | fixed |
-| 6.6 | Same merge rules on Swift and Dart | live controller applies older then newer | `merge vectors apply older then newer through the live controller` | partial |
-| 6.7 | Concurrent edits, clears, undo, offline, finish | engine and controller tests | `testMergeVectorsApplyOlderThenNewerThroughTheEngine` | partial |
-| 7.1 | Ack the current Dart queue by exact id/revision | `LiveLogOutbox.flush` | `watch_outbox_postgrest_test.dart` | fixed |
-| 7.2 | Recheck account after awaits | `_userId` and generation after send and reprobe | `account change during send does not ack the old queue` | fixed |
-| 7.3 | Drain entries added during a flush | flush starts again when new ops appeared | `an op added during flush is drained` | fixed |
-| 7.4 | Persist retries, backoff, and held state | `retryAt` remaining time schedules the next flush | existing outbox tests | fixed |
-| 7.5 | No missing edits, duplicates, or false Synced | ack removes only the submitted id/revision | existing outbox tests | fixed |
-| 7.6 | Outages and account switch | `LiveLogOutbox.onAccountChanged` | existing outbox tests | partial |
-| 9.1 | Phone start initializes Watch boxing | `applyRemoteStart` and `applyPrograms` | `testPhoneStartBoxingUsesRuntimeApplyRemoteStart`, `testProgramsArrivalConsumesAPendingPhoneStart` | fixed |
-| 9.2 | Log actual rounds and durations | `finishBoxingDay` does not count a round twice | `testFinishBoxingDayDoesNotCountTheLastRoundTwice` | fixed |
-| 9.3 | Timers survive navigation and reopen | `WatchRuntime` persists boxing and exercise timers | `testBoxingTimerSurvivesPersistAndRestore`, `testRestoreLoadsPrefsAndExerciseTimerFromTheVault` | fixed |
-| 9.4 | No automatic logging of suggestions | placeholders still require Log Set | `testPlaceholdersAreNotLoggedUntilConfirm` | unchanged |
-| 9.5 | Recall, Log Set, undo, sides, supersets, rest | existing engine rules | existing WorkoutKit tests | unchanged |
-| 9.6 | Canonical pounds and carry-over | existing rules | existing WorkoutKit tests | unchanged |
-| 9.7 | HealthKit activity type and one workout | watch-only writer; boxing drill uses boxing | `testHealthRecordsAnAttemptOnceWithoutAPhoneSavedFlag`, `testBoxingDrillWithoutDayClockStillUsesBoxingActivity` | fixed |
-| 9.8 | Watch UI and icons unchanged | rejected-changes screen uses Pure Type | inspection | fixed |
-| 10.1 | Full Flutter suite on `dd3cfed` and this head | main 2633 passed / 59 failed; head 2675 passed / 59 failed; same failure names | comparison below | fixed |
-| 10.2 | Real runtime/engine/backend tests | `WatchRuntime` tests with injected backend | `ClientReviewDefectTests` | fixed |
-| 10.3 | Flush races, rejects, stale acks, account change | runtime and Dart tests | `ClientReviewDefectTests`, `watch_live_controller_test.dart` | fixed |
-| 10.4–10.11 | SQL, grants, deadlock, migration | deferred | none | deferred |
+- SQL suites A–G: pass on a fresh local database loaded with `real_live_schema.sql` and `apply.sql`.
+- Rollback, then `test_post_rollback.sql`: `POST_ROLLBACK_PASS`. Reapply restored the watch functions.
+- PostgREST: `ALL_HARDENED_HTTP_VECTOR_CONCURRENCY_TESTS_PASS`, including 9 merge vectors, 10 cross-account races, 10 start/write/finish races, and concurrent rollback.
+- Contract bodies generated by `tool/generate_watch_contract.dart` and `ContractTests.testWritesContractFixtureFromTheRealWatchBuilder` were posted to PostgREST. Client start and set returned the attempt id. After the coach started that day, the Dart coach body applied. An unrelated coach was rejected with `Not allowed.`
+- Swift WorkoutKit: 163 passed.
+- Full Flutter on this head: 2676 passed, 59 failed. The previous head was 2675 passed, 59 failed. The extra pass is the new contract test. The failure count is unchanged. Main `dd3cfed` previously recorded 2633 passed, 59 failed in this environment.
+- Physical iPhone, Apple Watch, VoiceOver, HealthKit hardware, signed archive, and App Store validation were not run.
 
-SQL merge vectors were not rerun. Physical device tests were not run.
+## Token expiry
 
-## Evidence
+The watch uses the access token handed over by the phone. When that token expires, sync stops and the watch asks to reconnect. Queued sets stay on the watch. Independent long-term sync is not claimed, because the watch cannot renew the session by itself.
 
-- Swift WorkoutKit: 163 passed, 0 failed.
-- Full Flutter on `dd3cfed` in this environment: 2633 passed, 59 failed.
-- Full Flutter on this head: 2675 passed, 59 failed. The 59 failure names match main. No new Flutter failure was introduced.
-- watchOS simulator build: succeeded.
-- iOS simulator build: succeeded.
-- Physical device, VoiceOver, and HealthKit on hardware were not run.
+## Release
+
+- Merge: not ready. Draft only.
+- Production migration: not ready. Do not apply.
+- Internal TestFlight: only on an isolated backend with dummy accounts, after a signed archive.
+- Client release: not ready.

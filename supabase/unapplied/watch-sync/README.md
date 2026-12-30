@@ -1,30 +1,30 @@
 # Unapplied watch sync migration
 
-Do not apply this to live Supabase `rivhgutksyddeckieknc` until the owner approves it.
+Do not apply this to live Supabase until the owner approves it. Merging the pull request does not apply these files.
 
-Accepted owner decision: no booking is required. A coach who starts the workout with a client may see that client's live watch sets. `watch_coach_start_unlocks_sets()` stays true.
+## Owner decision
 
-Merging the pull request does not apply these files. They are outside `supabase/migrations`.
+Only the coach running the active session can see that client's live watch sets. Active means either:
+
+- that coach's counting booking, inside the booking window, or
+- that coach started the workout with `start_live_day`.
+
+No booking is required. Any coach who can work with the client can start a session this way. The owner keeps access. The bound coach can finish for 2 hours after the attempt finishes, or for 2 hours after an open attempt expires.
+
+A coach cannot see a private watch workout merely because they start a later session. An idle private attempt is hidden from coaches. The client can still reopen that unfinished attempt after a quiet gap, such as a 30-minute cardio block, until the attempt expires.
 
 ## Files
 
-- `apply.sql` — backward-compatible live-set identity, clears, time and distance, and per-set workout-log merge.
-- `rollback.sql` — restores the function bodies and uniqueness that were live on 2026-12-30.
-- `test_local.sql` — synthetic checks. Run only against a local Postgres.
+- `apply.sql` — attempt-bound watch store, authorization, rollback-safe guards.
+- `rollback.sql` — turns watch sync off, keeps retained watch rows private, restores ordinary phone logging.
+- `real_live_schema.sql` — live-derived schema fixture. No client data.
+- `test_adversarial.sql`, `test_post_rollback.sql`, `test_pgrst_and_concurrency.py` — local checks only.
+- `contract_dart.json`, `contract_swift.json` — request bodies emitted by the real Dart and Swift builders.
 
-## Before this migration
+## Idle rule
 
-`upsert_live_set` keeps its current arguments. One row exists per client, date, day, exercise, and set. A second workout on the same day reuses that row. `append_workout_log` replaces the whole log with the same id.
+Coach discovery uses the 30-minute liveness rule. The client reopening the phone gets the same open attempt back after a longer quiet gap. A new attempt id after more than 30 idle minutes on an unbound attempt starts a separate workout.
 
-The watch and phone keep using those RPCs. A missing new argument is ignored by the current functions only after this migration adds optional arguments with defaults. Until then, clients must keep calling the current argument list.
+## closeOtherDays
 
-## After this migration
-
-Optional `p_attempt` scopes a live row to one workout attempt. Old callers that omit it still write the legacy row. A newer timestamp wins per field. A null value clears that field. `time` and `distance` are accepted. `append_workout_log` merges sets by `setLoggedAt` when both logs share an id, so one device cannot erase a newer set written by the other.
-
-## Rollout
-
-1. Ship the client that still calls the current RPCs and falls back safely.
-2. Apply `apply.sql` on staging, then live, only after owner approval.
-3. Confirm old app versions can still save a set and a workout log.
-4. Only then rely on attempt-scoped rows and set merge.
+A direct table close of a run that still has an open watch attempt is ignored. `watch_close_other_days` returns the days it kept open, and the session screen keeps those days marked live.

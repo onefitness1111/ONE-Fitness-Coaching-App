@@ -56,10 +56,20 @@ class _LoggedTabState extends ConsumerState<LoggedTab> {
       coachCommentAt: stamp(),
       swaps: matches.first.swaps,
       durationMin: matches.first.durationMin,
+      watchShared: matches.first.watchShared,
     );
     setState(() => _savingId = card.id);
     try {
-      await SupabaseService.appendWorkoutLog(widget.clientId, updated);
+      if (updated.watchShared) {
+        await SupabaseService.client.rpc("watch_set_workout_comment", params: {
+          "p_client": widget.clientId,
+          "p_log_id": updated.id,
+          "p_comment": text,
+          "p_comment_at": updated.coachCommentAt,
+        });
+      } else {
+        await SupabaseService.appendWorkoutLog(widget.clientId, updated);
+      }
       final next = [
         for (final l in record.workoutLogs) l.id == updated.id ? updated : l,
       ];

@@ -14,6 +14,11 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
     private let publishableKey = "sb_publishable_csuTIe9FRmkrMdDeXNza5w_p_YDazdr"
     private(set) var migrationApplied = false
     private var capabilityChecked = false
+    private var liveAttemptId = ""
+
+    func rememberAttempt(_ attemptId: String) {
+        if !attemptId.isEmpty { liveAttemptId = attemptId }
+    }
 
     func loadClient(clientId: String, accessToken: String) async throws -> ClientPayload {
         var request = URLRequest(url: base.appendingPathComponent("rest/v1/client_records"))
@@ -96,14 +101,17 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         request.url = components.url
         let data = try await send(request)
         let legacy = (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
-        guard migrationApplied else { return [] }
+        guard migrationApplied else { return legacy }
+        guard !liveAttemptId.isEmpty else { return legacy }
         var shared = URLComponents(url: base.appendingPathComponent("rest/v1/watch_live_sets"), resolvingAgainstBaseURL: false)!
-        shared.queryItems = WatchSyncRequests.watchLiveQuery(clientId: clientId, dayId: dayId, date: date)
+        shared.queryItems = WatchSyncRequests.watchLiveQuery(clientId: clientId, dayId: dayId, date: date, attemptId: liveAttemptId)
         var sharedRequest = request
         sharedRequest.url = shared.url
         let sharedData = try await send(sharedRequest)
         let sharedRows = (try JSONSerialization.jsonObject(with: sharedData) as? [[String: Any]]) ?? []
-        return legacy + sharedRows
+        // Coach sets logged before the attempt are imported into watch_live_sets.
+        // Legacy rows for this day are included only until the attempt exists.
+        return sharedRows.isEmpty ? legacy : sharedRows
     }
 
     func flush(ops: [OutboxOp], accessToken: String) async throws {
@@ -117,6 +125,7 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         guard migrationApplied else {
             throw BackendFailure(outcome: .missingFunction, body: "Watch sync is not available yet.")
         }
+        rememberAttempt(op.attemptId)
         var request = URLRequest(url: base.appendingPathComponent(WatchSyncRequests.ownSetPath()))
         request.httpMethod = "POST"
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")
@@ -124,7 +133,10 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.httpBody = try JSONSerialization.data(withJSONObject: WatchSyncRequests.ownSetBody(op))
         let data = try await send(request)
-        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+        let canonical = WatchSyncRequests.canonicalAttemptId(json)
+        if !canonical.isEmpty { liveAttemptId = canonical }
+        return json
     }
 
     private func send(_ request: URLRequest) async throws -> Data {
