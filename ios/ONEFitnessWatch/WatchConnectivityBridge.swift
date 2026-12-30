@@ -1,6 +1,7 @@
 import Foundation
 import WatchConnectivity
 
+@MainActor
 final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
     static let shared = WatchConnectivityBridge()
     weak var store: WatchSessionStore?
@@ -28,24 +29,24 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
         }
     }
 
-    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
+    nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {}
 
-    func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         handle(applicationContext)
     }
 
-    func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
         handle(message)
     }
 
-    func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+    nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         handle(userInfo)
     }
 
-    private func handle(_ message: [String: Any]) {
+    nonisolated private func handle(_ message: [String: Any]) {
         let type = message["type"] as? String ?? ""
         Task { @MainActor in
-            guard let store else { return }
+            guard let store = WatchConnectivityBridge.shared.store else { return }
             if type == "auth" {
                 store.applyAuth(
                     clientId: message["clientId"] as? String ?? "",

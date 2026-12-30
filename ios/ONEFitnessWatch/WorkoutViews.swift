@@ -4,9 +4,12 @@ struct WorkoutPager: View {
     @EnvironmentObject var store: WatchSessionStore
 
     var body: some View {
-        TabView {
-            ExerciseView()
-            MetricsView()
+        TabView(selection: Binding(
+            get: { store.showMetrics ? 1 : 0 },
+            set: { store.showMetrics = $0 == 1 }
+        )) {
+            ExerciseView().tag(0)
+            MetricsView().tag(1)
         }
         .tabViewStyle(.verticalPage)
     }
