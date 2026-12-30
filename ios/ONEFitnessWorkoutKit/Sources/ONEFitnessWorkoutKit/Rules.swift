@@ -315,29 +315,71 @@ public enum WorkoutRules {
         return nil
     }
 
-    /// Same choice the iPhone set grid makes.
-    /// A row that stayed on this day uses that day's own log, by exact name.
-    /// A swapped-in row uses library id, then name, across every program and day.
+    /// Shared phone and watch recall.
+    /// Same day id and exact exercise name win first. A missing field then
+    /// falls back to the newest completed value for the same exercise on any
+    /// program or day: library id first, then exact name. Null fields are
+    /// skipped independently.
     public static func previousPerformance(
         logs: [WorkoutLogEntry],
         exercise: ExercisePrescription,
         setNum: Int,
         dayId: String?
     ) -> LastPerformance? {
-        if exercise.swappedIn {
-            return lastTimeFor(
-                logs: logs,
-                exerciseName: exercise.name,
-                setNum: setNum,
-                exerciseId: exercise.exerciseId
-            )
+        var reps: Int?
+        var weight: Double?
+        var time: String?
+        var distance: String?
+
+        func take(_ set: LoggedSet) {
+            if reps == nil { reps = set.completedReps }
+            if weight == nil { weight = set.completedWeight }
+            if time == nil, hasPositiveMeasure(set.completedTime) { time = set.completedTime }
+            if distance == nil, hasPositiveMeasure(set.completedDistance) { distance = set.completedDistance }
         }
-        return lastSetOnDay(
-            logs: logs,
-            exerciseName: exercise.name,
-            setNum: setNum,
-            dayId: dayId
-        )
+
+        func filled() -> Bool {
+            reps != nil && weight != nil && time != nil && distance != nil
+        }
+
+        let ordered = newestLogs(logs)
+        if let dayId {
+            for log in ordered where log.dayId == dayId {
+                guard let logged = log.exercises.first(where: { $0.name == exercise.name }) else { continue }
+                guard let set = logged.sets.first(where: { $0.setNum == setNum && $0.completed }) else { continue }
+                take(set)
+            }
+        }
+
+        if !filled() {
+            let id = exercise.exerciseId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !id.isEmpty {
+                for log in ordered {
+                    guard let logged = log.exercises.first(where: {
+                        ($0.exerciseId ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == id
+                    }) else { continue }
+                    guard let set = logged.sets.first(where: { $0.setNum == setNum && $0.completed }) else { continue }
+                    take(set)
+                }
+            }
+            for log in ordered {
+                guard let logged = log.exercises.first(where: { $0.name == exercise.name }) else { continue }
+                guard let set = logged.sets.first(where: { $0.setNum == setNum && $0.completed }) else { continue }
+                take(set)
+            }
+        }
+
+        if reps == nil && weight == nil && time == nil && distance == nil { return nil }
+        return LastPerformance(reps: reps, weight: weight, time: time, distance: distance)
+    }
+
+    private static func newestLogs(_ logs: [WorkoutLogEntry]) -> [WorkoutLogEntry] {
+        logs.sorted { a, b in
+            let left = a.loggedAt ?? a.date
+            let right = b.loggedAt ?? b.date
+            if left != right { return left > right }
+            return a.date > b.date
+        }
     }
 
     /// Last completed performance of this exercise and set, newest log first.

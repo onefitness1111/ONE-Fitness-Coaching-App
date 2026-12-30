@@ -33,7 +33,7 @@ final class HistoryMatchTests: XCTestCase {
         )
     }
 
-    func testPreviousProgramHistoryDoesNotFillARewrittenDay() {
+    func testNewProgramDayCarriesExactNameHistory() {
         let exercise = ExercisePrescription(
             id: "znq9dpyk",
             name: "Barbell flat bench press",
@@ -44,23 +44,127 @@ final class HistoryMatchTests: XCTestCase {
         )
         let logs = [
             log(
-                id: "prev",
+                id: "earlier",
+                dayId: "sg2pssqe",
+                programId: "h5dbrfwj",
+                name: "Barbell flat bench press",
+                set: 1,
+                reps: 8,
+                weight: 135,
+                loggedAt: "2026-11-06T12:41:00Z"
+            ),
+            log(
+                id: "later",
                 dayId: "sg2pssqe",
                 programId: "h5dbrfwj",
                 name: "Barbell flat bench press",
                 set: 1,
                 reps: nil,
-                weight: 155
+                weight: 155,
+                loggedAt: "2026-11-06T12:43:00Z"
             ),
         ]
-        XCTAssertNil(
-            WorkoutRules.previousPerformance(
-                logs: logs,
-                exercise: exercise,
-                setNum: 1,
-                dayId: "8fdkpbbe"
-            )
+        let hit = WorkoutRules.previousPerformance(
+            logs: logs,
+            exercise: exercise,
+            setNum: 1,
+            dayId: "8fdkpbbe"
         )
+        XCTAssertEqual(hit?.weight, 155)
+        XCTAssertEqual(hit?.reps, 8)
+    }
+
+    func testNewProgramDayCarriesRowFromPreviousProgram() {
+        let exercise = ExercisePrescription(
+            id: "row-now",
+            name: "Barbell bent-over row",
+            exerciseId: "ex-barbell-bent-over-row",
+            sets: 4,
+            reps: 8,
+            equipment: ["Barbell"]
+        )
+        let logs = [
+            log(
+                id: "prev-pull",
+                dayId: "6b01ctlo",
+                programId: "h5dbrfwj",
+                name: "Barbell bent-over row",
+                set: 1,
+                reps: 8,
+                weight: 450,
+                loggedAt: "2026-11-17T12:44:00Z"
+            ),
+        ]
+        let hit = WorkoutRules.previousPerformance(
+            logs: logs,
+            exercise: exercise,
+            setNum: 1,
+            dayId: "taxmxaw4"
+        )
+        XCTAssertEqual(hit?.reps, 8)
+        XCTAssertEqual(hit?.weight, 450)
+        XCTAssertEqual(WorkoutRules.displayLoggedWeight(totalLbs: 450), "450")
+        XCTAssertEqual(WorkoutRules.displayUnitLabel(), "lbs")
+    }
+
+    func testLibraryIdCarriesARenamedExercise() {
+        let exercise = ExercisePrescription(
+            id: "row-now",
+            name: "Barbell bent-over row",
+            exerciseId: "ex-barbell-bent-over-row",
+            sets: 4,
+            reps: 8,
+            equipment: ["Barbell"]
+        )
+        let logs = [
+            WorkoutLogEntry(
+                id: "prev-pull",
+                date: "2026-11-17",
+                programId: "older-program",
+                programName: "Previous",
+                dayId: "old-pull",
+                dayTitle: "Pull",
+                exercises: [
+                    LoggedExercise(
+                        name: "Bent over row",
+                        exerciseId: "ex-barbell-bent-over-row",
+                        sets: [LoggedSet(setNum: 1, completedReps: 8, completedWeight: 450, completed: true)]
+                    ),
+                ],
+                loggedAt: "2026-11-17T12:44:00Z"
+            ),
+        ]
+        let hit = WorkoutRules.previousPerformance(
+            logs: logs,
+            exercise: exercise,
+            setNum: 1,
+            dayId: "taxmxaw4"
+        )
+        XCTAssertEqual(hit?.reps, 8)
+        XCTAssertEqual(hit?.weight, 450)
+    }
+
+    func testSameDayStillWinsOverOlderProgram() {
+        let exercise = ExercisePrescription(
+            id: "bench-now",
+            name: "Barbell flat bench press",
+            exerciseId: "ex-barbell-flat-bench-press",
+            sets: 4,
+            reps: 8,
+            equipment: ["Barbell"]
+        )
+        let logs = [
+            log(id: "old", dayId: "push-old", name: "Barbell flat bench press", set: 1, reps: 8, weight: 155, loggedAt: "2026-11-06T12:00:00Z"),
+            log(id: "now", dayId: "push-now", name: "Barbell flat bench press", set: 1, reps: 6, weight: 135, loggedAt: "2026-12-20T12:00:00Z"),
+        ]
+        let hit = WorkoutRules.previousPerformance(
+            logs: logs,
+            exercise: exercise,
+            setNum: 1,
+            dayId: "push-now"
+        )
+        XCTAssertEqual(hit?.weight, 135)
+        XCTAssertEqual(hit?.reps, 6)
     }
 
     func testSwappedInRowUsesLibraryIdAcrossPrograms() {

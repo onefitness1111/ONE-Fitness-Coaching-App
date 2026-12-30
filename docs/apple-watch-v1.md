@@ -36,12 +36,15 @@ The Xcode project currently signs with team `F8PFG9JGKF`. The standing instructi
 
 ## History matching
 
-The watch reads the same `client_records.data.workoutLogs` list the iPhone reads.
+The watch reads the same `client_records.data.workoutLogs` list the iPhone reads. The phone change lives in a separate draft, because it changes production iPhone recall.
 
-- A row that stayed on the day uses the phone `getLastSetData` rule: exact exercise name, same day id, completed set, newest log first. It does not match by prescription id. A previous program whose day id changed does not fill that row.
-- A swapped-in row uses the phone `lastTimeFor` rule: library exercise id first, otherwise the same name ignoring capitals and extra spaces, across every program and day.
+- Same day id and exact exercise name win first.
+- If that day has no value for a field, the newest completed value for the same exercise from any program or day fills it. Match by library exercise id first, then by exact exercise name.
+- A null reps value is skipped for reps. A null weight value is skipped for weight.
 - Saved weights stay canonical total pounds and display with the `lbs` label. Unit settings only convert a newly typed entry.
 - A finished watch workout is written with `append_workout_log`, the same RPC the phone uses, so the phone history can show it. Live sets use `upsert_live_set` during the session.
+
+On this test account, the current Push A and Pull A day ids differ from the previous program. Under this rule, Barbell bent-over row carries 8 reps and 450 lb, and Barbell flat bench press carries the earlier bench weights. The newest bench log saved weights and left reps empty, so the weight comes from that log and the reps come from the earlier bench log.
 
 ## Contextual tips
 
@@ -87,7 +90,7 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 25. GPS-only watch away from the phone, then cellular. Confirm the downloaded program still logs offline.
 26. On the phone, confirm a weighted lift with no prescribed weight still shows a weight box. Confirm the watch does the same.
 27. Start the Boxing day. Confirm 15 rounds, 150-second rounds, and 90-second breaks.
-28. Log a weighted set on the watch, finish, and confirm the phone history shows the same canonical pounds. Log a set on the phone and confirm the watch recalls it with the phone matching rules: same day and exact name for a row that stayed on the day.
+28. Log a weighted set on the watch, finish, and confirm the phone history shows the same canonical pounds. Start the new program on the watch. Confirm Barbell bent-over row recalls 8 x 450 lb and Barbell flat bench press recalls the earlier bench weights. Confirm a later log on the same day still wins over that older program.
 
 ## Open decisions
 
