@@ -1872,7 +1872,7 @@ begin
   if owner_count > 0 then
     return null;
   end if;
-  -- Slot subscription with no entry owner belongs only to the one active
+  -- Slot subscription with no entry owner belongs to the one active
   -- membership that occupies the billing slot.
   if entry->>'planId' is not distinct from slot_plan
      and coalesce(entry->>'status', '') = 'active'
@@ -1883,6 +1883,18 @@ begin
      and (
        select count(*) from jsonb_array_elements(v_plans) other
        where other->>'planId' = slot_plan and coalesce(other->>'status', '') = 'active'
+     ) = 1 then
+    return slot_sub;
+  end if;
+  -- The billed membership can sit beside a package in the display slot.
+  -- If no entry owns the slot subscription, the one active purchase with
+  -- no subscription of its own is that membership.
+  if coalesce(entry->>'status', '') = 'active'
+     and (
+       select count(*) from jsonb_array_elements(v_plans) other
+       where coalesce(other->>'status', '') = 'active'
+         and coalesce(other->>'planId', '') <> ''
+         and nullif(btrim(coalesce(other->>'subscriptionId', '')), '') is null
      ) = 1 then
     return slot_sub;
   end if;

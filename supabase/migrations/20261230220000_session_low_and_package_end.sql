@@ -758,19 +758,50 @@ $$;
 revoke all on function public.session_entry_bank_processing(uuid, jsonb) from public, anon, authenticated;
 grant execute on function public.session_entry_bank_processing(uuid, jsonb) to service_role;
 
-create or replace function public.client_has_other_sessions(p_client uuid, p_entry_key text)
+drop function if exists public.client_has_other_sessions(uuid, text);
+create function public.client_has_other_sessions(p_client uuid, p_entry_key text)
 returns boolean
-language sql
+language plpgsql
 stable
 security definer
 set search_path to 'public'
 as $$
-  select exists (
-    select 1
-    from public.session_entry_counts(p_client) c
-    where c.entry_key is distinct from p_entry_key
-      and (c.sessions_left is null or c.sessions_left > 0)
-  );
+declare
+  today date := timezone('America/Los_Angeles', now())::date;
+  paused boolean;
+  rec record;
+  start_on date;
+begin
+  select coalesce(membership_paused, false) into paused from public.clients where profile_id = p_client;
+  for rec in select * from public.session_entry_counts(p_client) loop
+    if rec.entry_key is not distinct from p_entry_key then
+      continue;
+    end if;
+    if coalesce(rec.entry->>'status', '') is distinct from 'active' then
+      continue;
+    end if;
+    if coalesce(rec.entry->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then
+      start_on := left(rec.entry->>'startDate', 10)::date;
+      if start_on > today then
+        continue;
+      end if;
+    end if;
+    if rec.entry->>'endsAt' is not null and left(rec.entry->>'endsAt', 10) < to_char(today, 'YYYY-MM-DD') then
+      continue;
+    end if;
+    if rec.sessions_left is not null and rec.sessions_left <= 0 then
+      continue;
+    end if;
+    if public.session_entry_bank_processing(p_client, rec.entry) then
+      continue;
+    end if;
+    if rec.plan_kind = 'membership' and paused and rec.is_primary then
+      continue;
+    end if;
+    return true;
+  end loop;
+  return false;
+end;
 $$;
 
 revoke all on function public.client_has_other_sessions(uuid, text) from public, anon, authenticated;

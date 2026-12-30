@@ -44,6 +44,41 @@ export function resolvePurchase(plans, key) {
   return hits.length === 1 ? hits[0] : null;
 }
 
+/// Side-table ids (`sid:...`) are not stored on the plans JSON. When the
+/// local key does not match, ask the database which purchase the key names.
+export async function resolvePurchaseForClient(admin, clientId, plans, key) {
+  const local = resolvePurchase(plans, key);
+  if (local) return local;
+  if (!admin || typeof key !== "string" || key === "") return null;
+  const { data, error } = await admin.rpc("resolve_client_purchase_index", {
+    p_client: clientId,
+    p_key: key,
+  });
+  if (error || data == null || data === "") return null;
+  const index = Number(data);
+  const list = Array.isArray(plans) ? plans : [];
+  if (!Number.isInteger(index) || index < 0 || index >= list.length) return null;
+  return { entry: list[index], index };
+}
+
+/// Before purchase_subscription_id exists, a slot subscription with no
+/// entry owner belongs to the one active slot membership, or to the one
+/// active purchase that has no subscription of its own.
+export function legacyOwnedSubscription(plans, entry, slotPlanId, slotSubId) {
+  if (!entry) return null;
+  const own = String(entry.subscriptionId || "").trim();
+  if (own) return own;
+  const slot = String(slotSubId || "").trim();
+  if (!slot) return null;
+  const list = Array.isArray(plans) ? plans : [];
+  if (list.some((item) => String(item?.subscriptionId || "").trim() === slot)) return null;
+  const slotActives = list.filter((item) => item?.planId === slotPlanId && item?.status === "active");
+  if (entry.planId === slotPlanId && entry.status === "active" && slotActives.length === 1) return slot;
+  const unowned = list.filter((item) => item?.status === "active" && item?.planId && !String(item?.subscriptionId || "").trim());
+  if (unowned.length === 1 && unowned[0] === entry) return slot;
+  return null;
+}
+
 function activeEntries(plans) {
   return (plans || []).filter((entry) => entry && entry.status === "active" && entry.planId);
 }

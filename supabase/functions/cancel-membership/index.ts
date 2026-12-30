@@ -15,7 +15,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@17.4.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { nextSlotHolder } from "../_shared/planEnrollments.ts";
-import { cancelOneMembership, membershipEntryKey, requireCancelKey, resolvePurchase } from "../_shared/membershipEntries.mjs";
+import { cancelOneMembership, legacyOwnedSubscription, membershipEntryKey, resolvePurchaseForClient } from "../_shared/membershipEntries.mjs";
 import { purchaseSubscriptionId, replacePlansLocked } from "../_shared/lockedPlans.mjs";
 
 const CORS_HEADERS = {
@@ -57,7 +57,10 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
     const { data: clientRow, error: clientErr } = await admin.from("clients")
       .select("stripe_subscription_id, membership_plan_id, plans").eq("profile_id", user.id).maybeSingle();
     if (clientErr) throw clientErr;
-    requireCancelKey(clientRow?.plans, entryId);
+    if (typeof entryId === "string" && entryId) {
+      const named = await resolvePurchaseForClient(admin, user.id, clientRow?.plans, entryId);
+      if (!named) throw new Error("That membership was not found.");
+    }
 
     const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
 
@@ -71,7 +74,7 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
     if (planId && planId !== clientRow?.membership_plan_id) {
       const enrollments: any[] = Array.isArray(clientRow?.plans) ? clientRow!.plans : [];
       const located = (typeof entryId === "string" && entryId)
-        ? resolvePurchase(enrollments, entryId)
+        ? await resolvePurchaseForClient(admin, user.id, enrollments, entryId)
         : null;
       const fallback = !entryId
         ? enrollments.map((entry, index) => ({ entry, index })).filter(({ entry }) => entry?.planId === planId && entry?.status === "active")
@@ -83,7 +86,9 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
       if (!entry || entry.planId !== planId || entry.status !== "active") throw new Error("You don't currently hold that plan.");
       if (typeof entryId === "string" && entryId && entry.status !== "active") throw new Error("That membership was not found.");
       const resolvedSub = await purchaseSubscriptionId(admin, user.id, membershipEntryKey(entry, entryIndex));
-      const subId: string | null = resolvedSub !== undefined ? resolvedSub : (entry.subscriptionId ?? null);
+      const subId: string | null = resolvedSub !== undefined && resolvedSub !== null
+        ? resolvedSub
+        : (legacyOwnedSubscription(enrollments, entry, clientRow?.membership_plan_id, clientRow?.stripe_subscription_id) || null);
 
       const { data: extraPlanRow } = await admin.from("membership_plans").select("data").eq("id", planId).maybeSingle();
       const extraPlan = extraPlanRow?.data ?? null;
@@ -142,9 +147,9 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
     // cancels at the end of the period already paid for, which is what this
     // screen has always promised the client.
     const slotLocated = typeof entryId === "string" && entryId
-      ? resolvePurchase(clientRow?.plans, entryId)
+      ? await resolvePurchaseForClient(admin, user.id, clientRow?.plans, entryId)
       : null;
-    if (typeof entryId === "string" && entryId && (!slotLocated || slotLocated.entry?.planId !== clientRow?.membership_plan_id)) {
+    if (typeof entryId === "string" && entryId && (!slotLocated || slotLocated.entry?.planId !== clientRow?.membership_plan_id || slotLocated.entry?.status !== "active")) {
       throw new Error("That membership was not found.");
     }
     const slotResolved = slotLocated
@@ -152,12 +157,11 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
       : undefined;
     const slotActives = (Array.isArray(clientRow?.plans) ? clientRow!.plans : [])
       .filter((entry: { planId?: string; status?: string }) => entry?.planId === clientRow?.membership_plan_id && entry?.status === "active");
+    const slotTarget = slotLocated?.entry
+      ?? (!entryId && slotActives.length === 1 ? slotActives[0] : null);
     const slotSubId = slotResolved !== undefined && slotResolved !== null
       ? slotResolved
-      : (slotLocated?.entry?.subscriptionId
-        || (!slotLocated && slotActives.length === 1 ? clientRow?.stripe_subscription_id : null)
-        || (slotLocated && slotActives.length === 1 && slotLocated.entry?.planId === clientRow?.membership_plan_id ? clientRow?.stripe_subscription_id : null)
-        || null);
+      : (legacyOwnedSubscription(clientRow?.plans, slotTarget, clientRow?.membership_plan_id, clientRow?.stripe_subscription_id) || null);
     const hasSubscription = !!slotSubId;
 
     // "Keep my membership" — undoes a cancellation that's only scheduled
@@ -225,7 +229,7 @@ export async function handleCancelMembership(req: Request): Promise<Response> {
     const enrollments = Array.isArray(clientRow?.plans) ? clientRow!.plans : [];
     const endedPlanId = clientRow?.membership_plan_id ?? null;
     const indexed = enrollments.map((entry: any, index: number) => ({ entry, index }));
-    const requested = typeof entryId === "string" && entryId ? resolvePurchase(enrollments, entryId) : null;
+    const requested = typeof entryId === "string" && entryId ? await resolvePurchaseForClient(admin, user.id, enrollments, entryId) : null;
     if (typeof entryId === "string" && entryId && !requested) {
       throw new Error("That membership was not found.");
     }

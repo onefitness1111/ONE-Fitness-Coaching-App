@@ -396,7 +396,7 @@ function activePackages(plansJson, planById) {
   }
   return out;
 }
-serve(async (req) => {
+export async function handlePackageRenewalAlerts(req) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const url = Deno.env.get("SUPABASE_URL") ?? "";
@@ -536,4 +536,6 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" }
     });
   }
-});
+}
+
+if (import.meta.main) serve(handlePackageRenewalAlerts);

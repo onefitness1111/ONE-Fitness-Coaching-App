@@ -32,7 +32,7 @@ import { customPriceMetadata } from "../_shared/membershipPrice.mjs";
 import { stripeCouponDuration } from "../_shared/couponDuration.mjs";
 import { purchaseCredit } from "../_shared/accountCredit.mjs";
 import { isMonthlyPlan, planRenewalDay } from "../_shared/planPaymentType.mjs";
-import { membershipEntryKey, membershipEntryKeyMatches } from "../_shared/membershipEntries.mjs";
+import { membershipEntryKey, membershipEntryKeyMatches, resolvePurchaseForClient } from "../_shared/membershipEntries.mjs";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -54,7 +54,7 @@ function calculateFeeCents(subtotalCents: number, feeConfig: any): number {
   return pct + flat;
 }
 
-serve(async (req) => {
+export async function handleCreatePaymentIntent(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   try {
@@ -182,6 +182,7 @@ serve(async (req) => {
     let renewalKey: string | null = null;
     let renewalOfferName: "discount" | "full" | null = null;
     let renewalConfig: ReturnType<typeof renewalOfferFromSettings> | null = null;
+    let heldKey = "";
     const renewalStart = typeof renewalEnrollmentStart === "string" ? renewalEnrollmentStart.slice(0, 10) : "";
     // A renewal is the package the client already holds, so a ghost package
     // still renews. A new purchase of a ghost plan is refused unless staff
@@ -203,15 +204,21 @@ serve(async (req) => {
       if (!wantedKey && sameStart.length !== 1) {
         throw new Error("Update the app to renew that purchase.");
       }
-      const heldIndex = wantedKey
+      let heldIndex = wantedKey
         ? heldPlans.findIndex((e: { status?: string; planId?: string; startDate?: string }, index: number) =>
           e?.status === "active" && e?.planId === planId && String(e?.startDate || "").slice(0, 10) === renewalStart
           && membershipEntryKeyMatches(e, index, wantedKey)
         )
         : sameStart[0].index;
+      if (wantedKey && heldIndex < 0) {
+        const named = await resolvePurchaseForClient(admin, buyerId, heldPlans, wantedKey);
+        if (named?.entry?.status === "active" && named.entry?.planId === planId && String(named.entry?.startDate || "").slice(0, 10) === renewalStart) {
+          heldIndex = named.index;
+        }
+      }
       const held = heldIndex >= 0 ? heldPlans[heldIndex] : null;
       if (!held) throw new Error("That package is not on your account.");
-      const heldKey = membershipEntryKey(held, heldIndex);
+      heldKey = membershipEntryKey(held, heldIndex);
       const sameStartCount = sameStart.length;
       assertPlanPurchasable(plan, { renewingHeldPlan: true });
 
@@ -620,4 +627,6 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+if (import.meta.main) serve(handleCreatePaymentIntent);

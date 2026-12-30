@@ -256,8 +256,14 @@ async function linkSubscription(subscriptionId: string, meta: Record<string, str
     // deno-lint-ignore no-explicit-any
     const update: Record<string, any> | null = backfillSubscriptionLink(row, planId, subscriptionId);
     if (!update) return;
-    const { error: upErr } = await admin.from("clients").update(update).eq("profile_id", profileId);
-    if (upErr) throw upErr;
+    const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+    const { plans: linkedPlans, ...linkedSlot } = update;
+    if (linkedPlans) {
+      await replacePlansLocked(admin, profileId, row.plans ?? [], linkedPlans, Object.keys(linkedSlot).length ? linkedSlot : null);
+    } else {
+      const { error: upErr } = await admin.from("clients").update(update).eq("profile_id", profileId);
+      if (upErr) throw upErr;
+    }
     console.log(`stripe-webhook: linked subscription ${subscriptionId} to plan ${planId} for ${profileId}${update.stripe_subscription_id ? " (primary slot)" : ""}`);
   } catch (e) {
     console.error("stripe-webhook: subscription link failed:", e instanceof Error ? e.message : String(e));
@@ -542,7 +548,7 @@ async function handleBankLifecycleEvent(event: Stripe.Event): Promise<void> {
   });
 }
 
-serve(async (req) => {
+export async function handleStripeWebhook(req: Request): Promise<Response> {
   const signature = req.headers.get("stripe-signature");
   const body = await req.text();
 
@@ -945,14 +951,17 @@ serve(async (req) => {
         // other plan in the list is untouched.
         const isSlot = endingClient.stripe_subscription_id === subscription.id;
         const enrollments: any[] = Array.isArray(endingClient.plans) ? endingClient.plans : [];
-        const endedPlanId = isSlot
-          ? endingClient.membership_plan_id
-          : enrollments.find((e) => e?.subscriptionId === subscription.id)?.planId ?? null;
         const matching = enrollments.filter((e) => e?.status === "active" && e?.subscriptionId === subscription.id);
-        const slotOnly = matching.length === 0 && isSlot
-          ? enrollments.filter((e) => e?.status === "active" && e?.planId === endedPlanId && !e?.subscriptionId)
+        const unowned = matching.length === 0 && isSlot
+          ? enrollments.filter((e) => e?.status === "active" && e?.planId && !e?.subscriptionId)
           : [];
-        const endIds = new Set((matching.length ? matching : slotOnly.length === 1 ? slotOnly : []).map((e) => e));
+        const slotPlanMatches = matching.length === 0 && isSlot
+          ? enrollments.filter((e) => e?.status === "active" && e?.planId === endingClient.membership_plan_id && !e?.subscriptionId)
+          : [];
+        const slotOnly = slotPlanMatches.length === 1 ? slotPlanMatches : (unowned.length === 1 ? unowned : []);
+        const endedPlanId = (matching[0] ?? slotOnly[0])?.planId
+          ?? (isSlot ? endingClient.membership_plan_id : null);
+        const endIds = new Set((matching.length ? matching : slotOnly).map((e) => e));
         const nextEnrollments = enrollments.map((e) =>
           endIds.has(e) ? { ...e, status: "cancelled" } : e,
         );
@@ -1255,4 +1264,6 @@ serve(async (req) => {
     await admin.from("stripe_processed_events").delete().eq("id", event.id);
     return new Response(JSON.stringify({ error: message }), { status: 500, headers: { "Content-Type": "application/json" } });
   }
-});
+}
+
+if (import.meta.main) serve(handleStripeWebhook);

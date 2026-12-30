@@ -25,7 +25,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@17.4.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { nextSlotHolder } from "../_shared/planEnrollments.ts";
-import { cancelOneMembership, membershipEntryKey, requireCancelKey, resolvePurchase } from "../_shared/membershipEntries.mjs";
+import { cancelOneMembership, legacyOwnedSubscription, membershipEntryKey, resolvePurchaseForClient } from "../_shared/membershipEntries.mjs";
 import { purchaseSubscriptionId, replacePlansLocked } from "../_shared/lockedPlans.mjs";
 import { requireCoachPermission } from "../_shared/coachPermissions.ts";
 
@@ -92,10 +92,12 @@ export async function handleAdminCancel(req: Request): Promise<Response> {
     if (!clientRow.membership_plan_id && !(typeof entryId === "string" && entryId)) {
       return json({ error: "This client has no active membership to cancel." }, 400);
     }
-    requireCancelKey(clientRow.plans, entryId);
     const located = typeof entryId === "string" && entryId
-      ? resolvePurchase(clientRow.plans, entryId)
+      ? await resolvePurchaseForClient(admin, clientId, clientRow.plans, entryId)
       : null;
+    if (typeof entryId === "string" && entryId && !located) {
+      return json({ error: "That membership was not found." }, 400);
+    }
     if (typeof entryId === "string" && entryId && (!located || located.entry?.status !== "active")) {
       return json({ error: "That membership was not found." }, 400);
     }
@@ -107,12 +109,9 @@ export async function handleAdminCancel(req: Request): Promise<Response> {
     const target = located ?? { entry: slotActives[0], index: (clientRow.plans as any[]).indexOf(slotActives[0]) };
     const targetPlanId = target.entry?.planId || clientRow.membership_plan_id;
     const resolvedSub = await purchaseSubscriptionId(admin, clientId, membershipEntryKey(target.entry, target.index));
-    const ownsSlot = target.entry?.planId === clientRow.membership_plan_id
-      && slotActives.length === 1
-      && !(Array.isArray(clientRow.plans) ? clientRow.plans : []).some((entry: { subscriptionId?: string }) => entry?.subscriptionId && entry.subscriptionId === clientRow.stripe_subscription_id);
     const subId = resolvedSub !== undefined && resolvedSub !== null
       ? resolvedSub
-      : (target.entry?.subscriptionId || (ownsSlot ? clientRow.stripe_subscription_id : null) || null);
+      : (legacyOwnedSubscription(clientRow.plans, target.entry, clientRow.membership_plan_id, clientRow.stripe_subscription_id) || null);
 
     let periodEndsAt: string | null = null;
     if (subId) {
@@ -177,7 +176,7 @@ export async function handleAdminCancel(req: Request): Promise<Response> {
 
     const { data: fresh } = await admin.from("clients").select("plans, membership_plan_id, stripe_subscription_id").eq("profile_id", clientId).maybeSingle();
     const enrollments = Array.isArray(fresh?.plans) ? fresh.plans : [];
-    const again = typeof entryId === "string" && entryId ? resolvePurchase(enrollments, entryId) : located;
+    const again = typeof entryId === "string" && entryId ? await resolvePurchaseForClient(admin, clientId, enrollments, entryId) : located;
     if (typeof entryId === "string" && entryId && !again) {
       throw new Error("That membership was not found.");
     }
