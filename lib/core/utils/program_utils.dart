@@ -9,28 +9,123 @@ class LastSetData {
   final int reps;
 }
 
-/// Mirrors programHelpers.js `getLastSetData` — most recent COMPLETED weight
-/// for a given exercise + set number, scoped strictly to one workout day.
+/// Last completed reps and weight for one exercise and set.
+///
+/// Same day id and exact exercise name win first. If that day has no value
+/// for a field, the newest completed value for the same exercise from any
+/// program or day fills it: library exercise id first, then exact name.
+/// Reps and weight are recalled separately, so a log with a null field is
+/// skipped for that field only. Weights stay canonical pounds.
 LastSetData getLastSetData(
   ClientRecord client,
   String exerciseName,
   int setNum,
-  String? dayId,
-) {
-  var logs = client.workoutLogs.reversed.toList(); // newest first
-  if (dayId != null) logs = logs.where((l) => l.dayId == dayId).toList();
-  for (final log in logs) {
-    final ex = log.exercises.where((e) => e.name == exerciseName);
-    if (ex.isEmpty) continue;
-    final set = ex.first.sets.where((s) => s.setNum == setNum && s.completed);
-    if (set.isNotEmpty) {
-      return LastSetData(
-        weight: set.first.completedWeight ?? 0,
-        reps: set.first.completedReps ?? 0,
-      );
+  String? dayId, {
+  String? exerciseId,
+}) {
+  final logs = [...client.workoutLogs]..sort(_newestLogFirst);
+  final id = (exerciseId ?? _libraryIdFor(client, exerciseName, dayId))?.trim() ?? "";
+
+  int? reps;
+  double? weight;
+
+  void take(WorkoutLogEntry log, {required bool byId}) {
+    if (reps != null && weight != null) return;
+    final exercise = _loggedExerciseForCarryOver(
+      log.exercises,
+      exerciseName: exerciseName,
+      exerciseId: id,
+      byId: byId,
+    );
+    if (exercise == null) return;
+    for (final set in exercise.sets) {
+      if (set.setNum != setNum || !set.completed) continue;
+      reps ??= set.completedReps;
+      weight ??= set.completedWeight;
+      break;
     }
   }
-  return const LastSetData();
+
+  if (dayId != null) {
+    for (final log in logs.where((log) => log.dayId == dayId)) {
+      take(log, byId: false);
+    }
+  } else {
+    for (final log in logs) {
+      take(log, byId: false);
+    }
+  }
+
+  if (reps == null || weight == null) {
+    if (id.isNotEmpty) {
+      for (final log in logs) {
+        take(log, byId: true);
+      }
+    }
+    for (final log in logs) {
+      take(log, byId: false);
+    }
+  }
+
+  return LastSetData(weight: weight ?? 0, reps: reps ?? 0);
+}
+
+int _newestLogFirst(WorkoutLogEntry a, WorkoutLogEntry b) {
+  final byDate = b.date.compareTo(a.date);
+  if (byDate != 0) return byDate;
+  return (b.loggedAt ?? "").compareTo(a.loggedAt ?? "");
+}
+
+String? _libraryIdFor(ClientRecord client, String exerciseName, String? dayId) {
+  String? found;
+  void scan(Iterable<ProgramDay> days, {required bool onlyDay}) {
+    for (final day in days) {
+      if (onlyDay && day.id != dayId) continue;
+      for (final exercise in day.exercises) {
+        if (exercise.name != exerciseName) continue;
+        final id = exercise.exerciseId?.trim() ?? "";
+        if (id.isEmpty) continue;
+        found = id;
+        return;
+      }
+    }
+  }
+
+  scan(client.programDays, onlyDay: dayId != null);
+  if (found != null) return found;
+  for (final program in client.savedPrograms) {
+    scan(program.programDays, onlyDay: dayId != null);
+    if (found != null) return found;
+  }
+  if (dayId != null) {
+    scan(client.programDays, onlyDay: false);
+    if (found != null) return found;
+    for (final program in client.savedPrograms) {
+      scan(program.programDays, onlyDay: false);
+      if (found != null) return found;
+    }
+  }
+  return found;
+}
+
+LoggedExercise? _loggedExerciseForCarryOver(
+  List<LoggedExercise> exercises, {
+  required String exerciseName,
+  required String exerciseId,
+  required bool byId,
+}) {
+  if (byId) {
+    if (exerciseId.isEmpty) return null;
+    for (final exercise in exercises) {
+      final logged = exercise.exerciseId?.trim() ?? "";
+      if (logged.isNotEmpty && logged == exerciseId) return exercise;
+    }
+    return null;
+  }
+  for (final exercise in exercises) {
+    if (exercise.name == exerciseName) return exercise;
+  }
+  return null;
 }
 
 /// Mirrors programHelpers.js `getCurrentCycleCompletedDays` — which days in

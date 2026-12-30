@@ -155,11 +155,11 @@ void main() {
         45,
       );
 
-      // This day's own log is unchanged for an exercise that was already there.
-      // A different day does not borrow it until the exercise is swapped in.
+      // Same day still wins. A new day with no log of its own carries the
+      // newest completed set for that exercise from any program or day.
       final before = ClientRecord(id: "c", workoutLogs: _tricepHistory());
       expect(getLastSetData(before, "Tricep Pushdown", 1, "push").weight, 40);
-      expect(getLastSetData(before, "Tricep Pushdown", 1, "legs").weight, 0);
+      expect(getLastSetData(before, "Tricep Pushdown", 1, "legs").weight, 40);
       final after = ClientRecord(id: "c", workoutLogs: logs);
       expect(getLastSetData(after, "Tricep Pushdown", 1, "legs").weight, 50);
     },
@@ -331,7 +331,7 @@ void main() {
   });
 
   testWidgets(
-    "an exercise that was already in the day still uses that day's log only",
+    "an exercise that was already in the day carries the last logged set onto a new day",
     (tester) async {
       await _theme(tester);
       const original = ExercisePrescription(
@@ -346,7 +346,7 @@ void main() {
         _phoneFrame(_grid(original, client, dayId: "legs")),
       );
       await tester.pump();
-      expect(find.text("40×12"), findsNothing);
+      expect(find.text("40×12"), findsOneWidget);
 
       await tester.pumpWidget(
         _phoneFrame(_grid(original, client, dayId: "push")),
