@@ -1,4 +1,5 @@
 -- Undo 20261230190000_package_entry_session_count.sql.
+begin;
 -- Purchase identity lives in that counting migration. Legacy plans are not rewritten.
 -- Do not run this on the live database until the owner says so.
 -- Attribution rows and notice history are archived, not deleted.
@@ -62,6 +63,48 @@ drop function if exists public.append_plan_entry(uuid, jsonb);
 drop function if exists public.replace_client_plans_locked(uuid, jsonb, jsonb, jsonb);
 drop function if exists public.package_booking_reconciliation(uuid);
 drop function if exists public.dismiss_package_renewal(text, date, text, text);
+drop function if exists public.resolve_client_purchase_index(uuid, text);
+drop function if exists public.sync_purchase_identities(uuid);
+drop function if exists public.purchase_fingerprint(jsonb, integer);
+drop function if exists public.session_entry_bank_processing(uuid, jsonb);
+drop function if exists public.package_booking_counts_now(uuid, text, uuid);
+
+-- The counting migration replaced these. Put back bodies that do not call
+-- the functions dropped above.
+create or replace function public.sessions_consumed(p_client uuid, p_plan text)
+returns integer language plpgsql stable security definer set search_path to 'public' as $$
+declare
+  n integer;
+begin
+  select count(*) into n
+  from public.bookings b
+  where b.client_id = p_client
+    and b.cancelled_at is null
+    and coalesce(b.is_physical_assessment, false) = false
+    and b.attendance_status in ('checked-in', 'no-show')
+    and coalesce(b.plan_id, '') not like 'single:%'
+    and b.plan_id = p_plan;
+  return coalesce(n, 0);
+end;
+$$;
+
+create or replace function public.sessions_toward_booking_limit(p_client uuid, p_plan text, p_except uuid)
+returns integer language plpgsql stable security definer set search_path to 'public' as $$
+declare
+  n integer;
+begin
+  select count(*) into n
+  from public.bookings b
+  where b.client_id = p_client
+    and (p_except is null or b.id is distinct from p_except)
+    and b.cancelled_at is null
+    and coalesce(b.is_physical_assessment, false) = false
+    and coalesce(b.attendance_status, '') not in ('early-cancel', 'late-cancel')
+    and coalesce(b.plan_id, '') not like 'single:%'
+    and b.plan_id = p_plan;
+  return coalesce(n, 0);
+end;
+$$;
 
 -- Keep the assignment table. The live app after rollback ignores it, and
 -- a later reapply must not reassign sessions that were already counted.
@@ -155,3 +198,5 @@ $$;
 
 revoke all on function public.dismiss_package_renewal(text, date, text) from public, anon;
 grant execute on function public.dismiss_package_renewal(text, date, text) to authenticated, service_role;
+
+commit;

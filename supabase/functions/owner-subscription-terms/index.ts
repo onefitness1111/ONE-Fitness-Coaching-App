@@ -36,7 +36,7 @@ function dayToTs(day: string): number {
   return Math.floor(new Date(day + "T12:00:00Z").getTime() / 1000);
 }
 
-serve(async (req) => {
+export async function handleOwnerSubscriptionTerms(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const { clientId, action, renewalPriceCents, renewalDate, endsOn, clearEnd } = await req.json();
@@ -159,4 +159,6 @@ serve(async (req) => {
     console.error("owner-subscription-terms failed:", message);
     return json({ error: message }, 400);
   }
-});
+}
+
+if (import.meta.main) serve(handleOwnerSubscriptionTerms);

@@ -1,4 +1,5 @@
 -- Undo 20261230194500_primary_follows_sessions.sql.
+begin;
 -- Do not run this on the live database until the owner says so.
 -- It removes the switch. It does not put back a primary that already moved,
 -- and it does not change session counts, prices, or payments.
@@ -26,6 +27,9 @@ drop function if exists public.primary_access_used_counts(uuid);
 drop function if exists public.primary_entry_sessions_left(uuid, jsonb, integer);
 drop function if exists public.primary_access_frozen(jsonb, date);
 drop function if exists public.primary_access_open(jsonb, date);
+drop function if exists public.primary_switch_is_on();
+drop function if exists public.sync_primary_membership_unlocked(uuid);
+drop function if exists public.client_has_live_subscription(uuid);
 
 drop table if exists public.primary_switch_errors;
 
@@ -141,3 +145,5 @@ $$;
 revoke all on function public.prevent_membership_self_grant() from public, anon, authenticated;
 
 notify pgrst, 'reload schema';
+
+commit;

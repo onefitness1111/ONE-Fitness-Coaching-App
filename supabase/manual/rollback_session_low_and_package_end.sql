@@ -1,4 +1,5 @@
 -- Undo 20261230220000_session_low_and_package_end.sql.
+begin;
 -- Do not run this on the live database until the owner says so.
 -- Removal schedules, alert deliveries, and adjustment history are archived.
 -- A package already marked ended stays ended. Set it back to active if needed.
@@ -59,6 +60,16 @@ drop function if exists public.dismiss_session_notice(text, date, text);
 drop function if exists public.dismiss_session_notice(text, date, text, text);
 drop function if exists public.package_end_removal_is_on();
 drop function if exists public.session_alert_outbox_claimed(uuid, text, text, text);
+drop function if exists public.promote_after_package_end(uuid);
+drop function if exists public.claim_session_alert_delivery(uuid, text, text, text, text, uuid);
+drop function if exists public.session_alert_coach_ids(uuid);
+drop function if exists public.session_low_alerts_are_on();
+drop function if exists public.sessions_remaining(uuid, text);
+drop function if exists public.membership_refill_label(uuid, text);
+drop function if exists public.mark_enrollment_ended(jsonb, text, date, text);
+drop function if exists public.mark_enrollment_ended(jsonb, text, date);
+drop function if exists public.session_alert_skip_repeat_low_email();
+drop function if exists public.log_plan_session_adjustments(public.clients, public.clients);
 
 drop table if exists public.session_alert_deliveries;
 drop table if exists public.session_alert_outbox;
@@ -80,3 +91,5 @@ begin
     update public.session_feature_flags set package_end_removal_enabled = false where id;
   end if;
 end $$;
+
+commit;

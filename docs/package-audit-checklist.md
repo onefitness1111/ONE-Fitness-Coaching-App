@@ -1,12 +1,12 @@
 # Package audit checklist
 
-One row per finding in the independent review of `d0a212e`, and one row per sub-requirement of the earlier audit. Status is `open` until the named test has been executed. This stage covers billing paths only. Other rows stay open.
+One row per finding in the independent review of `d0a212e`, and one row per sub-requirement of the earlier audit. Status is `open` until the named test has been executed. Rows stay open until the named test has been executed.
 
 | Id | Source | Requirement | Stage | Status | Test |
 |---|---|---|---|---|---|
-| R-P0-1a | REVIEW P0-1 | Counting migration applies without the optional switch and alert migrations | later | open | |
-| R-P0-1b | REVIEW P0-1 | `client_has_other_sessions` does not require `primary_access_frozen` at create time | later | open | |
-| R-P0-1c | REVIEW P0-1 | Switch grants do not fail when the switch migration is absent | later | open | |
+| R-P0-1a | REVIEW P0-1 | Counting migration applies without the optional switch and alert migrations | sql | tested | run_stage2_sql counting alone |
+| R-P0-1b | REVIEW P0-1 | `client_has_other_sessions` does not require `primary_access_frozen` at create time | sql | tested | run_stage2_sql counting alone |
+| R-P0-1c | REVIEW P0-1 | Switch grants do not fail when the switch migration is absent | sql | tested | run_stage2_sql counting plus alerts |
 | R-P0-2 | REVIEW P0-2 | `append_plan_entry` runs without an ambiguous `plans` column | later | open | |
 | R-P0-3a | REVIEW P0-3 | Pre-migration cancel still stops a subscription that lives only on the slot | billing | tested | T-premigration |
 | R-P0-3b | REVIEW P0-3 | A Stripe retrieve error does not turn `period_end` into an immediate cancel | billing | tested | T-stripe-retrieve-fail |
@@ -18,13 +18,13 @@ One row per finding in the independent review of `d0a212e`, and one row per sub-
 | R-P0-3h | REVIEW P0-3 | Slot subscription fallback is used only for the one active slot membership | billing | tested | T-cancel-slot-only |
 | R-P0-3i | REVIEW P0-3 | A cancel key for a different plan than `planId` is rejected | billing | tested | T-cancel-plan-mismatch |
 | R-P0-4 | REVIEW P0-4 | Legacy plans are not rewritten, so deployed cancel functions still resolve old keys | later | open | |
-| R-P0-5a | REVIEW P0-5 | Auto-switch still runs for clients with a live subscription, without moving billing onto another purchase | later | open | |
-| R-P0-5b | REVIEW P0-5 | `promote_after_package_end` reconciles slot billing fields | later | open | |
-| R-P0-6a | REVIEW P0-6 | Removal can run while alerts are off | later | open | |
-| R-P0-6b | REVIEW P0-6 | Alert flag read fails closed | later | open | |
-| R-P0-6c | REVIEW P0-6 | Retry claim is atomic | later | open | |
+| R-P0-5a | REVIEW P0-5 | Auto-switch still runs for clients with a live subscription, without moving billing onto another purchase | sql | tested | run_stage2_sql switch |
+| R-P0-5b | REVIEW P0-5 | `promote_after_package_end` reconciles slot billing fields | sql | tested | run_stage2_sql promote |
+| R-P0-6a | REVIEW P0-6 | Removal can run while alerts are off | alerts | tested | R-P0-6a |
+| R-P0-6b | REVIEW P0-6 | Alert flag read fails closed | alerts | tested | R-P0-6b |
+| R-P0-6c | REVIEW P0-6 | Retry claim is atomic | alerts | tested | R-P0-6c |
 | R-P0-6d | REVIEW P0-6 | Pre-send recheck includes other sessions, bank processing, and active status | later | open | |
-| R-P0-6e | REVIEW P0-6 | Removal schedules are not created while the removal flag is off | later | open | |
+| R-P0-6e | REVIEW P0-6 | Removal schedules are not created while the removal flag is off | sql | tested | run_stage2_sql removal off |
 | R-P0-6f | REVIEW P0-6 | Removal locks the client before the schedule row | later | open | |
 | R-P1-1a | REVIEW P1-1 | Renewal workers skip a purchase whose bank payment is processing in `plan_payment_grants` | billing | tested | T-renew-processing |
 | R-P1-1b | REVIEW P1-1 | Repo `package-renewal-alerts` counts one purchase and uses `entry_key` | billing | tested | R-P1-1b |
@@ -32,10 +32,10 @@ One row per finding in the independent review of `d0a212e`, and one row per sub-
 | R-P1-2a | REVIEW P1-2 | Session-low notice load works before `entry_key` exists | later | open | |
 | R-P1-2b | REVIEW P1-2 | Roster load includes package booking assignments | later | open | |
 | R-P1-3a | REVIEW P1-3 | Remaining-session save uses the selected purchase and that purchase's used count | later | open | |
-| R-P1-3b | REVIEW P1-3 | `set_entry_sessions_remaining` accepts a non-zero legacy index | later | open | |
-| R-P1-3c | REVIEW P1-3 | Freeze, rollover, plan change, expiry, and price writes are locked or compare-and-swap | billing | open | writers now call `replacePlansLocked`; those handlers were not executed in this stage |
-| R-P1-4a | REVIEW P1-4 | Rollbacks run in one transaction and drop functions they introduced | later | open | |
-| R-P1-4b | REVIEW P1-4 | Duplicate notices are archived and can be restored on reapply | later | open | |
+| R-P1-3b | REVIEW P1-3 | `set_entry_sessions_remaining` accepts a non-zero legacy index | sql | tested | run_stage2_sql remaining |
+| R-P1-3c | REVIEW P1-3 | Freeze, rollover, plan change, expiry, and price writes are locked or compare-and-swap | billing | partial | R-P1-3c executed apply-membership-defaults before migration, migrated, and after rollback; freeze, rollover, plan change, and price handlers were not executed |
+| R-P1-4a | REVIEW P1-4 | Rollbacks run in one transaction and drop functions they introduced | sql | tested | run_stage2_sql rollback |
+| R-P1-4b | REVIEW P1-4 | Duplicate notices are archived and can be restored on reapply | sql | tested | run_stage2_sql reapply |
 | R-P1-5a | REVIEW P1-5 | A paused membership does not hide another usable package | billing | tested | R-P1-5a |
 | R-P1-5b | REVIEW P1-5 | A future-start package is not treated as usable sessions | billing | tested | R-P1-5b |
 | R-P1-6 | REVIEW P1-6 | Local dismiss removes only the notice with the same plan, start, kind, and entry key | later | open | |
@@ -48,29 +48,29 @@ One row per finding in the independent review of `d0a212e`, and one row per sub-
 | A2-b | Audit 2 | Paid renewal lookup and Stripe idempotency include the purchase key | billing | tested | T-renew-same-day |
 | A2-c | Audit 2 | Two same-day purchases renew independently | billing | tested | T-renew-same-day |
 | A2-d | Audit 2 | An ambiguous legacy renewal request is rejected before payment | billing | tested | T-renew-ambiguous |
-| A2-e | Audit 2 | Renewal worker paid lookup is purchase-scoped | billing | open | worker ran in T-renew-processing; a paid-purchase skip was not executed |
-| A3-a | Audit 3 | Removal locks and re-reads the purchase before ending it | later | open | |
+| A2-e | Audit 2 | Renewal worker paid lookup is purchase-scoped | billing | tested | A2-e |
+| A3-a | Audit 3 | Removal locks and re-reads the purchase before ending it | alerts | tested | A3-a |
 | A3-b | Audit 3 | Removal dismisses the used-up notice by entry key | later | open | |
-| A4-a | Audit 4 | Display primary is separate from the subscription owner | later | open | |
+| A4-a | Audit 4 | Display primary is separate from the subscription owner | sql | tested | run_stage2_sql switch |
 | A4-b | Audit 4 | Webhook plan writes are atomic | billing | tested | A4-b |
-| A5-a | Audit 5 | Rollback keeps attribution and notice history | later | open | |
-| A5-b | Audit 5 | Rollback followed by reapply does not reassign used sessions | later | open | |
-| A6-a | Audit 6 | Pre-start bookings stay on the current purchase and keep the current balance | later | open | |
+| A5-a | Audit 5 | Rollback keeps attribution and notice history | sql | tested | run_stage2_sql reapply |
+| A5-b | Audit 5 | Rollback followed by reapply does not reassign used sessions | sql | tested | run_stage2_sql reapply |
+| A6-a | Audit 6 | Pre-start bookings stay on the current purchase and keep the current balance | sql | tested | run_stage2_sql attribution |
 | A6-b | Audit 6 | Backfill and new assignment use the same eligibility and allowance rules | later | open | |
 | A7-a | Audit 7 | Remaining-session edit names the exact purchase | later | open | |
-| A7-b | Audit 7 | A stale older-app write cannot remove a newer purchase | later | open | |
+| A7-b | Audit 7 | A stale older-app write cannot remove a newer purchase | sql | tested | A7-b |
 | A7-c | Audit 7 | Staff can still add a second purchase | later | open | |
 | A8-a | Audit 8 | Assignment load distinguishes absent, loaded, partial, and failed | later | open | |
 | A8-b | Audit 8 | A failed or partial load does not show extra available sessions | later | open | |
 | A8-c | Audit 8 | Server booking limits stay authoritative for installed apps | later | open | |
-| A9-a | Audit 9 | Dismiss matches the exact purchase key | later | open | |
+| A9-a | Audit 9 | Dismiss matches the exact purchase key | sql | tested | run_stage2_sql dismiss |
 | A9-b | Audit 9 | An ambiguous legacy dismiss is rejected | later | open | |
-| A10-a | Audit 10 | Other-session helper ignores expired, frozen, future, and processing balances | billing | partial | R-P1-5a and R-P1-5b; expired, frozen, and processing balances were not executed |
+| A10-a | Audit 10 | Other-session helper ignores expired, frozen, future, and processing balances | billing | tested | run_stage2_sql other sessions |
 | A10-b | Audit 10 | A processing bank payment is not marketed for renewal | billing | tested | T-renew-processing |
-| A10-c | Audit 10 | A processing purchase is not marked used up | later | open | |
+| A10-c | Audit 10 | A processing purchase is not marked used up | sql | tested | run_stage2_sql processing |
 | A11-a | Audit 11 | Channel claims fail closed on database errors | later | open | |
-| A11-b | Audit 11 | A failed send is released for retry | later | open | |
-| A11-c | Audit 11 | Turning alerts off stops unsent notifications | later | open | |
+| A11-b | Audit 11 | A failed send is released for retry | alerts | tested | A11-b |
+| A11-c | Audit 11 | Turning alerts off stops unsent notifications | alerts | tested | A11-c |
 | A12-a | Audit 12 | Alert cron does not hardcode the production endpoint | later | open | |
 | A12-b | Audit 12 | Renewal worker is updated with the counting schema | billing | tested | T-renew-processing |
 | A12-c | Audit 12 | Existing renewal and package-expiry jobs stay compatible with purchase counts | later | open | |

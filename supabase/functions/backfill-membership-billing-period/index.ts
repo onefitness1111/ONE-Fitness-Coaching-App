@@ -20,7 +20,7 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-serve(async (req) => {
+export async function handleBackfillMembershipBillingPeriod(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const body = await req.json().catch(() => ({}));
@@ -113,4 +113,6 @@ serve(async (req) => {
     console.error("backfill-membership-billing-period failed:", message);
     return json({ ok: false, error: "The billing-period backfill could not be completed.", code: "backfill_failed" }, 400);
   }
-});
+}
+
+if (import.meta.main) serve(handleBackfillMembershipBillingPeriod);

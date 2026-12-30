@@ -2084,6 +2084,11 @@ begin
     if rec.entry->>'endsAt' is not null and left(rec.entry->>'endsAt', 10) < to_char(today, 'YYYY-MM-DD') then
       continue;
     end if;
+    if nullif(rec.entry->>'heldUntil', '') is not null
+       and today < (rec.entry->>'heldUntil')::date
+       and today >= coalesce(nullif(rec.entry->>'frozenFrom', '')::date, nullif(rec.entry->>'heldFrom', '')::date, today) then
+      continue;
+    end if;
     if rec.sessions_left is not null and rec.sessions_left <= 0 then
       continue;
     end if;
@@ -2320,5 +2325,14 @@ $$;
 
 revoke all on function public.expire_due_packages() from public, anon, authenticated;
 grant execute on function public.expire_due_packages() to service_role;
+
+-- A reapply puts back purchase notices that rollback archived.
+insert into public.client_notices
+select restored.*
+from public.package_purchase_archive a
+cross join lateral jsonb_populate_record(null::public.client_notices, a.payload) restored
+where a.kind = 'client_notices'
+  and restored.id is not null
+  and not exists (select 1 from public.client_notices n where n.id = restored.id);
 
 notify pgrst, 'reload schema';

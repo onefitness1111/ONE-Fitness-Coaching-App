@@ -97,7 +97,7 @@ async function removeDeadTokens(tokens: string[]): Promise<void> {
   }
 }
 
-export async function sendPush(allTokens: string[], title: string, body: string, data?: Record<string, string>): Promise<void> {
+export async function sendPush(allTokens: string[], title: string, body: string, data?: Record<string, string>, throwOnFailure = false): Promise<void> {
   const raw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
   if (!raw || allTokens.length === 0) return;
   const tokens = await withoutOptedOut(allTokens);
@@ -108,6 +108,7 @@ export async function sendPush(allTokens: string[], title: string, body: string,
     sa = JSON.parse(raw);
   } catch {
     console.error("sendPush: FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON");
+    if (throwOnFailure) throw new Error("Push is not configured.");
     return;
   }
 
@@ -116,6 +117,7 @@ export async function sendPush(allTokens: string[], title: string, body: string,
     accessToken = await getAccessToken(sa);
   } catch (e) {
     console.error("sendPush: couldn't get an access token:", e instanceof Error ? e.message : String(e));
+    if (throwOnFailure) throw e instanceof Error ? e : new Error("Push failed.");
     return;
   }
 
@@ -133,10 +135,12 @@ export async function sendPush(allTokens: string[], title: string, body: string,
           dead.push(token);
         } else {
           console.error(`sendPush: send failed for token …${token.slice(-6)} (${res.status}): ${text}`);
+          if (throwOnFailure) throw new Error("Push failed.");
         }
       }
     } catch (e) {
       console.error(`sendPush: send error for token …${token.slice(-6)}:`, e instanceof Error ? e.message : String(e));
+      if (throwOnFailure) throw e instanceof Error ? e : new Error("Push failed.");
     }
   }
   await removeDeadTokens(dead);

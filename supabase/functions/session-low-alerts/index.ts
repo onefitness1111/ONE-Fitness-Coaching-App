@@ -11,7 +11,7 @@
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { businessName, loadTemplate, renderEmail } from "../_shared/emailTemplates.ts";
-import { notifyProfile } from "../_shared/requestNotify.ts";
+import { sendPush } from "../_shared/sendPush.ts";
 import { sendHtmlEmailOrThrow } from "../_shared/sendEmail.ts";
 import { smsClientIfOptedIn } from "../_shared/notifySms.ts";
 import {
@@ -42,7 +42,7 @@ type Job = {
   skip_client_email: boolean;
 };
 
-serve(async (req) => {
+export async function handleSessionLowAlerts(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   const url = Deno.env.get("SUPABASE_URL") ?? "";
@@ -141,7 +141,20 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+if (import.meta.main) serve(handleSessionLowAlerts);
+
+// deno-lint-ignore no-explicit-any
+async function pushClientOrThrow(admin: any, profileId: string, title: string, body: string, data: Record<string, string>) {
+  const { data: rows, error } = await admin.from("device_tokens").select("token").eq("profile_id", profileId);
+  if (error) throw new Error("Couldn't read the device tokens.");
+  const tokens = (rows || []).map((r: { token: string }) => r.token).filter(Boolean);
+  if (tokens.length === 0) return;
+  const raw = Deno.env.get("FIREBASE_SERVICE_ACCOUNT_JSON");
+  if (!raw) throw new Error("Push is not configured.");
+  await sendPush(tokens, title, body, data, true);
+}
 
 function coachIdOf(row: unknown): string {
   if (typeof row === "string") return row;
@@ -232,9 +245,9 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
 
   const notifyClient = job.notify_client !== false;
   const pushClient = notifyClient && !(job.plan_kind === "package" && job.threshold === "2");
-  if (pushClient && await claimChannel(admin, job, job.client_id, "push")) {
+    if (pushClient && await claimChannel(admin, job, job.client_id, "push")) {
     try {
-      await notifyProfile(admin, job.client_id, job.title, job.body, false, data);
+      await pushClientOrThrow(admin, job.client_id, job.title, job.body, data);
       try {
         await markSent(admin, job, job.client_id, "push");
       } catch (_) {
@@ -311,7 +324,7 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
     const id = String(owner.id || "");
     if (!id || !await claimChannel(admin, job, id, "owner")) continue;
     try {
-      await notifyProfile(admin, id, staffTitle, staffBody, false, data);
+      await pushClientOrThrow(admin, id, staffTitle, staffBody, data);
       await markSent(admin, job, id, "owner");
     } catch (e) {
       await releaseChannel(admin, job, id, "owner");
@@ -326,7 +339,7 @@ async function deliver(admin: any, job: Job, business: string): Promise<void> {
     const id = coachIdOf(row);
     if (!id || !await claimChannel(admin, job, id, "coach")) continue;
     try {
-      await notifyProfile(admin, id, staffTitle, staffBody, false, data);
+      await pushClientOrThrow(admin, id, staffTitle, staffBody, data);
       await markSent(admin, job, id, "coach");
     } catch (e) {
       await releaseChannel(admin, job, id, "coach");

@@ -16,7 +16,7 @@ const CORS_HEADERS = {
 
 const PAGE = 1000;
 
-serve(async (req) => {
+export async function handleApplyMembershipDefaults(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   try {
@@ -92,4 +92,6 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+if (import.meta.main) serve(handleApplyMembershipDefaults);

@@ -789,6 +789,11 @@ begin
     if rec.entry->>'endsAt' is not null and left(rec.entry->>'endsAt', 10) < to_char(today, 'YYYY-MM-DD') then
       continue;
     end if;
+    if nullif(rec.entry->>'heldUntil', '') is not null
+       and today < (rec.entry->>'heldUntil')::date
+       and today >= coalesce(nullif(rec.entry->>'frozenFrom', '')::date, nullif(rec.entry->>'heldFrom', '')::date, today) then
+      continue;
+    end if;
     if rec.sessions_left is not null and rec.sessions_left <= 0 then
       continue;
     end if;
@@ -1824,6 +1829,9 @@ begin
   loop
     begin
       perform 1 from public.clients where profile_id = s.client_id for update;
+      perform 1 from public.package_end_schedules
+        where client_id = s.client_id and entry_key = s.entry_key
+        for update;
       if public.end_package_purchase(s.client_id, s.entry_key) then
         perform public.promote_after_package_end(s.client_id);
         update public.package_end_schedules set ended_at = now()
@@ -1894,7 +1902,14 @@ begin
          stripe_subscription_id = case
            when slot_sub is not null and billed_plan is null then null
            else stripe_subscription_id
-         end
+         end,
+         membership_cancels_at = case
+           when slot_sub is not null and billed_plan is null then null
+           when billed_plan is not null then membership_cancels_at
+           else null
+         end,
+         pending_plan_id = case when billed_plan is not null then pending_plan_id else null end,
+         stripe_schedule_id = case when billed_plan is not null then stripe_schedule_id else null end
    where profile_id = p_client;
 end;
 $$;
