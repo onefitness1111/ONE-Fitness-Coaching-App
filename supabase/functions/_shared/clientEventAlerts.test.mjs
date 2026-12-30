@@ -443,7 +443,7 @@ test("each owner gets one intake email, a retry does not send another, and a mai
     clientEmail: "sam@client.test",
     clientPhone: "8185550100",
     form: alert.form,
-    appLink: "https://apps.apple.com/app/one-fitness-marketplace/id6811959585",
+    appLink: "https://apps.apple.com/us/app/one-fitness-coaching-app/id6811959585",
   };
   const sendOnce = (recipient) => deliverOneRecipient({
     claim: async () => {

@@ -37,3 +37,14 @@ test("send-sms does not send the consent invite", () => {
   assert.match(send, /hasn't agreed to text messages yet/);
   assert.match(send, /sms_declined_at/);
 });
+
+test("inbound SMS treats a shared staff phone as staff and records forwards", () => {
+  const inbound = source("./inboundSms.ts");
+  assert.match(inbound, /classifySmsSender/);
+  assert.match(inbound, /staff_sms_forwards/);
+  assert.match(inbound, /staffPhone/);
+  assert.equal(inbound.includes("lead_sms") && inbound.includes("!staffPhone"), true);
+  const auto = source("../chat-auto-reply-sms/index.ts");
+  assert.match(auto, /staff_sms_forwards/);
+  assert.match(auto, /recordStaffForward/);
+});

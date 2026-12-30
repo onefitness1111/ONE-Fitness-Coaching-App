@@ -9,7 +9,7 @@ import "package:onefitness/core/updates/app_update.dart";
 import "package:onefitness/features/trainer/dashboard/update_announcement_card.dart";
 import "package:shared_preferences/shared_preferences.dart";
 
-const _store = "https://apps.apple.com/app/one-fitness-marketplace/id6811959585";
+const _store = "https://apps.apple.com/us/app/one-fitness-coaching-app/id6811959585";
 const _custom = "https://example.com/one-fitness-update";
 
 Widget _app(Widget child) {

@@ -9,7 +9,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { sendPush } from "../_shared/sendPush.ts";
 import { CORS_HEADERS, clip, json, requireStaff } from "../_shared/messagingGuard.ts";
 
-const FALLBACK_STORE_URL = "https://apps.apple.com/app/one-fitness-marketplace/id6811959585";
+const FALLBACK_STORE_URL = "https://apps.apple.com/us/app/one-fitness-coaching-app/id6811959585";
 const FALLBACK_MESSAGE =
   "The ONE Fitness app has been updated with lots of new features. Update now.";
 

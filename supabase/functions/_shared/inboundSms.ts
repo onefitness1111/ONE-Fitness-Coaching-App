@@ -1,11 +1,11 @@
 // Inbound SMS to the business number.
 //
 // STOP, UNSUBSCRIBE and HELP are handled here. A normal text is routed by
-// chatRouting.mjs: a client tags @CoachName; a coach tags @ClientName;
-// an owner @CoachName tag in the client's thread sends that client's
-// replies to the tagged coach for 6 hours (sms_reply_routes); no tag stays
-// with the conversation still inside 6 hours (for a coach, the client they
-// last texted); otherwise Business Chat.
+// chatRouting.mjs: a client tags @CoachName; a staff phone must start the
+// reply with @ClientName; an owner @CoachName tag in the client's thread
+// sends that client's replies to the tagged coach for 6 hours
+// (sms_reply_routes). A phone saved on an owner or coach is staff even
+// when several staff profiles share it. Staff texts are never leads.
 //
 // STOP also arrives as Twilio's OptOutType=STOP (Advanced Opt-Out), even
 // when the words differ; both mark the profile opted out. START reverses.
@@ -15,7 +15,7 @@
 // checked with Twilio's signature instead.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { ThreadBook, hasSmsConsent } from "./chatRouting.mjs";
+import { ThreadBook, classifySmsSender, hasSmsConsent, smsPhoneKey } from "./chatRouting.mjs";
 import { BUSINESS_NAME, markOptIn, markOptOut, toE164 } from "./chatPeople.ts";
 import { publicCoachName } from "./coachName.ts";
 import { deliverHeldStaffSms, recordInviteYes } from "./inviteSms.ts";
@@ -117,7 +117,7 @@ export async function handleInbound(req: Request): Promise<Response> {
       Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
     );
 
-    const { data: fromId, error: whoErr } = await admin.rpc("profile_id_for_sms", { raw_phone: from });
+    const { data: fromIdRpc, error: whoErr } = await admin.rpc("profile_id_for_sms", { raw_phone: from });
     if (whoErr) throw whoErr;
 
     const { data: profiles, error: profileErr } = await admin
@@ -125,6 +125,16 @@ export async function handleInbound(req: Request): Promise<Response> {
       .select("id, role, name, phone, sms_opted_out, sms_consent_at")
       .is("deleted_at", null);
     if (profileErr) throw profileErr;
+
+    const fromKey = smsPhoneKey(from);
+    const phoneMatches = (profiles ?? []).filter((profile: { phone?: string | null }) =>
+      fromKey != null && smsPhoneKey(profile.phone) === fromKey
+    );
+    const classified = classifySmsSender(phoneMatches);
+    // Prefer the phone classification so a shared staff number is never a lead,
+    // even if an older profile_id_for_sms is still live.
+    const fromId = (classified.profile?.id as string | undefined) || (fromIdRpc as string | null) || null;
+    const staffPhone = classified.kind === "staff";
 
     const { data: clientRows } = await admin
       .from("clients")
@@ -208,6 +218,46 @@ export async function handleInbound(req: Request): Promise<Response> {
       openedAt: Date.parse(row.opened_at),
     }));
 
+    let forwardRows: Array<{
+      staff_phone: string;
+      staff_profile_id: string | null;
+      client_id: string;
+      conversation_id: string | null;
+      conversation_kind: string;
+      coach_id: string | null;
+      twilio_sid: string | null;
+      created_at: string;
+    }> = [];
+    if (fromKey) {
+      const forwarded = await admin
+        .from("staff_sms_forwards")
+        .select("staff_phone, staff_profile_id, client_id, conversation_id, conversation_kind, coach_id, twilio_sid, created_at")
+        .eq("staff_phone", fromKey)
+        .order("created_at", { ascending: false })
+        .limit(100);
+      if (forwarded.error) console.warn(`sms-inbound: staff forwards not read: ${forwarded.error.message}`);
+      else forwardRows = forwarded.data ?? [];
+    }
+    const seededForwards = forwardRows.map((row: {
+      staff_phone: string;
+      staff_profile_id: string | null;
+      client_id: string;
+      conversation_id: string | null;
+      conversation_kind: string;
+      coach_id: string | null;
+      twilio_sid: string | null;
+      created_at: string;
+    }) => ({
+      staffPhone: row.staff_phone,
+      staffProfileId: row.staff_profile_id,
+      clientId: row.client_id,
+      conversationId: row.conversation_id,
+      conversationKind: row.conversation_kind,
+      coachId: row.coach_id,
+      twilioSid: row.twilio_sid,
+      at: Date.parse(row.created_at),
+    }));
+
     const { data: convos } = await admin.from("conversations").select("id, participant_a, participant_b, last_activity_at");
     const ownerIds = new Set([...people.values()].filter((p) => p.role === "owner").map((p) => p.id));
     const keyByConversation = new Map<string, string>();
@@ -247,7 +297,7 @@ export async function handleInbound(req: Request): Promise<Response> {
         routedTo: (msg.routed_to as string) || "conversation",
       });
     }
-    book.seed({ conversations: seededConvos, messages: seededMessages, replyRoutes });
+    book.seed({ conversations: seededConvos, messages: seededMessages, replyRoutes, forwards: seededForwards });
 
     const beforeMessages = book.messages.length;
     const beforeLikes = book.likes.length;
@@ -261,7 +311,7 @@ export async function handleInbound(req: Request): Promise<Response> {
       result = { kind: "start", twiml: null, sms: [] };
     } else {
       result = book.receiveSms({
-        fromId: (fromId as string | null) || null,
+        fromId: fromId || null,
         text,
         now: Date.now(),
         phone: from,
@@ -273,7 +323,13 @@ export async function handleInbound(req: Request): Promise<Response> {
       if (fromId) await markOptOut(admin, fromId as string);
       await admin.rpc("sms_mark_phone", { raw_phone: from, p_kind: "stop" });
     }
-    if (result.kind === "start" && fromId) await markOptIn(admin, fromId as string);
+    if (result.kind === "start") {
+      // A shared staff number must opt every profile on it back in.
+      const startIds = phoneMatches.length > 0
+        ? phoneMatches.map((profile: { id: string }) => profile.id)
+        : (fromId ? [fromId] : []);
+      for (const id of startIds) await markOptIn(admin, id);
+    }
     if (result.kind === "invite-yes" && fromId) {
       const person = people.get(fromId as string);
       const claimed = await recordInviteYes(admin, fromId as string, person?.inviteText ?? null);
@@ -325,10 +381,10 @@ export async function handleInbound(req: Request): Promise<Response> {
       if (likeErr) console.warn(`sms-inbound: like not stored: ${likeErr.message}`);
     }
 
-    if (result.kind === "lead" || (result.kind === "business" && book.messages.length === beforeMessages)) {
+    if (!staffPhone && (result.kind === "lead" || (result.kind === "business" && book.messages.length === beforeMessages))) {
       await admin.from("lead_sms").insert({
         phone: from,
-        sender_id: (fromId as string | null) || null,
+        sender_id: fromId || null,
         body: text,
         kind: result.kind === "lead" ? "lead" : "business",
       });
@@ -352,7 +408,7 @@ export async function handleInbound(req: Request): Promise<Response> {
       }
     }
 
-    console.log(`sms-inbound: ${result.kind} from ${fromId ? "member" : "unknown"}`);
+    console.log(`sms-inbound: ${result.kind} from ${staffPhone ? "staff" : fromId ? "member" : "unknown"}`);
     return twiml(result.twiml ?? null);
   } catch (e) {
     console.error("sms-inbound failed:", e instanceof Error ? e.message : String(e));

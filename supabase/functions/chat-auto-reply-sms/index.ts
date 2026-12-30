@@ -35,7 +35,7 @@
 
 import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { WINDOW_MS, clientToStaff, planTextsForSavedMessage, smsRecipientId, tagNoticeText } from "../_shared/chatRouting.mjs";
+import { WINDOW_MS, clientToStaff, isStaffRole, planTextsForSavedMessage, smsPhoneKey, smsRecipientId, tagNoticeText } from "../_shared/chatRouting.mjs";
 import { lineType, loadCoaches, loadParty, toE164 } from "../_shared/chatPeople.ts";
 import {
   claimInviteSend,
@@ -68,6 +68,30 @@ function refusedReason(skipped: string | undefined): string {
 function channelHasSms(channel: string | null): boolean {
   const tokens = (channel ?? "").toLowerCase().split(",").map((t) => t.trim()).filter(Boolean);
   return tokens.includes("sms") || tokens.includes("inappsms") || tokens.includes("both");
+}
+
+// deno-lint-ignore no-explicit-any
+async function recordStaffForward(admin: any, row: {
+  staffPhone: string;
+  staffProfileId: string;
+  clientId: string;
+  conversationId: string | null;
+  conversationKind: "coach" | "business";
+  coachId: string | null;
+  twilioSid: string | null;
+}): Promise<void> {
+  const staffPhone = smsPhoneKey(row.staffPhone);
+  if (!staffPhone || !row.clientId) return;
+  const { error } = await admin.from("staff_sms_forwards").insert({
+    staff_phone: staffPhone,
+    staff_profile_id: row.staffProfileId,
+    client_id: row.clientId,
+    conversation_id: row.conversationId,
+    conversation_kind: row.conversationKind,
+    coach_id: row.coachId,
+    twilio_sid: row.twilioSid,
+  });
+  if (error) console.warn(`chat-auto-reply-sms: staff forward not saved: ${error.message}`);
 }
 
 // Missing row, a failed read, or anything other than boolean true stays off.
@@ -136,7 +160,7 @@ serve(async (req) => {
 
     const { data: msg, error } = await admin
       .from("messages")
-      .select("id, client_id, trainer_id, sender_id, who, body, channel, origin_channel, routed_to, group_name, copied_from")
+      .select("id, client_id, trainer_id, sender_id, who, body, channel, origin_channel, routed_to, group_name, copied_from, conversation_id")
       .eq("id", messageId)
       .maybeSingle();
     if (error) throw error;
@@ -243,7 +267,20 @@ serve(async (req) => {
       });
       if (includeSms && coach && coach.phone && coach.optedOut !== true) {
         const to = toE164(coach.phone);
-        if (to) await sendSms(to, notice);
+        if (to) {
+          const taggedSend = await sendSmsDetailed(to, notice, { kind: "chat", messageId });
+          if (taggedSend.ok) {
+            await recordStaffForward(admin, {
+              staffPhone: coach.phone,
+              staffProfileId: coach.id,
+              clientId: plan.replyRoute.clientId,
+              conversationId: (msg.conversation_id as string | null) ?? null,
+              conversationKind: "coach",
+              coachId: coach.id,
+              twilioSid: taggedSend.sid ?? null,
+            });
+          }
+        }
       }
     }
 
@@ -324,6 +361,19 @@ serve(async (req) => {
       if (result.ok) {
         sent += 1;
         if (result.sid) smsSid = result.sid;
+        if (sender.role === "client" && party && isStaffRole(party.role) && msg.client_id) {
+          const routedTo = (msg.routed_to as string | null) || (msg.trainer_id ? "conversation" : "business");
+          const coachThread = routedTo !== "business" && msg.trainer_id;
+          await recordStaffForward(admin, {
+            staffPhone: party.phone,
+            staffProfileId: party.id,
+            clientId: String(msg.client_id),
+            conversationId: (msg.conversation_id as string | null) ?? null,
+            conversationKind: coachThread ? "coach" : "business",
+            coachId: coachThread ? String(msg.trainer_id) : null,
+            twilioSid: result.sid ?? null,
+          });
+        }
       } else refused = refusedReason(result.skipped);
     }
     return await record(sent > 0 ? `sent ${sent}` : `skipped: ${refused}`, sent > 0 && smsSid ? smsSid : undefined);
