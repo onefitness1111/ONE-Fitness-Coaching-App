@@ -6,47 +6,77 @@ struct TipOverlay: View {
     let tip: WatchTip
 
     var body: some View {
-        ZStack {
+        ZStack(alignment: .topTrailing) {
             Color.black.opacity(0.82).ignoresSafeArea()
             VStack(spacing: 6) {
                 if let label = store.bannerLabel { SampleBanner(label: label) }
-                Text(tip.title)
-                    .font(WatchTheme.title(13))
-                    .foregroundStyle(WatchTheme.txt)
-                gestureArt
-                    .frame(height: 28)
-                    .accessibilityHidden(true)
-                Text(tip.sentence)
-                    .font(WatchTheme.body(11))
-                    .foregroundStyle(WatchTheme.txt)
-                    .multilineTextAlignment(.center)
-                    .minimumScaleFactor(0.7)
-                    .fixedSize(horizontal: false, vertical: true)
-                VStack(spacing: 4) {
-                    Button("Got it") { store.dismissTip() }
-                        .font(WatchTheme.title(12))
-                        .foregroundStyle(WatchTheme.onAccent)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                        .background(WatchTheme.txt)
-                        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    Button("Skip All Tips") { store.skipAllTips() }
+                if tip.usesCrownDemo {
+                    crownCopy
+                } else {
+                    Text(tip.title)
+                        .font(WatchTheme.title(13))
+                        .foregroundStyle(WatchTheme.txt)
+                    gestureArt
+                        .frame(height: 28)
+                        .accessibilityHidden(true)
+                    Text(tip.sentence)
                         .font(WatchTheme.body(11))
-                        .foregroundStyle(WatchTheme.mute)
-                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(WatchTheme.txt)
+                        .multilineTextAlignment(.center)
+                        .minimumScaleFactor(0.7)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                tipButtons
             }
             .padding(8)
+            .padding(.trailing, tip.usesCrownDemo ? 36 : 0)
             .background(WatchTheme.card)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
                     .stroke(WatchTheme.accent, lineWidth: 1.5)
             )
             .padding(.horizontal, 4)
+            if tip.usesCrownDemo {
+                CrownDemoArt(reduceMotion: reduceMotion)
+                    .padding(.top, 22)
+                    .padding(.trailing, 1)
+                    .accessibilityHidden(true)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(tip.title). \(tip.sentence)")
         .accessibilityAddTraits(.isModal)
+    }
+
+    private var crownCopy: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(tip.title)
+                .font(WatchTheme.title(13))
+                .foregroundStyle(WatchTheme.txt)
+            Text(tip.sentence)
+                .font(WatchTheme.body(11))
+                .foregroundStyle(WatchTheme.txt)
+                .multilineTextAlignment(.leading)
+                .minimumScaleFactor(0.7)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var tipButtons: some View {
+        VStack(spacing: 4) {
+            Button("Got it") { store.dismissTip() }
+                .font(WatchTheme.title(12))
+                .foregroundStyle(WatchTheme.onAccent)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+                .background(WatchTheme.txt)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Button("Skip All Tips") { store.skipAllTips() }
+                .font(WatchTheme.body(11))
+                .foregroundStyle(WatchTheme.mute)
+                .frame(maxWidth: .infinity)
+        }
     }
 
     @ViewBuilder
@@ -96,6 +126,72 @@ struct TipOverlay: View {
     private func rotation(_ t: TimeInterval) -> Double {
         guard tip.gesture == .crown else { return 0 }
         return sin(t * 2.0) * 18
+    }
+}
+
+/// Ridged crown on the right edge, turning with a curved arrow.
+/// Reduce Motion shows the same crown and arrow without rotation.
+struct CrownDemoArt: View {
+    let reduceMotion: Bool
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: reduceMotion)) { context in
+            let turn = reduceMotion ? 0 : easedTurn(context.date.timeIntervalSinceReferenceDate)
+            let value = reduceMotion ? 8 : demoValue(context.date.timeIntervalSinceReferenceDate)
+            VStack(spacing: 2) {
+                ZStack {
+                    RidgedCrown()
+                        .fill(WatchTheme.accent)
+                        .frame(width: 16, height: 22)
+                        .rotationEffect(.degrees(turn))
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(WatchTheme.txt)
+                        .offset(x: 12, y: -10)
+                        .rotationEffect(.degrees(reduceMotion ? 0 : turn * 0.35))
+                }
+                .frame(width: 34, height: 36)
+                Text("\(value)")
+                    .font(WatchTheme.title(11))
+                    .foregroundStyle(WatchTheme.txt)
+                    .monospacedDigit()
+            }
+        }
+    }
+
+    /// One calm turn, ease-out, then the loop starts again. No bounce.
+    private func easedTurn(_ t: TimeInterval) -> Double {
+        let cycle = 1.6
+        let p = t.truncatingRemainder(dividingBy: cycle) / cycle
+        let eased = 1 - pow(1 - p, 3)
+        return eased * 46
+    }
+
+    private func demoValue(_ t: TimeInterval) -> Int {
+        let cycle = 1.6
+        let p = t.truncatingRemainder(dividingBy: cycle) / cycle
+        let eased = 1 - pow(1 - p, 3)
+        let wave = p < 0.5 ? eased : (1 - eased)
+        return 8 + Int((wave * 2).rounded())
+    }
+}
+
+struct RidgedCrown: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let body = CGRect(
+            x: rect.midX - rect.width * 0.28,
+            y: rect.minY + rect.height * 0.12,
+            width: rect.width * 0.56,
+            height: rect.height * 0.76
+        )
+        path.addRoundedRect(in: body, cornerSize: CGSize(width: 3, height: 3))
+        let ridgeCount = 5
+        for index in 0..<ridgeCount {
+            let y = body.minY + CGFloat(index) * (body.height / CGFloat(ridgeCount))
+            path.addRect(CGRect(x: body.minX - 2, y: y + 1, width: body.width + 4, height: 1.2))
+        }
+        return path
     }
 }
 

@@ -97,6 +97,11 @@ public enum WatchTip: String, Codable, CaseIterable, Hashable, Sendable {
         }
     }
 
+    /// Crown tutorials sit on the right edge, beside the physical Digital Crown.
+    public var usesCrownDemo: Bool {
+        isFullScreen && gesture == .crown
+    }
+
     /// Full-screen only for gestures that are easy to miss.
     public var isFullScreen: Bool {
         switch self {
