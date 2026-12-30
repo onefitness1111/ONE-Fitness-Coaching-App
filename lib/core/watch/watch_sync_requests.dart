@@ -63,6 +63,16 @@ class WatchSyncRequests {
     return code == "P0001" || code == "42501" || text.contains("not allowed");
   }
 
+  /// Expired or invalid JWT. These stay queued and retry after a new token.
+  static bool watchSharedAuthRetry({String? code, String? message}) {
+    final raw = code ?? "";
+    final text = (message ?? "").toLowerCase();
+    return raw == "PGRST301" ||
+        raw == "PGRST303" ||
+        raw == "401" ||
+        text.contains("jwt");
+  }
+
   /// Transient watch-shared failures. PostgREST 2.9.1 puts the body SQLSTATE
   /// in [code], so a 500 can arrive as XX000 or 57014 rather than "500".
   static bool watchSharedTransient({String? code, String? message}) {

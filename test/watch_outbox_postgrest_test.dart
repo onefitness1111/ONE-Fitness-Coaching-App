@@ -31,34 +31,58 @@ void main() {
     return (jsonDecode(raw) as List).cast<Map>();
   }
 
+  PostgrestClient mockClient(
+    Future<http.Response> Function(http.Request request) handler,
+  ) {
+    return PostgrestClient(
+      "http://postgrest.test",
+      httpClient: MockClient(handler),
+      retryEnabled: false,
+    );
+  }
+
+  http.Response jsonError(http.Request request, int status, String code, String message) {
+    return http.Response(
+      jsonEncode({
+        "code": code,
+        "details": null,
+        "hint": null,
+        "message": message,
+      }),
+      status,
+      headers: {"content-type": "application/json"},
+      request: request,
+    );
+  }
+
   Future<PostgrestException> rpcError({
     required int status,
     required String code,
     required String message,
   }) async {
-    final client = PostgrestClient(
-      "http://postgrest.test",
-      httpClient: MockClient((request) async {
-        return http.Response(
-          jsonEncode({
-            "code": code,
-            "details": null,
-            "hint": null,
-            "message": message,
-          }),
-          status,
-          headers: {"content-type": "application/json"},
-          request: request,
-        );
-      }),
-      retryEnabled: false,
-    );
+    final client = mockClient((request) async => jsonError(request, status, code, message));
     try {
       await client.rpc("watch_upsert_own_set", params: {"p_attempt": "att-a"});
       fail("expected PostgrestException");
     } on PostgrestException catch (error) {
       return error;
     }
+  }
+
+  Future<void> sendThroughClient(PostgrestClient client, Map<String, dynamic> op) async {
+    final attempt = (op["attempt"] ?? "").toString();
+    if (attempt.isNotEmpty) {
+      final coachWrite = op["client"] != op["by"];
+      await client.rpc(
+        WatchSyncRequests.watchSetRpc(coachWrite: coachWrite),
+        params: WatchSyncRequests.watchSetParams(op, coachWrite: coachWrite),
+      );
+      return;
+    }
+    await client.rpc(
+      WatchSyncRequests.legacySetRpc,
+      params: WatchSyncRequests.legacySetParams(op),
+    );
   }
 
   Map<String, dynamic> watchOp() => {
@@ -143,5 +167,102 @@ void main() {
     final queued = await queuedOps();
     expect(queued.singleWhere((op) => op["attempt"] == "att-a")["held"], true);
     expect(sent, ["Squat"]);
+  });
+
+  test("watch-shared JWT failures stay queued and retry through PostgrestClient", () async {
+    final cases = <(int, String, String)>[
+      (401, "PGRST301", "JWT expired"),
+      (401, "PGRST303", "JWT expired"),
+      (401, "401", "invalid JWT"),
+    ];
+    for (final item in cases) {
+      LiveLogOutbox.resetForTest();
+      LiveLogOutbox.debugUserId = "client-a";
+      LiveLogOutbox.debugRetryDelay = const Duration(days: 1);
+      SharedPreferences.setMockInitialValues({});
+      var calls = 0;
+      final client = mockClient((request) async {
+        calls++;
+        return jsonError(request, item.$1, item.$2, item.$3);
+      });
+      final probe = await rpcError(status: item.$1, code: item.$2, message: item.$3);
+      expect(probe.code, item.$2);
+      expect(
+        WatchSyncRequests.watchSharedAuthRetry(code: probe.code, message: probe.message),
+        true,
+        reason: item.$2,
+      );
+      LiveLogOutbox.debugSend = (op) => sendThroughClient(client, op);
+      await LiveLogOutbox.add(watchOp());
+      final queued = await queuedOps();
+      expect(queued.single["attempt"], "att-a", reason: item.$2);
+      expect(queued.single["held"], isNot(true), reason: item.$2);
+      expect(calls, greaterThan(1), reason: item.$2);
+    }
+  });
+
+  test("watch-shared capability loss stays queued and is not held", () async {
+    final cases = <(int, String, String)>[
+      (404, "PGRST202", "Could not find the function public.watch_upsert_own_set"),
+      (403, "42501", "permission denied for function watch_upsert_own_set"),
+    ];
+    for (final item in cases) {
+      LiveLogOutbox.resetForTest();
+      LiveLogOutbox.debugUserId = "client-a";
+      LiveLogOutbox.debugRetryDelay = const Duration(days: 1);
+      SharedPreferences.setMockInitialValues({});
+      var calls = 0;
+      final client = mockClient((request) async {
+        calls++;
+        return jsonError(request, item.$1, item.$2, item.$3);
+      });
+      final probe = await rpcError(status: item.$1, code: item.$2, message: item.$3);
+      expect(probe.code, item.$2);
+      LiveLogOutbox.debugSend = (op) => sendThroughClient(client, op);
+      await LiveLogOutbox.add(watchOp());
+      final queued = await queuedOps();
+      expect(queued.single["attempt"], "att-a", reason: item.$2);
+      expect(queued.single["held"], isNot(true), reason: item.$2);
+      expect(calls, greaterThan(1), reason: item.$2);
+    }
+  });
+
+  test("a newer write replaces a held watch-shared op", () async {
+    final error = await rpcError(status: 400, code: "P0001", message: "Not allowed.");
+    var fail = true;
+    final client = mockClient((request) async {
+      if (fail) return jsonError(request, 400, "P0001", "Not allowed.");
+      return http.Response("{}", 200, headers: {"content-type": "application/json"}, request: request);
+    });
+    LiveLogOutbox.debugRetryDelay = const Duration(days: 1);
+    LiveLogOutbox.debugSend = (op) => sendThroughClient(client, op);
+    await LiveLogOutbox.add(watchOp());
+    var queued = await queuedOps();
+    expect(queued.single["held"], true);
+    fail = false;
+    await LiveLogOutbox.add({...watchOp(), "value": 9});
+    queued = await queuedOps();
+    expect(queued, isEmpty);
+    expect(error.code, "P0001");
+  });
+
+  test("retry metadata is not sent to the watch RPC", () async {
+    Map<String, dynamic>? body;
+    var calls = 0;
+    final client = mockClient((request) async {
+      calls++;
+      body = jsonDecode(request.body) as Map<String, dynamic>;
+      if (calls == 1) return jsonError(request, 500, "XX000", "internal error");
+      return http.Response("{}", 200, headers: {"content-type": "application/json"}, request: request);
+    });
+    LiveLogOutbox.debugRetryDelay = const Duration(days: 1);
+    LiveLogOutbox.debugSend = (op) => sendThroughClient(client, op);
+    await LiveLogOutbox.add(watchOp());
+    await queuedOps();
+    expect(calls, greaterThan(1));
+    expect(body, isNotNull);
+    expect(body!.containsKey("tries"), false);
+    expect(body!.containsKey("held"), false);
+    expect(body!["p_attempt"], "att-a");
   });
 }

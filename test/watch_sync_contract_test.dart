@@ -64,6 +64,9 @@ void main() {
     expect(WatchSyncRequests.watchSharedTransient(code: "53300", message: "too many connections"), true);
     expect(WatchSyncRequests.watchSharedTransient(code: "PGRST001", message: "could not connect"), true);
     expect(WatchSyncRequests.watchSharedTransient(code: "P0001", message: "Not allowed."), false);
+    expect(WatchSyncRequests.watchSharedAuthRetry(code: "PGRST301", message: "JWT expired"), true);
+    expect(WatchSyncRequests.watchSharedAuthRetry(code: "PGRST303", message: "JWT expired"), true);
+    expect(WatchSyncRequests.watchSharedAuthRetry(code: "401", message: "Unauthorized"), true);
     expect(
       WatchSyncRequests.watchSharedAuthRejected(code: "42501", message: "permission denied"),
       true,
