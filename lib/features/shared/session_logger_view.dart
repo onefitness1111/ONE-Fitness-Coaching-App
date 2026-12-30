@@ -32,7 +32,6 @@ import "../../core/utils/program_utils.dart";
 import "../../core/utils/rest_clock.dart";
 import "../../core/utils/set_completion.dart";
 import "../../core/utils/workout_logging.dart";
-import "../../core/watch/watch_bridge.dart";
 import "../../data/models/exercise_def.dart";
 import "../client/log_progress/results_card.dart";
 import "../client/log_progress/session_share_card.dart";
@@ -1141,18 +1140,6 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       await _ensureAttempt(dayId);
       if (!mounted) return;
       setState(_seedDraftsFromStore);
-      // Additive watch handoff. A missing watch never changes phone logging.
-      if (widget.loggedBy == "client") {
-        final prog = _currentProgram();
-        if (prog != null && _attemptId.isNotEmpty) {
-          unawaited(WatchBridge.startWorkout(
-            clientId: widget.client.id,
-            programId: prog.id,
-            dayId: dayId,
-            attemptId: _attemptId,
-          ));
-        }
-      }
     }());
     final prog = _currentProgram();
     _pendingLiveDayId = null;

@@ -10,7 +10,7 @@ Native watchOS SwiftUI app, companion to the existing Flutter iPhone app.
 - The watch talks to the existing Supabase project with the signed-in user's access token. It never stores a password. The iPhone sends the current session over Watch Connectivity after sign-in.
 - Sets save locally first, then queue `upsert_live_set`. Offline edits stay pending until the network returns.
 - HealthKit runs a strength-training workout session for heart rate, elapsed time, and estimated calories. Watch Connectivity carries workout identity and auth. HealthKit mirroring is started when the OS supports it.
-- iPhone Start Workout sends the same attempt id to the paired watch. Phone logging is unchanged when no watch is present.
+- The iPhone Start Workout screen is unchanged in this PR. Phone logging stays exactly as it was. A later approved phone hook can send the attempt id to a paired watch.
 - The exercise screen shows a centered equipment icon row under the exercise name. Icons are white line art with no gold. The mapping lives in `EquipmentMap`. The iPhone app could reuse those icons later. This PR does not change the phone.
 
 ## Minimum versions
@@ -68,7 +68,7 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 2. Open Choose Workout Day. Confirm a small hint says "Choose any workout day."
 3. Start a workout on the watch. Confirm the first full-screen tile is the exercise swipe. Dismiss it. Confirm the next full-screen tile does not appear immediately.
 4. Tap reps or weight. Confirm one combined Crown demo covers both, not two separate tiles.
-5. Start a workout on iPhone. Confirm the paired watch opens the same attempt and a Resume hint appears if you leave and return.
+5. Start a workout on the watch. Confirm phone Start Workout still looks and behaves as before. A later phone hook can open the same attempt on the watch.
 6. Log set 1 with history. Confirm the hold tile appears only when a previous value exists. Hold the field and confirm last-workout recall.
 7. Log a later set. Hold and confirm previous-set recall.
 8. Finish a non-final set. Confirm rest starts, a small rest hint appears, and Skip Rest works. Confirm no full-screen tile covers the countdown, and the hint does not reset it.
