@@ -23,13 +23,17 @@ Native watchOS SwiftUI app, companion to the existing Flutter iPhone app.
 
 ## Owner prerequisites
 
-1. Apple Developer App ID `com.onefitness.onefitness.watchkitapp` under the same team used for `com.onefitness.onefitness`.
-2. Enable HealthKit on the watch App ID. Enable Watch Connectivity on both App IDs.
-3. Provisioning profiles for the watch app and an updated iPhone profile that can embed it.
-4. App Store Connect: add the watchOS app to the existing iPhone listing. Do not submit until you approve.
+1. Sign with team `TYLF59NMJR`. The watch App ID is `com.onefitness.onefitness.watchkitapp`. The iPhone App ID stays `com.onefitness.onefitness`.
+2. Enable HealthKit on the watch App ID. Watch Connectivity is a framework, not an App ID capability, so there is nothing to turn on for it.
+3. With Automatically manage signing, Xcode can register the watch App ID and create its profile on the first signed build, if the signed-in account is allowed to create identifiers. HealthKit still has to be on for that App ID. If Xcode cannot register it, create the App ID and profiles in Certificates, Identifiers & Profiles.
+4. TestFlight does not need a separate watchOS platform on the existing iPhone listing. The watch app ships inside the iPhone archive. Watch screenshots in App Store Connect are for a later App Store submission, not for this TestFlight install.
 5. Review notes: independent watch workout logger; HealthKit used for heart rate, energy, and saving the workout; no password stored on the watch.
 
 The Xcode project signs with team `TYLF59NMJR`, the team used for real device builds. Do not sign this archive with `F8PFG9JGKF`.
+
+The watch version and build number come from the same Flutter build as the iPhone app. `ios/Flutter/Watch.xcconfig` reads `FLUTTER_BUILD_NAME` and `FLUTTER_BUILD_NUMBER` from `Generated.xcconfig`. A pipeline build of `1.2.18` (`54`) stamps both apps with that version. The repo value `1.1.4+19` is not used for that build.
+
+The watch talks to Supabase with the live project URL and publishable key compiled into `BackendClient.swift`. Those are the same defaults the iPhone app uses. No extra build flag is required.
 
 ## Live steps later
 
