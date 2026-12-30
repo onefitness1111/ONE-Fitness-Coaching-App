@@ -123,7 +123,9 @@ test("the function still sends the same client data and keeps the output fields"
   assert.match(goalSrc, /CLIENT GOAL \(from the intake\)/);
   assert.match(src, /\$\{clientGoalText\}/);
   assert.match(src, /deriveClientGoal/);
-  assert.match(src, /repsFromModel/);
+  const sanitizeSrc = readFileSync(new URL("../_shared/workoutSanitize.mjs", import.meta.url), "utf8");
+  assert.match(sanitizeSrc, /repsFromModel/);
+  assert.match(src, /sanitizeRepsValue/);
   assert.match(src, /repMismatchWarning/);
   assert.match(src, /repGoalWarning/);
   for (const field of ["programNote", "rationale", "notes", "time", "distance", "supersetGroup"]) {

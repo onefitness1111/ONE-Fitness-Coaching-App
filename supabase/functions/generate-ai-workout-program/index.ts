@@ -35,11 +35,18 @@ import {
   resolveCommittedDays,
   slotsInOrder,
 } from "./suggested_days.mjs";
-import { deriveClientGoal, formatClientGoal, repMismatchWarning, repsFromModel } from "./goal_reps.mjs";
+import { deriveClientGoal, formatClientGoal, repMismatchWarning } from "./goal_reps.mjs";
 import { workoutProgramSystemPrompt } from "./system_prompt.mjs";
 import { buildAttachmentBlocks } from "../_shared/intakeAttachments.ts";
 import { intakeForAi } from "../_shared/currentIntake.mjs";
 import { claimProgramBuild, releaseProgramBuild, saveProgramDraft } from "../_shared/programBuild.mjs";
+import {
+  assignSupersets as assignSupersetGroups,
+  clampRestField,
+  sanitizeDurationField,
+  sanitizeNumericField,
+  sanitizeRepsField as sanitizeRepsValue,
+} from "../_shared/workoutSanitize.mjs";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -430,63 +437,14 @@ serve(async (req) => {
     // 3+ matching labels in a row correctly becomes one shared supersetId
     // (a triset), same as chaining "Couple with next" twice by hand would.
     function assignSupersets(exercises: any[]) {
-      return exercises.map((ex, i) => {
-        const group = ex._supersetGroup;
-        if (!group) return ex;
-        const prevMatches = i > 0 && exercises[i - 1]._supersetGroup === group;
-        const nextMatches = i < exercises.length - 1 && exercises[i + 1]._supersetGroup === group;
-        if (!prevMatches && !nextMatches) return ex; // a lone exercise claiming a group of one isn't a real superset
-        const supersetId = prevMatches ? exercises[i - 1]._supersetId : uid();
-        exercises[i]._supersetId = supersetId; // so the NEXT iteration's prevMatches check can inherit it too (3+ in a row)
-        return { ...ex, supersetId };
-      }).map(({ _supersetGroup, _supersetId, ...rest }: any) => rest);
+      return assignSupersetGroups(exercises);
     }
-
-    // Belt-and-suspenders for the "single plain number, no ranges/units"
-    // rule — the prompt asks for this, but output_config.format can't
-    // structurally enforce a string pattern here any more than it could
-    // enforce array length (see the minItems failure above), so guarantee
-    // it in code: keep only the first run of digits found ("8-10" -> "8",
-    // "60s" -> "60", "to failure" -> ""), never a range or trailing units.
-    function sanitizeNumericField(value: any): string {
-      if (value == null) return "";
-      const match = String(value).match(/\d+/);
-      return match ? match[0] : "";
-    }
-    // A range such as "15-30" must not quietly become 15. Keep one whole
-    // number — the midpoint — and log it. A number that was already a single
-    // count is unchanged. The goal check below does not rewrite reps either.
     function sanitizeRepsField(value: any, exerciseId: string): string {
-      const parsed = repsFromModel(value);
+      const parsed = sanitizeRepsValue(value);
       if (parsed.ranged) {
         console.warn(`rep range ${JSON.stringify(String(value ?? ""))} for ${exerciseId || "an exercise"} collapsed to midpoint ${parsed.reps}`);
       }
       return parsed.reps;
-    }
-    // 'time' and 'rest' keep their unit letter (unlike every other numeric
-    // field) so '30s' and '5m' stay distinguishable — grabs the digits plus
-    // whatever s/m letter immediately follows them ("45 sec" -> "45s",
-    // "5min" -> "5m"); defaults to seconds if Claude left the letter off
-    // entirely.
-    function sanitizeDurationField(value: any): string {
-      if (value == null) return "";
-      const match = String(value).match(/(\d+)\s*([smSM])/);
-      if (match) return `${match[1]}${match[2].toLowerCase()}`;
-      const numOnly = String(value).match(/\d+/);
-      return numOnly ? `${numOnly[0]}s` : "";
-    }
-    // Belt-and-suspenders for the 2-minute rest cap (AI Workout Programming
-    // spec, requirement 3) — the prompt asks for this, but nothing about
-    // output_config.format can structurally enforce a numeric ceiling on a
-    // string field, so clamp it here too: anything over 120s gets capped
-    // down to exactly '2m' rather than trusting Claude followed the rule.
-    function clampRestField(value: any): string {
-      const sanitized = sanitizeDurationField(value);
-      if (!sanitized) return sanitized;
-      const match = sanitized.match(/^(\d+)([sm])$/);
-      if (!match) return sanitized;
-      const seconds = match[2] === "m" ? Number(match[1]) * 60 : Number(match[1]);
-      return seconds > 120 ? "2m" : sanitized;
     }
 
     const programDays = (parsed.days || []).map((day: any) => {

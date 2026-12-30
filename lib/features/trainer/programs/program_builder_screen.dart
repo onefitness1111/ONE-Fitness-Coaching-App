@@ -33,6 +33,8 @@ import "client_tips_field.dart";
 import "plan_template_flow.dart";
 import "exercise_picker_sheet.dart";
 import "exercise_prescription_editor.dart";
+import "adjust_with_ai.dart";
+import "../../../core/programs/program_adjust.dart";
 
 String _uid() => DateTime.now().microsecondsSinceEpoch.toString();
 
@@ -200,6 +202,8 @@ class _ProgramBuilderScreenState extends ConsumerState<ProgramBuilderScreen> {
   String? _saveError;
   bool _committing = false;
   final _autosave = OrderedProgramSave();
+  List<ProgramDay>? _adjustUndoDays;
+  String? _adjustUndoName;
 
   /// Structure template this edit was copied from. Null for an ordinary program.
   String? _templateOrigin;
@@ -904,6 +908,53 @@ class _ProgramBuilderScreenState extends ConsumerState<ProgramBuilderScreen> {
     );
   }
 
+  Future<void> _openWorkoutAdjust() async {
+    final clientId = widget.clientId;
+    if (clientId == null) return;
+    if (ref.read(trainerAuthProvider) != "owner") return;
+    final record = ref.read(trainerClientRecordsProvider)[clientId];
+    final program = currentProgram(
+      programs: record?.savedPrograms ?? const [],
+      liveDays: _days,
+      preferredId: _programId,
+    );
+    final clientName = ref.read(trainerRosterProvider).where((c) => c.id == clientId).map((c) => c.name).firstOrElse("Client");
+    final fingerprint = workoutAdjustFingerprint(name: _programName.text, days: _days);
+    final preview = await openWorkoutAdjustFlow(
+      context: context,
+      clientId: clientId,
+      programName: _programName.text.trim().isEmpty ? (program?.name ?? "Program") : _programName.text.trim(),
+      clientName: clientName ?? "Client",
+      days: _days,
+      fingerprint: fingerprint,
+      status: program?.status,
+      source: program?.source,
+    );
+    if (!mounted || preview == null) return;
+    final current = workoutAdjustFingerprint(name: _programName.text, days: _days);
+    if (programChangedUnderPreview(previewFingerprint: fingerprint, currentFingerprint: current)) {
+      setState(() => _saveError = adjustConflictText);
+      return;
+    }
+    setState(() {
+      _adjustUndoDays = [for (final day in _days) day];
+      _adjustUndoName = _programName.text;
+      _saveError = null;
+    });
+    _saveDays(preview.days);
+  }
+
+  void _undoAdjust() {
+    final previous = _adjustUndoDays;
+    if (previous == null) return;
+    setState(() {
+      _adjustUndoDays = null;
+      if (_adjustUndoName != null) syncControllerText(_programName, _adjustUndoName!);
+      _adjustUndoName = null;
+    });
+    _saveDays(previous);
+  }
+
   @override
   Widget build(BuildContext context) {
     final isOwner = ref.watch(trainerAuthProvider) == "owner";
@@ -946,6 +997,10 @@ class _ProgramBuilderScreenState extends ConsumerState<ProgramBuilderScreen> {
                     ),
                   _templateBanner(),
                   const SizedBox(height: 14),
+                  if (isOwner) ...[
+                    if (_adjustUndoDays != null) AdjustUndoBanner(onUndo: _undoAdjust),
+                    AdjustWithAiEntry(onTap: _openWorkoutAdjust),
+                  ],
                 ],
                 ClientTipsField(controller: _tips, onChanged: (_) => _saveTips()),
                 const SizedBox(height: 14),

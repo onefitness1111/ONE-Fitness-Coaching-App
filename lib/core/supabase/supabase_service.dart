@@ -4574,6 +4574,32 @@ class SupabaseService {
     workoutProgramBuildRequest(clientId, forceRegenerate: forceRegenerate, mode: mode),
   );
 
+  /// Preview an owner adjustment. Writes nothing. The editor applies the
+  /// returned snapshot only after the owner reviews it.
+  static Future<Map<String, dynamic>> adjustAiWorkoutProgram({
+    required String clientId,
+    required String instruction,
+    required Map<String, dynamic> program,
+  }) =>
+      _invokeFunction("adjust-ai-workout-program", {
+        "clientId": clientId,
+        "instruction": instruction,
+        "program": program,
+      });
+
+  static Future<Map<String, dynamic>> adjustAiNutritionProgram({
+    required String clientId,
+    required String instruction,
+    required Map<String, dynamic> plan,
+    List<Map<String, dynamic>> mealCatalog = const [],
+  }) =>
+      _invokeFunction("adjust-ai-nutrition-program", {
+        "clientId": clientId,
+        "instruction": instruction,
+        "plan": plan,
+        "mealCatalog": mealCatalog,
+      });
+
   /// One sentence for an exercise a coach just swapped, renamed, or added.
   /// The function writes nothing. A missing deploy or any failure returns
   /// null so the row shows no line and the save still goes through.
@@ -6845,6 +6871,10 @@ class SupabaseService {
   static Map<String, dynamic> nutritionPlanJson(NutritionPlan n) => _nutritionPlanToJson(n);
 
   static NutritionPlan? nutritionPlanFromMap(dynamic j) => _nutritionPlanFromJson(j);
+
+  static Map<String, dynamic> programDayJson(ProgramDay d) => _programDayToJson(d);
+
+  static ProgramDay programDayFromMap(Map<String, dynamic> j) => _programDayFromJson(j);
 
   static Map<String, dynamic> _programDayToJson(ProgramDay d) => {
     ...programDayFieldsJson(d),

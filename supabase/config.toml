@@ -126,3 +126,12 @@ verify_jwt = false
 # deploys it, and the matching migration is not applied until then.
 [functions.package-expiry-warnings]
 verify_jwt = false
+
+# Owner-only preview of a workout or nutrition adjustment. Writes nothing.
+# Not deployed until the owner deploys these functions. The web app hides
+# nothing, and fails gracefully, until they exist.
+[functions.adjust-ai-workout-program]
+verify_jwt = true
+
+[functions.adjust-ai-nutrition-program]
+verify_jwt = true
