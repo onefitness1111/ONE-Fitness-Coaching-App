@@ -9,6 +9,7 @@ struct TipOverlay: View {
         ZStack {
             Color.black.ignoresSafeArea()
             tipCard
+                .padding(.top, 28)
         }
     }
 
@@ -39,6 +40,8 @@ struct TipOverlay: View {
             Button("Skip all tips") { store.skipAllTips() }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
+                .buttonStyle(.plain)
+                .frame(minHeight: 44)
         }
         .padding(12)
         .background(WatchTheme.card)
@@ -118,11 +121,20 @@ struct CrownLineArt: View {
             context.stroke(pill, with: .color(stroke), style: StrokeStyle(lineWidth: 1.35, lineCap: .round))
 
             var arrow = Path()
-            let tip = CGPoint(x: barrel.minX - 5, y: barrel.midY - 6)
-            arrow.move(to: CGPoint(x: tip.x - 3, y: tip.y + 5))
-            arrow.addLine(to: tip)
-            arrow.addLine(to: CGPoint(x: tip.x + 3.2, y: tip.y + 3.4))
-            context.stroke(arrow, with: .color(stroke), style: StrokeStyle(lineWidth: 1.4, lineCap: .round, lineJoin: .round))
+            arrow.addArc(
+                center: CGPoint(x: barrel.minX - 1, y: barrel.midY),
+                radius: 7,
+                startAngle: .degrees(140),
+                endAngle: .degrees(250),
+                clockwise: false
+            )
+            context.stroke(arrow, with: .color(stroke), style: StrokeStyle(lineWidth: 1.3, lineCap: .round))
+            let tip = CGPoint(x: barrel.minX - 6.5, y: barrel.midY - 5.2)
+            var head = Path()
+            head.move(to: CGPoint(x: tip.x - 2.4, y: tip.y + 2.2))
+            head.addLine(to: tip)
+            head.addLine(to: CGPoint(x: tip.x + 2.6, y: tip.y + 1.4))
+            context.stroke(head, with: .color(stroke), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
         }
     }
 }
@@ -193,5 +205,6 @@ struct HelpView: View {
             }
             .padding(.horizontal, 10)
         }
+        .scrollIndicators(.hidden)
     }
 }

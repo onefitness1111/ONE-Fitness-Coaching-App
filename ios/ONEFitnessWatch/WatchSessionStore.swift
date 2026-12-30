@@ -189,6 +189,13 @@ final class WatchSessionStore: ObservableObject {
         objectWillChange.send()
     }
 
+    func leaveSummary() {
+        engine = SessionEngine()
+        showMetrics = false
+        persist()
+        objectWillChange.send()
+    }
+
     func cancelFinish() {
         engine.cancelFinish()
         objectWillChange.send()
@@ -710,7 +717,7 @@ final class WatchSessionStore: ObservableObject {
         let day = screenshotDay
         switch scene {
         case "home":
-            break
+            syncStatus = .synced
         case "resume":
             start(program: program, day: day)
             fillDraftFromPlaceholders()
@@ -720,6 +727,7 @@ final class WatchSessionStore: ObservableObject {
             chooseDay = true
         case "exercise":
             start(program: program, day: day)
+            beginEdit("weight")
         case "edit-weight":
             start(program: program, day: day)
             beginEdit("weight")
@@ -759,12 +767,11 @@ final class WatchSessionStore: ObservableObject {
             engine.requestFinish()
         case "summary":
             start(program: program, day: day)
-            fillDraftFromPlaceholders()
-            _ = engine.logSet()
+            finishEverySetForScreenshot()
             heartRate = 132
             calories = 94
             engine.tick(seconds: 756)
-            confirmFinish(early: true)
+            confirmFinish(early: false)
         case "sync-local":
             start(program: program, day: day)
             syncStatus = .savedLocally
@@ -795,6 +802,7 @@ final class WatchSessionStore: ObservableObject {
             }
             _ = engine.recall(field: "weight")
             _ = engine.recall(field: "reps")
+            beginEdit("weight")
         case "recall-row":
             if let pull = program.programDays.first(where: { $0.exercises.contains(where: { $0.name == "Barbell bent-over row" }) }) {
                 start(program: program, day: pull)
@@ -803,6 +811,7 @@ final class WatchSessionStore: ObservableObject {
                 }
                 _ = engine.recall(field: "reps")
                 _ = engine.recall(field: "weight")
+                beginEdit("weight")
             }
         case "tip-hold":
             start(program: program, day: day)
@@ -874,6 +883,23 @@ final class WatchSessionStore: ObservableObject {
             }
         }
         start(program: program, day: screenshotDay)
+    }
+
+    private func finishEverySetForScreenshot() {
+        var guardCount = 0
+        while engine.phase == .active && guardCount < 80 {
+            guardCount += 1
+            if engine.restRunning || (engine.restRemaining ?? 0) > 0 {
+                engine.skipRest()
+                continue
+            }
+            fillDraftFromPlaceholders()
+            if engine.currentDraft().weightLbs == nil, engine.currentExercise.map(WorkoutRules.logKind) == .strength {
+                engine.editWeightLbs(engine.placeholderWeightLbs() ?? 45)
+            }
+            if !engine.logSet() { break }
+        }
+        engine.skipRest()
     }
 
     private func fillDraftFromPlaceholders() {

@@ -59,6 +59,50 @@ struct EquipmentIconView: View {
     }
 }
 
+struct EquipmentIconSheet: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Watch equipment icons")
+                .font(.system(size: 22, weight: .bold))
+                .foregroundStyle(Color.white)
+            LazyVGrid(columns: Array(repeating: GridItem(.fixed(100), spacing: 16), count: 5), spacing: 18) {
+                ForEach(EquipmentIcon.allCases, id: \.self) { icon in
+                    VStack(spacing: 8) {
+                        EquipmentIconView(icon: icon, size: 56, showsTile: true)
+                        Text(icon.displayName)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(WatchTheme.mute)
+                    }
+                }
+            }
+            HStack(spacing: 10) {
+                ForEach(EquipmentIcon.allCases, id: \.self) { icon in
+                    EquipmentIconView(icon: icon, size: 24)
+                }
+            }
+            HStack(spacing: 10) {
+                ForEach(EquipmentIcon.allCases, id: \.self) { icon in
+                    EquipmentIconView(icon: icon, size: 14)
+                }
+            }
+        }
+        .padding(24)
+        .background(Color.black)
+    }
+}
+
+enum IconSheetExport {
+    @MainActor
+    static func write() {
+        let renderer = ImageRenderer(content: EquipmentIconSheet())
+        renderer.scale = 2
+        guard let image = renderer.uiImage, let data = image.pngData() else { return }
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("icons-sheet.png")
+        try? data.write(to: url)
+    }
+}
+
 struct EquipmentIconGrid: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 5)
 

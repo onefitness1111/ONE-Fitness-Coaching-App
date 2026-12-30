@@ -21,7 +21,8 @@ struct RootView: View {
             ZStack {
                 WatchTheme.bg.ignoresSafeArea()
                 if store.screenshotScene == "icons" {
-                    EquipmentIconGrid()
+                    EquipmentIconSheet()
+                        .onAppear { IconSheetExport.write() }
                 } else {
                     VStack(spacing: 4) {
                         if store.tips.current?.isFullScreen != true, let hint = store.tips.hint {
