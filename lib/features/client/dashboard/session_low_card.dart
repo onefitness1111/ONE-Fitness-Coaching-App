@@ -18,6 +18,7 @@ class _Notice {
     required this.kind,
     required this.planId,
     required this.enrollmentStart,
+    required this.entryKey,
     required this.title,
     required this.body,
   });
@@ -25,6 +26,7 @@ class _Notice {
   final String kind;
   final String planId;
   final String enrollmentStart;
+  final String entryKey;
   final String title;
   final String body;
 
@@ -62,6 +64,7 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
             kind: row["kind"]?.toString() ?? "",
             planId: row["plan_id"]?.toString() ?? "",
             enrollmentStart: row["enrollment_start"]?.toString() ?? "",
+            entryKey: row["entry_key"]?.toString() ?? "",
             title: row["title"]?.toString() ?? "",
             body: row["body"]?.toString() ?? "",
           ),
@@ -76,6 +79,7 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
         planId: notice.planId,
         enrollmentStart: notice.enrollmentStart,
         kind: notice.kind,
+        entryKey: notice.entryKey,
       );
       if (!mounted) return;
       setState(() => _notices = _notices.where((n) => n.planId != notice.planId || n.kind != notice.kind).toList());
@@ -122,6 +126,7 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
     final (result, paymentId) = await PaymentSheetService.purchasePackageRenewal(
       planId: notice.planId,
       enrollmentStart: notice.enrollmentStart.length >= 10 ? notice.enrollmentStart.substring(0, 10) : notice.enrollmentStart,
+      entryKey: notice.entryKey,
       businessName: ref.read(platformSettingsProvider).businessName,
       billing: billing.address,
       useStoredBilling: billing.storedOnFile,

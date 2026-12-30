@@ -25,7 +25,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@17.4.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { nextSlotHolder } from "../_shared/planEnrollments.ts";
-import { cancelOneMembership, membershipEntryKey } from "../_shared/membershipEntries.mjs";
+import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches } from "../_shared/membershipEntries.mjs";
 import { requireCoachPermission } from "../_shared/coachPermissions.ts";
 
 const CORS_HEADERS = {
@@ -152,7 +152,7 @@ serve(async (req) => {
       .map((entry: { planId?: string; status?: string; primary?: boolean; entryId?: string }, index: number) => ({ entry, index }))
       .filter(({ entry }) => entry?.planId === endedPlanId && entry?.status === "active");
     const requested = typeof entryId === "string" && entryId
-      ? enrollments.findIndex((entry: { entryId?: string }, index: number) => membershipEntryKey(entry, index) === entryId)
+      ? enrollments.findIndex((entry: { entryId?: string }, index: number) => membershipEntryKeyMatches(entry, index, entryId))
       : -1;
     const slotChoice = activeOfSlot.find(({ entry }) => entry?.primary === true) ?? activeOfSlot[0];
     const cancelIndex = requested >= 0 ? requested : (slotChoice ? slotChoice.index : -1);

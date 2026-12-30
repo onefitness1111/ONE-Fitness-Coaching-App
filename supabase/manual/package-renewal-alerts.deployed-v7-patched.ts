@@ -388,10 +388,11 @@ function activePackages(plansJson, planById) {
     if (!plan || plan.kind !== "package" || planStatus(plan) === "archived") continue;
     const start = String(e.startDate || "").slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) continue;
-    const entryKey = String(e.entryId || `${planId}:${start}`);
+    const index = list.indexOf(e);
+    const entryKey = String(e.entryId || "").trim() || `legacy:${planId}:${start}:${index}`;
     if (seen.has(entryKey)) continue;
     seen.add(entryKey);
-    out.push({ planId, start, plan, enrollment: e });
+    out.push({ planId, start, plan, enrollment: e, entryKey });
   }
   return out;
 }
@@ -452,10 +453,10 @@ serve(async (req) => {
           month: client.session_count_override_month ?? null,
           applies: client.membership_plan_id === held.planId
         });
-        const entryKey = String(held.enrollment?.entryId || "");
+        const entryKey = String(held.entryKey || held.enrollment?.entryId || "");
         const { data: counts, error: countErr } = await admin.rpc("session_entry_counts", { p_client: clientId });
         if (countErr) throw countErr;
-        const entryCount = (counts || []).find((row) => row.plan_id === held.planId && (!entryKey || row.entry_key === entryKey) && String(row.enrollment_start || "").slice(0, 10) === held.start);
+        const entryCount = (counts || []).find((row) => row.plan_id === held.planId && row.entry_key === entryKey && String(row.enrollment_start || "").slice(0, 10) === held.start);
         const remaining = entryCount ? Math.max(0, Number(entryCount.sessions_left ?? 0)) : Math.max(0, max);
         // At 0 the used-up notice is sent by session-low-alerts.
         if (remaining === 0) continue;
@@ -463,7 +464,8 @@ serve(async (req) => {
         if (otherErr) throw otherErr;
         if (otherSessions) continue;
         const price = Number(held.plan.priceCents || 0);
-        const notices = (noticeRows || []).filter((n) => n.client_id === clientId && n.plan_id === held.planId && String(n.enrollment_start || "").slice(0, 10) === held.start && String(n.entry_key || "") === String(entryCount?.entry_key || entryKey || ""));
+        const sameStart = (client.plans || []).filter((e) => e && e.planId === held.planId && String(e.startDate || "").slice(0, 10) === held.start).length;
+        const notices = (noticeRows || []).filter((n) => n.client_id === clientId && n.plan_id === held.planId && String(n.enrollment_start || "").slice(0, 10) === held.start && (String(n.entry_key || "") === String(entryCount?.entry_key || entryKey || "") || (String(n.entry_key || "") === "" && sameStart === 1)));
         const forfeited = notices.some((n) => n.kind === "package_discount" && n.forfeited);
         const already = (paidRows || []).some(
           (p) => p.client_id === clientId && p.plan_id === held.planId && String(p.enrollment_start || "").slice(0, 10) === held.start
@@ -508,6 +510,7 @@ serve(async (req) => {
               planId: held.planId,
               planName: name,
               enrollmentStart: held.start,
+              entryKey: String(entryCount?.entry_key || entryKey || ""),
               offer,
               remaining,
               priceCents: price,

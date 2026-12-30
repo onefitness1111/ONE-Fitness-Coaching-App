@@ -1,0 +1,154 @@
+-- Feeds the keys written by test/purchase_key_contract_test.dart into the
+-- real SQL. Never run against the live project.
+\set ON_ERROR_STOP 1
+
+\ir session_low_live_schema.sql
+create table if not exists public.platform_settings (id text primary key, data jsonb);
+insert into public.platform_settings (id, data) values ('global', '{}'::jsonb) on conflict do nothing;
+\ir ../migrations/20261230190000_package_entry_session_count.sql
+
+create temp table dart_keys (payload jsonb);
+\copy dart_keys (payload) from '/tmp/one_purchase_keys.json'
+
+do $$
+declare
+  item jsonb;
+  sql_key text;
+begin
+  for item in select payload from dart_keys
+  loop
+    sql_key := public.package_entry_match_key(item->'entry', (item->>'index')::int);
+    if sql_key is distinct from item->>'key' then
+      raise exception 'key mismatch for %: dart % sql %', item->>'name', item->>'key', sql_key;
+    end if;
+  end loop;
+end $$;
+
+insert into public.profiles (id, role, name) values
+  ('30000000-0000-0000-0000-000000000001', 'owner', 'Owner');
+insert into public.membership_plans (id, data) values
+  ('pkg-8', '{"kind":"package","name":"8 Pack","maxSessions":8}');
+
+-- One client per dated Dart key. Three checked-in visits, then save remaining 5.
+do $$
+declare
+  item jsonb;
+  client_id uuid;
+  n int := 0;
+  booking_id uuid;
+  left_n int;
+  override text;
+begin
+  for item in
+    select payload from dart_keys
+    where payload->>'name' <> 'legacy-no-start'
+  loop
+    n := n + 1;
+    client_id := ('30000000-0000-0000-0000-00000000002' || n::text)::uuid;
+    insert into public.profiles (id, role, name) values (client_id, 'client', item->>'name');
+    insert into public.clients (profile_id, membership_plan_id, plans)
+    values (client_id, 'pkg-8', jsonb_build_array(item->'entry'));
+    for i in 1..3 loop
+      insert into public.bookings (client_id, date, slot_min, plan_id, attendance_status)
+      values (client_id, '2026-12-02', 600 + i, 'pkg-8', 'checked-in')
+      returning id into booking_id;
+    end loop;
+    perform set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000001', true);
+    perform set_config('test.role', 'owner', true);
+    perform public.set_entry_sessions_remaining(client_id, item->>'key', 5);
+    select e->>'maxSessionsOverride' into override
+      from public.clients c, jsonb_array_elements(c.plans) e
+     where c.profile_id = client_id;
+    select sessions_left into left_n
+      from public.session_entry_counts(client_id)
+     where entry_key = item->>'key';
+    if override <> '8' or left_n <> 5 then
+      raise exception 'save failed for %: override % left %', item->>'name', override, left_n;
+    end if;
+  end loop;
+end $$;
+
+-- The old app key, which includes the payment id, must not save as used = 0.
+insert into public.profiles (id, role, name) values
+  ('30000000-0000-0000-0000-000000000099', 'client', 'Old Key');
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('30000000-0000-0000-0000-000000000099', 'pkg-8',
+   '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","paymentIntentId":"pi_123","primary":true,"maxSessionsOverride":8}]');
+insert into public.bookings (client_id, date, slot_min, plan_id, attendance_status) values
+  ('30000000-0000-0000-0000-000000000099', '2026-12-02', 700, 'pkg-8', 'checked-in');
+select set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000001', false);
+select set_config('test.role', 'owner', false);
+do $$
+begin
+  begin
+    perform public.set_entry_sessions_remaining(
+      '30000000-0000-0000-0000-000000000099',
+      'legacy:pkg-8:2026-12-01:pi_123:0',
+      5
+    );
+    raise exception 'payment-inclusive key was accepted';
+  exception
+    when others then
+      if sqlerrm = 'payment-inclusive key was accepted' then
+        raise;
+      end if;
+      if sqlerrm not like '%Remaining sessions on a membership%' and sqlerrm not like '%Purchase not found%' and sqlerrm not like '%No session count%' then
+        raise exception 'unexpected error for old key: %', sqlerrm;
+      end if;
+  end;
+  if (select e->>'maxSessionsOverride' from public.clients c, jsonb_array_elements(plans) e
+      where profile_id = '30000000-0000-0000-0000-000000000099') <> '8' then
+    raise exception 'old key changed the allowance';
+  end if;
+end $$;
+
+-- Two purchases of the same plan and start date stay independent on dismiss.
+insert into public.profiles (id, role, name) values
+  ('30000000-0000-0000-0000-000000000088', 'client', 'Same Day');
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('30000000-0000-0000-0000-000000000088', 'pkg-8',
+   '[{"planId":"pkg-8","status":"ended","startDate":"2026-12-01","entryId":"old-buy"},
+     {"planId":"pkg-8","status":"active","startDate":"2026-12-01","entryId":"new-buy","primary":true}]');
+insert into public.client_notices (client_id, kind, plan_id, enrollment_start, entry_key, title, body) values
+  ('30000000-0000-0000-0000-000000000088', 'package_discount', 'pkg-8', '2026-12-01', 'old-buy', 'Renew', 'old'),
+  ('30000000-0000-0000-0000-000000000088', 'package_discount', 'pkg-8', '2026-12-01', 'new-buy', 'Renew', 'new'),
+  ('30000000-0000-0000-0000-000000000088', 'package_discount', 'pkg-8', '2026-12-01', '', 'Renew', 'legacy');
+select set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000088', false);
+select public.dismiss_package_renewal('pkg-8', '2026-12-01', 'package_discount', 'new-buy');
+do $$
+begin
+  if not exists (
+    select 1 from public.client_notices
+    where client_id = '30000000-0000-0000-0000-000000000088' and entry_key = 'new-buy' and dismissed_at is not null and forfeited
+  ) then
+    raise exception 'dismiss missed the named purchase';
+  end if;
+  if exists (
+    select 1 from public.client_notices
+    where client_id = '30000000-0000-0000-0000-000000000088' and entry_key in ('old-buy', '') and dismissed_at is not null
+  ) then
+    raise exception 'dismiss touched another purchase or a shared legacy notice';
+  end if;
+end $$;
+
+-- A legacy notice with no purchase key still dismisses when only one purchase matches.
+insert into public.profiles (id, role, name) values
+  ('30000000-0000-0000-0000-000000000077', 'client', 'Legacy Notice');
+insert into public.clients (profile_id, membership_plan_id, plans) values
+  ('30000000-0000-0000-0000-000000000077', 'pkg-8',
+   '[{"planId":"pkg-8","status":"active","startDate":"2026-12-01","primary":true}]');
+insert into public.client_notices (client_id, kind, plan_id, enrollment_start, entry_key, title, body) values
+  ('30000000-0000-0000-0000-000000000077', 'package_full', 'pkg-8', '2026-12-01', '', 'Renew', 'legacy');
+select set_config('request.jwt.claim.sub', '30000000-0000-0000-0000-000000000077', false);
+select public.dismiss_package_renewal('pkg-8', '2026-12-01', 'package_full');
+do $$
+begin
+  if not exists (
+    select 1 from public.client_notices
+    where client_id = '30000000-0000-0000-0000-000000000077' and entry_key = '' and dismissed_at is not null
+  ) then
+    raise exception 'legacy notice without a purchase key was not dismissed';
+  end if;
+end $$;
+
+select 'purchase key contract passed' as result;

@@ -19,6 +19,7 @@ class _Offer {
     required this.planId,
     required this.planName,
     required this.enrollmentStart,
+    required this.entryKey,
     required this.offer,
     required this.remaining,
     required this.priceCents,
@@ -29,6 +30,7 @@ class _Offer {
   final String planId;
   final String planName;
   final String enrollmentStart;
+  final String entryKey;
   final RenewalOffer offer;
   final int remaining;
   final int priceCents;
@@ -73,6 +75,7 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
         planId: row["planId"]?.toString() ?? "",
         planName: row["planName"]?.toString() ?? "package",
         enrollmentStart: row["enrollmentStart"]?.toString() ?? "",
+        entryKey: row["entryKey"]?.toString() ?? "",
         offer: offer,
         remaining: (row["remaining"] as num?)?.toInt() ?? 0,
         priceCents: (row["priceCents"] as num?)?.toInt() ?? 0,
@@ -90,6 +93,7 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
         planId: offer.planId,
         enrollmentStart: offer.enrollmentStart,
         kind: offer.kind,
+        entryKey: offer.entryKey,
       );
       final extras = ref.read(dashboardExtrasProvider);
       ref.read(dashboardExtrasProvider.notifier).replace(extras.copyWith(
@@ -142,6 +146,7 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
     final (result, paymentId) = await PaymentSheetService.purchasePackageRenewal(
       planId: offer.planId,
       enrollmentStart: offer.enrollmentStart,
+      entryKey: offer.entryKey,
       businessName: ref.read(platformSettingsProvider).businessName,
       billing: billing.address,
       useStoredBilling: billing.storedOnFile,

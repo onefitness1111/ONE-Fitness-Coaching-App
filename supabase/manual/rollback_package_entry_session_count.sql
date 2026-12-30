@@ -34,6 +34,7 @@ drop function if exists public.session_entry_counts(uuid);
 drop function if exists public.session_entry_key(jsonb, integer);
 drop function if exists public.package_booking_counts_now(uuid, text, uuid);
 drop function if exists public.package_entry_match_key(jsonb, integer);
+drop function if exists public.dismiss_package_renewal(text, date, text, text);
 
 drop table if exists public.session_remaining_rpc_guard;
 drop table if exists public.package_booking_entries;
@@ -54,5 +55,7 @@ delete from public.client_notices n
  );
 
 alter table public.client_notices drop constraint if exists client_notices_one;
+alter table public.client_notices drop constraint if exists client_notices_client_id_kind_plan_id_enrollment_start_key;
+alter table public.client_notices drop constraint if exists client_notices_client_id_kind_plan_id_enrollment_start_entry_key;
 alter table public.client_notices
   add constraint client_notices_one unique (client_id, kind, plan_id, enrollment_start);

@@ -60,14 +60,14 @@ class MembershipBoard {
       ];
 }
 
-/// Stable key for an entry. Rows saved before entry ids existed keep a key
-/// built from the plan, the start date, and the payment, which older apps
-/// already round-trip. The index keeps two such rows apart if those match.
+/// Canonical purchase key. Must match `package_entry_match_key` in SQL:
+/// the entry id, otherwise `legacy:plan:start:index` with the start date
+/// cut to 10 characters. Payment id is not part of the key.
 String membershipEntryKey(ClientPlanEnrollment entry, int index) {
   final id = entry.entryId?.trim() ?? "";
   if (id.isNotEmpty) return id;
-  final payment = entry.paymentIntentId ?? entry.cashReceiptKey ?? "";
-  return "legacy:${entry.planId}:${entry.startDate}:$payment:$index";
+  final start = entry.startDate.length >= 10 ? entry.startDate.substring(0, 10) : entry.startDate;
+  return "legacy:${entry.planId}:$start:$index";
 }
 
 bool _accessPlan(MembershipPlan? plan) => plan != null && !isProgramKind(plan.kind);
@@ -228,17 +228,14 @@ Map<String, _Count> _assignBookings({
   return counts;
 }
 
-/// SQL stores `legacy:plan:start:index`. The app key also includes the payment.
-/// Match either form, and if an earlier row was removed, match the one open
-/// purchase with the same plan and start date.
+/// Match the canonical purchase key. If an earlier row was removed and the
+/// index moved, match the one open purchase with the same plan and start.
 String? _packageCountKey(
   List<({ClientPlanEnrollment entry, MembershipPlan plan, String key, int index})> group,
   String stored,
 ) {
   for (final row in group) {
     if (row.key == stored) return row.key;
-    final sqlKey = "legacy:${row.entry.planId}:${row.entry.startDate}:${row.index}";
-    if (sqlKey == stored) return row.key;
   }
   final parts = stored.split(":");
   if (parts.length >= 3 && parts.first == "legacy") {

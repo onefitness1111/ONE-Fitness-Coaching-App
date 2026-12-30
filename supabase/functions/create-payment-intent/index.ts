@@ -31,6 +31,7 @@ import { customPriceMetadata } from "../_shared/membershipPrice.mjs";
 import { stripeCouponDuration } from "../_shared/couponDuration.mjs";
 import { purchaseCredit } from "../_shared/accountCredit.mjs";
 import { isMonthlyPlan, planRenewalDay } from "../_shared/planPaymentType.mjs";
+import { membershipEntryKey } from "../_shared/membershipEntries.mjs";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -56,7 +57,7 @@ serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   try {
-    const { planId, couponCode, targetClientId, paymentMethod, priceOverrideCents, accessExpiresAt, renewalEnrollmentStart, fullFirstCharge } = await req.json();
+    const { planId, couponCode, targetClientId, paymentMethod, priceOverrideCents, accessExpiresAt, renewalEnrollmentStart, renewalEntryKey, fullFirstCharge } = await req.json();
     if (!planId) throw new Error("planId is required");
 
     const authedClient = createClient(
@@ -194,10 +195,17 @@ serve(async (req) => {
       if (!isPackage || isSubscription) throw new Error("That renewal is for a session package.");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(renewalStart)) throw new Error("That package was not found.");
       const heldPlans = Array.isArray(clientRow?.plans) ? clientRow.plans : [];
-      const held = heldPlans.find((e: { status?: string; planId?: string; startDate?: string }) =>
+      const wantedKey = typeof renewalEntryKey === "string" ? renewalEntryKey.trim() : "";
+      const heldIndex = heldPlans.findIndex((e: { status?: string; planId?: string; startDate?: string }, index: number) =>
         e?.status === "active" && e?.planId === planId && String(e?.startDate || "").slice(0, 10) === renewalStart
+        && (!wantedKey || membershipEntryKey(e, index) === wantedKey)
       );
+      const held = heldIndex >= 0 ? heldPlans[heldIndex] : null;
       if (!held) throw new Error("That package is not on your account.");
+      const heldKey = membershipEntryKey(held, heldIndex);
+      const sameStartCount = heldPlans.filter((e: { planId?: string; startDate?: string }) =>
+        e?.planId === planId && String(e?.startDate || "").slice(0, 10) === renewalStart
+      ).length;
       assertPlanPurchasable(plan, { renewingHeldPlan: true });
 
       const { count: usedCount } = await admin.from("bookings")
@@ -235,7 +243,7 @@ serve(async (req) => {
       }
 
       const { data: discountNotices } = await admin.from("client_notices")
-        .select("forfeited")
+        .select("forfeited, entry_key")
         .eq("client_id", buyerId)
         .eq("kind", "package_discount")
         .eq("plan_id", planId)
@@ -243,7 +251,12 @@ serve(async (req) => {
       // The percent is read here. A percent on the request is ignored.
       if (settingsErr) throw new Error("Couldn't read the renewal offer. Please try again.");
       renewalConfig = renewalOfferFromSettings(settingsRow?.data);
-      const discountForfeited = (discountNotices || []).some((notice) => notice.forfeited === true);
+      const discountForfeited = (discountNotices || []).some((notice: { forfeited?: boolean; entry_key?: string }) =>
+        notice.forfeited === true && (
+          String(notice.entry_key || "") === heldKey
+          || (String(notice.entry_key || "") === "" && sameStartCount === 1)
+        )
+      );
       const offer = renewalOffer(remaining, maxSessions, priceCents, discountForfeited, false, renewalConfig);
       if (offer === "none") throw new Error("This package does not have a renewal offer right now.");
       if (offer === "discount") discountCents = renewalDiscountCents(priceCents, renewalConfig.percent);

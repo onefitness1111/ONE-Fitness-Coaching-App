@@ -311,8 +311,8 @@ begin
     rows := rows || jsonb_build_array(jsonb_build_object(
       'idx', idx,
       'key', case
-        when nullif(entry->>'entryId', '') is not null then entry->>'entryId'
-        else 'legacy:' || coalesce(entry->>'planId', '') || ':' || coalesce(entry->>'startDate', '') || ':' || coalesce(entry->>'paymentIntentId', entry->>'cashReceiptKey', '') || ':' || idx::text
+        when nullif(btrim(coalesce(entry->>'entryId', '')), '') is not null then btrim(entry->>'entryId')
+        else 'legacy:' || coalesce(entry->>'planId', '') || ':' || left(coalesce(entry->>'startDate', ''), 10) || ':' || idx::text
       end,
       'planId', entry->>'planId',
       'kind', kind,
@@ -324,8 +324,8 @@ begin
       marked := marked + 1;
       if marked = 1 then
         primary_key := case
-          when nullif(entry->>'entryId', '') is not null then entry->>'entryId'
-          else 'legacy:' || coalesce(entry->>'planId', '') || ':' || coalesce(entry->>'startDate', '') || ':' || coalesce(entry->>'paymentIntentId', entry->>'cashReceiptKey', '') || ':' || idx::text
+          when nullif(btrim(coalesce(entry->>'entryId', '')), '') is not null then btrim(entry->>'entryId')
+          else 'legacy:' || coalesce(entry->>'planId', '') || ':' || left(coalesce(entry->>'startDate', ''), 10) || ':' || idx::text
         end;
       end if;
     end if;
@@ -649,8 +649,8 @@ begin
 
   entry := plans -> primary_idx;
   key := case
-    when nullif(entry->>'entryId', '') is not null then entry->>'entryId'
-    else 'legacy:' || coalesce(entry->>'planId', '') || ':' || coalesce(entry->>'startDate', '') || ':' || coalesce(entry->>'paymentIntentId', entry->>'cashReceiptKey', '') || ':' || primary_idx::text
+    when nullif(btrim(coalesce(entry->>'entryId', '')), '') is not null then btrim(entry->>'entryId')
+    else 'legacy:' || coalesce(entry->>'planId', '') || ':' || left(coalesce(entry->>'startDate', ''), 10) || ':' || primary_idx::text
   end;
   primary_left := public.primary_entry_sessions_left(p_client, entry, coalesce((used ->> key)::int, 0));
   primary_unlimited := primary_left is null;
@@ -689,8 +689,8 @@ begin
         continue;
       end if;
       cand_key := case
-        when nullif(entry->>'entryId', '') is not null then entry->>'entryId'
-        else 'legacy:' || coalesce(entry->>'planId', '') || ':' || coalesce(entry->>'startDate', '') || ':' || coalesce(entry->>'paymentIntentId', entry->>'cashReceiptKey', '') || ':' || idx::text
+        when nullif(btrim(coalesce(entry->>'entryId', '')), '') is not null then btrim(entry->>'entryId')
+        else 'legacy:' || coalesce(entry->>'planId', '') || ':' || left(coalesce(entry->>'startDate', ''), 10) || ':' || idx::text
       end;
       left_n := public.primary_entry_sessions_left(p_client, entry, coalesce((used ->> cand_key)::int, 0));
       if left_n is not null and left_n <= 0 then
@@ -743,8 +743,8 @@ begin
       -- Non-session entries are copied through unchanged, including any
       -- primary flag an older row might carry.
       key := case
-        when nullif(entry->>'entryId', '') is not null then entry->>'entryId'
-        else 'legacy:' || coalesce(entry->>'planId', '') || ':' || coalesce(entry->>'startDate', '') || ':' || coalesce(entry->>'paymentIntentId', entry->>'cashReceiptKey', '') || ':' || idx::text
+        when nullif(btrim(coalesce(entry->>'entryId', '')), '') is not null then btrim(entry->>'entryId')
+        else 'legacy:' || coalesce(entry->>'planId', '') || ':' || left(coalesce(entry->>'startDate', ''), 10) || ':' || idx::text
       end;
       -- Session ownership lives in package_booking_entries. Do not write
       -- bookedIds here; a wrong list would stick after a rebuy.

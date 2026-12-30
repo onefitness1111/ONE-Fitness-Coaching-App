@@ -15,7 +15,7 @@ import { serve } from "https://deno.land/std@0.190.0/http/server.ts";
 import Stripe from "https://esm.sh/stripe@17.4.0?target=deno";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { nextSlotHolder } from "../_shared/planEnrollments.ts";
-import { cancelOneMembership, membershipEntryKey } from "../_shared/membershipEntries.mjs";
+import { cancelOneMembership, membershipEntryKey, membershipEntryKeyMatches } from "../_shared/membershipEntries.mjs";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -69,7 +69,7 @@ serve(async (req) => {
     if (planId && planId !== clientRow?.membership_plan_id) {
       const enrollments: any[] = Array.isArray(clientRow?.plans) ? clientRow!.plans : [];
       const located = (typeof entryId === "string" && entryId)
-        ? enrollments.map((entry, index) => ({ entry, index })).find(({ entry, index }) => membershipEntryKey(entry, index) === entryId && entry?.status === "active")
+        ? enrollments.map((entry, index) => ({ entry, index })).find(({ entry, index }) => membershipEntryKeyMatches(entry, index, entryId) && entry?.status === "active")
         : enrollments.map((entry, index) => ({ entry, index })).find(({ entry }) => entry?.planId === planId && entry?.status === "active");
       const entry = located?.entry;
       const entryIndex = located?.index ?? -1;
@@ -201,7 +201,7 @@ serve(async (req) => {
     const endedPlanId = clientRow?.membership_plan_id ?? null;
     const indexed = enrollments.map((entry: any, index: number) => ({ entry, index }));
     const requested = typeof entryId === "string" && entryId
-      ? indexed.find(({ entry, index }) => membershipEntryKey(entry, index) === entryId)
+      ? indexed.find(({ entry, index }) => membershipEntryKeyMatches(entry, index, entryId))
       : null;
     const slotActive = indexed.filter(({ entry }) => entry?.planId === endedPlanId && entry?.status === "active");
     const slotChoice = slotActive.find(({ entry }) => entry?.primary === true) ?? slotActive[0];

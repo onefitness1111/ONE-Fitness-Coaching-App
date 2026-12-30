@@ -28,6 +28,7 @@ drop function if exists public.refresh_client_session_state(uuid);
 drop function if exists public.package_end_label(uuid, text);
 drop function if exists public.latest_plan_session_adjustment(uuid, text);
 drop function if exists public.dismiss_session_notice(text, date, text);
+drop function if exists public.dismiss_session_notice(text, date, text, text);
 
 drop table if exists public.session_alert_outbox;
 drop table if exists public.package_end_schedules;

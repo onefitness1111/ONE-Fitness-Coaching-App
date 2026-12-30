@@ -44,12 +44,12 @@ test("cancelling a monthly program leaves the training membership", () => {
 
 test("an older entry without an id can still be cancelled on its own", () => {
   const plans = [
-    { planId: "pkg", status: "active", startDate: "2026-12-10" },
+    { planId: "pkg", status: "active", startDate: "2026-12-10", paymentIntentId: "pi_old" },
     { planId: "pkg", status: "active", startDate: "2026-12-15", entryId: "dec15" },
   ];
   const key = membershipEntryKey(plans[0], 0);
-  assert.equal(key, "legacy:pkg:2026-12-10::0");
-  const cancelled = cancelOneMembership(plans, key);
+  assert.equal(key, "legacy:pkg:2026-12-10:0");
+  const cancelled = cancelOneMembership(plans, "legacy:pkg:2026-12-10:pi_old:0");
   assert.equal(cancelled.plans[0].status, "cancelled");
   assert.equal(cancelled.plans[1].status, "active");
   assert.equal(cancelled.plans[1].primary, true);

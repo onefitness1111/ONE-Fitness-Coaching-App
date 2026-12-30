@@ -840,13 +840,7 @@ begin
     cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
     join public.membership_plans mp on mp.id = e->>'planId'
     where c.profile_id = p_client
-      and (
-        public.package_entry_match_key(e, (ord - 1)::int) = p_entry_key
-        or (
-          nullif(e->>'entryId', '') is null
-          and p_entry_key = 'legacy:' || coalesce(e->>'planId', '') || ':' || coalesce(e->>'startDate', '') || ':' || coalesce(e->>'paymentIntentId', e->>'cashReceiptKey', '') || ':' || (ord - 1)::text
-        )
-      )
+      and public.package_entry_match_key(e, (ord - 1)::int) = p_entry_key
       and coalesce(mp.data->>'kind', '') = 'package'
   ) then
     raise exception 'Remaining sessions on a membership are saved with the plan.';
@@ -859,27 +853,18 @@ begin
   if plans is null then
     raise exception 'Client not found.';
   end if;
-  if to_regprocedure('public.session_entry_counts(uuid)') is not null then
-    execute 'select used from public.session_entry_counts($1) where entry_key = $2'
-      into used_n using p_client, p_entry_key;
-  else
-    select count(*) into used_n
-    from public.package_booking_entries a
-    join public.bookings b on b.id = a.booking_id
-    where a.client_id = p_client
-      and a.entry_key = p_entry_key
-      and b.cancelled_at is null
-      and b.attendance_status in ('checked-in', 'no-show');
+  if to_regprocedure('public.session_entry_counts(uuid)') is null then
+    raise exception 'Session counts are not installed.';
   end if;
-  used_n := coalesce(used_n, 0);
+  execute 'select used from public.session_entry_counts($1) where entry_key = $2'
+    into used_n using p_client, p_entry_key;
+  if used_n is null then
+    raise exception 'No session count for that purchase.';
+  end if;
   for elem in select value from jsonb_array_elements(plans)
   loop
     key := public.package_entry_match_key(elem, i);
-    if key = p_entry_key
-       or (
-         nullif(elem->>'entryId', '') is null
-         and p_entry_key = 'legacy:' || coalesce(elem->>'planId', '') || ':' || coalesce(elem->>'startDate', '') || ':' || coalesce(elem->>'paymentIntentId', elem->>'cashReceiptKey', '') || ':' || i::text
-       ) then
+    if key = p_entry_key then
       found_entry := true;
       if p_remaining is null then
         elem := elem - 'maxSessionsOverride' - 'maxSessionsOverrideMonth';
@@ -938,12 +923,24 @@ begin
      or jsonb_typeof(new.plans) <> 'array' or jsonb_typeof(old.plans) <> 'array' then
     return new;
   end if;
-  n := least(jsonb_array_length(old.plans), jsonb_array_length(new.plans));
-  for i in 0 .. n - 1 loop
-    old_elem := old.plans -> i;
+  for i in 0 .. jsonb_array_length(new.plans) - 1 loop
     new_elem := new.plans -> i;
-    if old_elem->>'planId' is distinct from new_elem->>'planId'
-       or coalesce(old_elem->>'entryId', '') is distinct from coalesce(new_elem->>'entryId', '') then
+    old_elem := null;
+    if nullif(new_elem->>'entryId', '') is not null then
+      select e into old_elem
+      from jsonb_array_elements(old.plans) e
+      where e->>'entryId' = new_elem->>'entryId'
+      limit 1;
+    else
+      select e into old_elem
+      from jsonb_array_elements(old.plans) e
+      where nullif(e->>'entryId', '') is null
+        and e->>'planId' is not distinct from new_elem->>'planId'
+        and coalesce(e->>'startDate', '') is not distinct from coalesce(new_elem->>'startDate', '')
+        and coalesce(e->>'paymentIntentId', e->>'cashReceiptKey', '') is not distinct from coalesce(new_elem->>'paymentIntentId', new_elem->>'cashReceiptKey', '')
+      limit 1;
+    end if;
+    if old_elem is null then
       continue;
     end if;
     if old_elem->>'maxSessionsOverride' is not distinct from new_elem->>'maxSessionsOverride'
@@ -977,7 +974,14 @@ create trigger guard_plan_session_override
 
 -- Live dismiss_package_renewal conflicts on the old notice key. Keep its
 -- body and point the conflict at the purchase-scoped key.
-create or replace function public.dismiss_package_renewal(p_plan text, p_start date, p_kind text)
+drop function if exists public.dismiss_package_renewal(text, date, text);
+
+create or replace function public.dismiss_package_renewal(
+  p_plan text,
+  p_start date,
+  p_kind text,
+  p_entry_key text default null
+)
 returns void
 language plpgsql
 security definer
@@ -1012,15 +1016,52 @@ begin
     end if;
   end if;
 
-  -- Dismiss the notice that is actually on the card, including one stored
-  -- under the purchase key. A blank key is only the old row shape.
+  -- One purchase only. A blank entry_key is a legacy notice and matches
+  -- only when this plan and start date belong to a single purchase.
   update public.client_notices
      set dismissed_at = now(),
          forfeited = client_notices.forfeited or lose
    where client_id = me
      and plan_id = p_plan
      and enrollment_start = p_start
-     and kind = p_kind;
+     and kind = p_kind
+     and (
+       (nullif(p_entry_key, '') is not null and entry_key = p_entry_key)
+       or (
+         entry_key = ''
+         and (
+           select count(*)
+           from public.clients c
+           cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
+           where c.profile_id = me
+             and e->>'planId' = p_plan
+             and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+         ) = 1
+       )
+       or (
+         nullif(p_entry_key, '') is null
+         and entry_key = coalesce((
+           select public.package_entry_match_key(e, (ord - 1)::int)
+           from public.clients c
+           cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
+           where c.profile_id = me
+             and e->>'planId' = p_plan
+             and coalesce(e->>'status', '') = 'active'
+             and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+           order by ord
+           limit 1
+         ), '')
+         and (
+           select count(*)
+           from public.clients c
+           cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
+           where c.profile_id = me
+             and e->>'planId' = p_plan
+             and coalesce(e->>'status', '') = 'active'
+             and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+         ) = 1
+       )
+     );
 
   if not found then
     insert into public.client_notices (
@@ -1030,7 +1071,7 @@ begin
       p_kind,
       p_plan,
       p_start,
-      coalesce((
+      coalesce(nullif(p_entry_key, ''), (
         select public.package_entry_match_key(e, (ord - 1)::int)
         from public.clients c
         cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
@@ -1052,6 +1093,9 @@ begin
   end if;
 end;
 $$;
+
+revoke all on function public.dismiss_package_renewal(text, date, text, text) from public, anon;
+grant execute on function public.dismiss_package_renewal(text, date, text, text) to authenticated, service_role;
 
 create or replace function public.session_entry_key(p_entry jsonb, p_index integer)
 returns text

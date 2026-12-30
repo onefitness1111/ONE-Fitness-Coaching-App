@@ -204,12 +204,7 @@ language sql
 immutable
 set search_path to 'public'
 as $$
-  select case
-    when nullif(btrim(coalesce(p_entry->>'entryId', '')), '') is not null
-      then btrim(p_entry->>'entryId')
-    else 'legacy:' || coalesce(p_entry->>'planId', '') || ':' || left(coalesce(p_entry->>'startDate', ''), 10)
-         || ':' || coalesce(p_index, 0)::text
-  end;
+  select public.package_entry_match_key(p_entry, p_index);
 $$;
 
 revoke all on function public.session_entry_key(jsonb, integer) from public, anon, authenticated;
@@ -1461,7 +1456,14 @@ $$;
 revoke all on function public.latest_plan_session_adjustment(uuid, text) from public, anon, authenticated;
 grant execute on function public.latest_plan_session_adjustment(uuid, text) to authenticated;
 
-create or replace function public.dismiss_session_notice(p_plan text, p_start date, p_kind text)
+drop function if exists public.dismiss_session_notice(text, date, text);
+
+create or replace function public.dismiss_session_notice(
+  p_plan text,
+  p_start date,
+  p_kind text,
+  p_entry_key text default null
+)
 returns void
 language plpgsql
 security definer
@@ -1482,12 +1484,38 @@ begin
      and plan_id = p_plan
      and enrollment_start = p_start
      and kind = p_kind
-     and dismissed_at is null;
+     and dismissed_at is null
+     and (
+       (nullif(p_entry_key, '') is not null and entry_key = p_entry_key)
+       or (
+         entry_key = ''
+         and (
+           select count(*)
+           from public.clients c
+           cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
+           where c.profile_id = me
+             and e->>'planId' = p_plan
+             and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+         ) = 1
+       )
+       or (
+         nullif(p_entry_key, '') is null
+         and (
+           select count(*)
+           from public.clients c
+           cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
+           where c.profile_id = me
+             and e->>'planId' = p_plan
+             and coalesce(e->>'status', '') = 'active'
+             and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+         ) = 1
+       )
+     );
 end;
 $$;
 
-revoke all on function public.dismiss_session_notice(text, date, text) from public, anon, authenticated;
-grant execute on function public.dismiss_session_notice(text, date, text) to authenticated;
+revoke all on function public.dismiss_session_notice(text, date, text, text) from public, anon, authenticated;
+grant execute on function public.dismiss_session_notice(text, date, text, text) to authenticated;
 
 do $$
 begin

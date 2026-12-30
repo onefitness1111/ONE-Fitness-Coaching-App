@@ -5,8 +5,17 @@
 export function membershipEntryKey(entry, index) {
   const id = String(entry?.entryId || "").trim();
   if (id) return id;
+  const start = String(entry?.startDate || "").slice(0, 10);
+  return `legacy:${entry?.planId || ""}:${start}:${index}`;
+}
+
+/// Installed apps still send the older key that includes the payment id.
+export function membershipEntryKeyMatches(entry, index, key) {
+  if (membershipEntryKey(entry, index) === key) return true;
+  if (String(entry?.entryId || "").trim()) return false;
   const payment = entry?.paymentIntentId || entry?.cashReceiptKey || "";
-  return `legacy:${entry?.planId || ""}:${entry?.startDate || ""}:${payment}:${index}`;
+  const previous = `legacy:${entry?.planId || ""}:${entry?.startDate || ""}:${payment}:${index}`;
+  return previous === key;
 }
 
 function activeEntries(plans) {
@@ -20,7 +29,7 @@ function activeEntries(plans) {
  */
 export function cancelOneMembership(plans, entryId, { cancelsAt } = {}) {
   const list = Array.isArray(plans) ? plans : [];
-  const index = list.findIndex((entry, i) => membershipEntryKey(entry, i) === entryId);
+  const index = list.findIndex((entry, i) => membershipEntryKeyMatches(entry, i, entryId));
   if (index < 0) return null;
   const removed = list[index];
   const scheduled = typeof cancelsAt === "string" && cancelsAt.length > 0;

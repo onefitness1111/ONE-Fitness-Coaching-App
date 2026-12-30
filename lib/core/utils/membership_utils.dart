@@ -269,7 +269,6 @@ Iterable<Booking> _planBookings(ClientInfo info, MembershipPlan plan, List<Booki
       if (stored == null) return false;
       for (final row in open) {
         if (membershipEntryKey(row.entry, row.index) == stored) return true;
-        if (stored == "legacy:${row.entry.planId}:${row.entry.startDate}:${row.index}") return true;
       }
       final parts = stored.split(":");
       if (parts.length >= 3 && parts.first == "legacy") {

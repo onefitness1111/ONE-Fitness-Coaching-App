@@ -488,6 +488,7 @@ class PaymentSheetService {
   static Future<(PaymentResult, String?)> purchasePackageRenewal({
     required String planId,
     required String enrollmentStart,
+    String entryKey = "",
     required String businessName,
     BillingAddress? billing,
     bool useStoredBilling = false,
@@ -500,6 +501,7 @@ class PaymentSheetService {
       intent = await SupabaseService.createPaymentIntent(
         planId: planId,
         renewalEnrollmentStart: enrollmentStart,
+        if (entryKey.isNotEmpty) renewalEntryKey: entryKey,
       );
     } catch (e) {
       return (PaymentResult.failed(e.toString().replaceFirst("Exception: ", "")), null);

@@ -5845,6 +5845,7 @@ class SupabaseService {
     /// Set when the client is renewing a package they already hold. The
     /// server reads the saved renewal offer and uses one idempotency key per package.
     String? renewalEnrollmentStart,
+    String? renewalEntryKey,
     /// Owner only: charge the full price on the first bill of a monthly
     /// membership instead of the prorated amount. Only sent when true, and
     /// the server refuses it from anyone but the owner.
@@ -5858,6 +5859,7 @@ class SupabaseService {
         if (priceOverrideCents != null) "priceOverrideCents": priceOverrideCents,
         if (accessExpiresAt != null) "accessExpiresAt": accessExpiresAt,
         if (renewalEnrollmentStart != null) "renewalEnrollmentStart": renewalEnrollmentStart,
+        if (renewalEntryKey != null && renewalEntryKey.isNotEmpty) "renewalEntryKey": renewalEntryKey,
         if (fullFirstCharge) "fullFirstCharge": true,
       });
 
@@ -5881,7 +5883,7 @@ class SupabaseService {
     try {
       final rows = await client
           .from("client_notices")
-          .select("kind, plan_id, enrollment_start, title, body")
+          .select("kind, plan_id, enrollment_start, entry_key, title, body")
           .inFilter("kind", ["package_used_up", "membership_used_up", "sessions_low"])
           .isFilter("dismissed_at", null);
       return rows.map((r) => Map<String, dynamic>.from(r)).toList();
@@ -5894,11 +5896,13 @@ class SupabaseService {
     required String planId,
     required String enrollmentStart,
     required String kind,
+    String? entryKey,
   }) =>
       client.rpc("dismiss_session_notice", params: {
         "p_plan": planId,
         "p_start": enrollmentStart,
         "p_kind": kind,
+        if (entryKey != null && entryKey.isNotEmpty) "p_entry_key": entryKey,
       });
 
   static Future<Map<String, String>> _packageEntriesFor(String clientId) async {
@@ -5982,11 +5986,13 @@ class SupabaseService {
     required String planId,
     required String enrollmentStart,
     required String kind,
+    String? entryKey,
   }) =>
       client.rpc("dismiss_package_renewal", params: {
         "p_plan": planId,
         "p_start": enrollmentStart,
         "p_kind": kind,
+        if (entryKey != null && entryKey.isNotEmpty) "p_entry_key": entryKey,
       });
 
   /// One confirmation after the payment sheet succeeds. Safe to call twice.
