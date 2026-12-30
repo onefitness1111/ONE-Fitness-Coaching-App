@@ -29,7 +29,7 @@ struct TipOverlay: View {
                 tipButtons
             }
             .padding(8)
-            .padding(.trailing, tip.usesCrownDemo ? 36 : 0)
+            .padding(.trailing, tip.usesCrownDemo ? 42 : 0)
             .background(WatchTheme.card)
             .overlay(
                 RoundedRectangle(cornerRadius: 12)
@@ -38,8 +38,8 @@ struct TipOverlay: View {
             .padding(.horizontal, 4)
             if tip.usesCrownDemo {
                 CrownDemoArt(reduceMotion: reduceMotion)
-                    .padding(.top, 22)
-                    .padding(.trailing, 1)
+                    .padding(.top, 24)
+                    .padding(.trailing, 8)
                     .accessibilityHidden(true)
             }
         }

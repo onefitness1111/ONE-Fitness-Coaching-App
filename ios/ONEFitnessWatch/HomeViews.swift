@@ -5,10 +5,10 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 if let label = store.bannerLabel { SampleBanner(label: label) }
                 Text("ONE Fitness")
-                    .font(WatchTheme.display(20))
+                    .font(WatchTheme.display(18))
                     .foregroundStyle(WatchTheme.txt)
                 Text("Coaching App")
                     .font(WatchTheme.body(11))
@@ -25,7 +25,7 @@ struct HomeView: View {
                         .font(WatchTheme.title(12))
                         .foregroundStyle(WatchTheme.txt)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
+                        .padding(.vertical, 5)
                         .overlay(
                             RoundedRectangle(cornerRadius: 10)
                                 .stroke(WatchTheme.line, lineWidth: 1)
@@ -39,7 +39,7 @@ struct HomeView: View {
                         .font(WatchTheme.title(12))
                         .foregroundStyle(WatchTheme.txt)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 7)
+                        .padding(.vertical, 5)
                         .overlay(
                             RoundedRectangle(cornerRadius: 10)
                                 .stroke(WatchTheme.line, lineWidth: 1)

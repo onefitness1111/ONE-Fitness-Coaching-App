@@ -640,6 +640,9 @@ final class WatchSessionStore: ObservableObject {
         case "unilateral-other":
             startUnilateral(program: program)
             fillDraftFromPlaceholders()
+            if engine.currentDraft().weightLbs == nil {
+                engine.editWeightLbs(10)
+            }
             _ = engine.logSet()
         case "rest":
             start(program: program, day: day)
@@ -753,7 +756,8 @@ final class WatchSessionStore: ObservableObject {
         case "boxing":
             if let boxingDay = program.programDays.first(where: { $0.boxing != nil }) {
                 start(program: program, day: boxingDay)
-                startBoxingTimer()
+                boxingSecondsLeft = boxingDay.boxing?.roundSeconds
+                boxingPhase = "idle"
             } else {
                 start(program: program, day: day)
             }
