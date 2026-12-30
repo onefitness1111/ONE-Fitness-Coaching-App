@@ -46,6 +46,7 @@
 		A10F17E55A7C400300000018 /* AccountVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000018 /* AccountVault.swift */; };
 		A10F17E55A7C400300000019 /* LiveReconcile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000019 /* LiveReconcile.swift */; };
 		A10F17E55A7C40030000001A /* BoxingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001A /* BoxingSession.swift */; };
+		A10F17E55A7C40030000001B /* WatchSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001B /* WatchSyncCoordinator.swift */; };
 		A10F17E55A7C400500000001 /* Montserrat-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */; };
 		A10F17E55A7C400500000002 /* Montserrat-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */; };
 		A10F17E55A7C400500000003 /* Montserrat-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000003 /* Montserrat-SemiBold.ttf */; };
@@ -159,6 +160,7 @@
 		A10F17E55A7C400200000018 /* AccountVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AccountVault.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/AccountVault.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000019 /* LiveReconcile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiveReconcile.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/LiveReconcile.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C40020000001A /* BoxingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BoxingSession.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/BoxingSession.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001B /* WatchSyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchSyncCoordinator.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/WatchSyncCoordinator.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C40020000000F /* TipOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipOverlay.swift; path = ONEFitnessWatch/TipOverlay.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Regular.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Regular.ttf; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Medium.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Medium.ttf; sourceTree = SOURCE_ROOT; };
@@ -315,6 +317,7 @@
 				A10F17E55A7C400200000018 /* AccountVault.swift */,
 				A10F17E55A7C400200000019 /* LiveReconcile.swift */,
 				A10F17E55A7C40020000001A /* BoxingSession.swift */,
+				A10F17E55A7C40020000001B /* WatchSyncCoordinator.swift */,
 			);
 			name = ONEFitnessWorkoutKit;
 			sourceTree = "<group>";
@@ -628,6 +631,7 @@
 				A10F17E55A7C400300000018 /* AccountVault.swift in Sources */,
 				A10F17E55A7C400300000019 /* LiveReconcile.swift in Sources */,
 				A10F17E55A7C40030000001A /* BoxingSession.swift in Sources */,
+				A10F17E55A7C40030000001B /* WatchSyncCoordinator.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

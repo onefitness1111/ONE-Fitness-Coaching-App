@@ -48,10 +48,13 @@ final class WatchSessionStore: ObservableObject {
     @Published var offline = false
     @Published var handoffFromPhone = false
     private var pendingStart: (String, String, String)?
-    private var outbox = OutboxQueue()
+    private let sync = WatchSyncCoordinator()
+    private var outbox: OutboxQueue {
+        get { sync.queue }
+        set { sync.queue = newValue }
+    }
     private var livePoll: Timer?
     private let vault = AccountVault(storage: UserDefaultsStorage())
-    private let flusher = OutboxFlusher()
     private var authGeneration = 0
     private var pathMonitor: NWPathMonitor?
     private var boxingSession: BoxingSession?
@@ -274,9 +277,9 @@ final class WatchSessionStore: ObservableObject {
             history.insert(entry, at: 0)
             persistPrograms()
             HealthWorkoutController.shared.end(attemptId: engine.attempt?.id ?? "")
-            outbox.clientId = clientId
-            outbox.ops = engine.pendingOps
-            outbox.enqueueFinish(entry)
+            sync.bind(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
+            sync.enqueuePending(engine.pendingOps)
+            sync.enqueueFinish(entry)
             persist()
             flushOutbox()
             haptic(.success)
@@ -564,7 +567,8 @@ final class WatchSessionStore: ObservableObject {
         engine.focusDisplayedExercise()
     }
 
-    func applyRemoteStart(programId: String, dayId: String, attemptId: String) {
+    func applyRemoteStart(programId: String, dayId: String, attemptId: String, senderClientId: String) {
+        guard WatchSyncCoordinator.acceptMessage(senderClientId: senderClientId, currentClientId: clientId) else { return }
         guard let program = programs.first(where: { $0.id == programId }),
               let day = program.programDays.first(where: { $0.id == dayId }) else {
             pendingStart = (programId, dayId, attemptId)
@@ -580,7 +584,8 @@ final class WatchSessionStore: ObservableObject {
         Task { await pullLiveSets(jump: true) }
     }
 
-    func applyRemoteFinish(attemptId: String) {
+    func applyRemoteFinish(attemptId: String, senderClientId: String = "") {
+        guard WatchSyncCoordinator.acceptMessage(senderClientId: senderClientId, currentClientId: clientId) else { return }
         guard engine.attempt?.id == attemptId else { return }
         guard engine.phase == .active || engine.phase == .paused || engine.phase == .finishing else { return }
         _ = engine.finish(early: true, heartRate: heartRate, calories: calories)
@@ -590,7 +595,7 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func applyAuth(clientId: String, accessToken: String, prefs: WeightLoggingPrefs? = nil) {
-        guard !clientId.isEmpty, !accessToken.isEmpty else { return }
+        guard WatchSyncCoordinator.acceptAuth(clientId: clientId, accessToken: accessToken, serverUserId: nil) else { return }
         let sameAccount = signedIn && self.clientId == clientId
         if !self.clientId.isEmpty, self.clientId != clientId {
             persist()
@@ -622,7 +627,7 @@ final class WatchSessionStore: ObservableObject {
             guard self.authGeneration == generation, self.clientId == clientId else { return }
             if let pending = pendingStart {
                 pendingStart = nil
-                applyRemoteStart(programId: pending.0, dayId: pending.1, attemptId: pending.2)
+                applyRemoteStart(programId: pending.0, dayId: pending.1, attemptId: pending.2, senderClientId: clientId)
             }
             flushOutbox()
         }
@@ -666,6 +671,7 @@ final class WatchSessionStore: ObservableObject {
               let program = engine.program,
               !clientId.isEmpty else { return }
         do {
+            let started = WatchAccount(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
             let rows = try await BackendClient.shared.loadLiveSets(
                 clientId: clientId,
                 dayId: day.id,
@@ -673,6 +679,8 @@ final class WatchSessionStore: ObservableObject {
                 date: engine.logDate,
                 accessToken: token
             )
+            let current = WatchAccount(clientId: self.clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
+            guard WatchSyncCoordinator.acceptAsyncResult(started: started, current: current) else { return }
             let editing = editingField
             for raw in rows {
                 guard let row = LiveSetRow.parse(raw) else { continue }
@@ -713,8 +721,38 @@ final class WatchSessionStore: ObservableObject {
     func refreshFromBackendIfPossible() async {
         guard !sampleData else { return }
         guard let token = KeychainStore.read(account: "access"), !clientId.isEmpty else { return }
+        let startedGeneration = authGeneration
+        let startedAccount = clientId
         do {
+            let serverId: String
+            do {
+                serverId = try await BackendClient.shared.verifiedUserId(accessToken: token)
+            } catch let failure as BackendFailure where failure.outcome == .unauthorized || failure.outcome == .forbidden {
+                guard self.authGeneration == startedGeneration, self.clientId == startedAccount else { return }
+                clearSession()
+                return
+            } catch {
+                // Offline or a transient error keeps the local workout.
+                syncStatus = engine.pendingOps.isEmpty ? .savedLocally : .pendingSync
+                return
+            }
+            guard self.authGeneration == startedGeneration, self.clientId == startedAccount else { return }
+            let check = WatchSyncCoordinator.identityResult(
+                clientId: clientId,
+                accessToken: token,
+                serverUserId: serverId,
+                transportFailed: false,
+                authRejected: false
+            )
+            guard check == .accepted else {
+                guard self.authGeneration == startedGeneration, self.clientId == startedAccount else { return }
+                clearSession()
+                return
+            }
+            let generation = authGeneration
+            let account = clientId
             let payload = try await BackendClient.shared.loadClient(clientId: clientId, accessToken: token)
+            guard self.authGeneration == generation, self.clientId == account else { return }
             programs = payload.programs
             history = payload.logs
             persistPrograms()
@@ -725,8 +763,8 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func flushOutbox() {
-        outbox.clientId = clientId
-        for op in engine.pendingOps { outbox.enqueue(op) }
+        sync.bind(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
+        sync.enqueuePending(engine.pendingOps)
         guard !outbox.isEmpty else {
             syncStatus = engine.pendingOps.isEmpty ? .savedLocally : .pendingSync
             return
@@ -735,17 +773,18 @@ final class WatchSessionStore: ObservableObject {
         persist()
         Task {
             guard signedIn, let token = KeychainStore.read(account: "access") else { return }
-            let account = clientId
             let generation = authGeneration
-            let snapshot = outbox
-            let (next, report) = await flusher.flush(
-                queue: snapshot,
+            let account = clientId
+            let attempt = engine.attempt?.id ?? ""
+            await BackendClient.shared.refreshCapability(accessToken: token)
+            guard self.authGeneration == generation, self.clientId == account else { return }
+            let report = await sync.flush(
                 accessToken: token,
                 backend: BackendClient.shared,
-                includeAttempt: true
+                includeAttempt: BackendClient.shared.migrationApplied
             )
-            guard self.clientId == account, self.authGeneration == generation else { return }
-            outbox = next
+            guard self.authGeneration == generation, self.clientId == account else { return }
+            if !attempt.isEmpty, self.engine.attempt?.id != attempt { return }
             engine.markSynced(sent: report.sentOps)
             for id in report.sentFinishes {
                 WatchConnectivityBridge.shared.sendFinish(attemptId: id)

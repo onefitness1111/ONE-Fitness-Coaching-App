@@ -10,7 +10,7 @@ class WatchBridge {
 
   static Future<void> clearWatchSession() async {}
 
-  static Future<void> finishWorkout({required String attemptId}) async {}
+  static Future<void> finishWorkout({required String attemptId, required String clientId}) async {}
 
   static void listenForWatchEvents() {}
 

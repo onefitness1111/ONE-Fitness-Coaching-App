@@ -26,7 +26,6 @@ import "../utils/chat_channels.dart";
 import "../utils/merge_token_utils.dart";
 import "../utils/open_spots.dart";
 import "../utils/sms_delivery.dart";
-import "../watch/watch_log_merge.dart";
 import "../../data/models/activity_entry.dart";
 import "../../data/models/availability_block.dart";
 import "../../data/models/live_session.dart";
@@ -3912,56 +3911,25 @@ class SupabaseService {
   /// Adds or replaces one workout without rewriting the rest of the client's
   /// record, so two saves at once cannot wipe each other out.
   static Future<void> appendWorkoutLog(String profileId, WorkoutLogEntry entry) async {
-    var toSave = entry;
-    // Before the migration, append replaces the whole log. Merge on the
-    // phone first so a watch-shared save cannot erase the other device.
-    if (entry.watchShared) {
-      // A failed read must not fall through to a replace that drops the
-      // watch log. The logger keeps the draft and the save can be retried.
-      final current = await loadClientRecord(profileId);
-      for (final log in current.workoutLogs) {
-        if (log.id == entry.id) {
-          toSave = mergeWatchLogs(log, entry);
-          break;
-        }
-      }
-    }
     try {
-      final payload = _workoutLogToJson(toSave);
-      // The finish flag is only a merge signal. It is not stored on the log.
-      if (entry.watchShared) payload["watchShared"] = true;
-      await client.rpc("append_workout_log", params: {
-        "p_client": profileId,
-        "p_entry": payload,
-      });
-    } catch (_) {
-      final current = await loadClientRecord(profileId);
-      var saved = toSave;
+      final payload = _workoutLogToJson(entry);
       if (entry.watchShared) {
-        for (final log in current.workoutLogs) {
-          if (log.id == toSave.id) {
-            saved = mergeWatchLogs(log, toSave);
-            break;
-          }
-        }
+        payload["watchShared"] = true;
+        await client.rpc("append_watch_workout_log", params: {
+          "p_client": profileId,
+          "p_entry": payload,
+        });
+      } else {
+        await client.rpc("append_workout_log", params: {
+          "p_client": profileId,
+          "p_entry": payload,
+        });
       }
-      final stored = WorkoutLogEntry(
-        id: saved.id,
-        date: saved.date,
-        programId: saved.programId,
-        programName: saved.programName,
-        dayId: saved.dayId,
-        dayTitle: saved.dayTitle,
-        exercises: saved.exercises,
-        loggedAt: saved.loggedAt,
-        loggedBy: saved.loggedBy,
-        loggedByName: saved.loggedByName,
-        coachComment: saved.coachComment,
-        coachCommentAt: saved.coachCommentAt,
-        swaps: saved.swaps,
-        durationMin: saved.durationMin,
-      );
-      final next = [...current.workoutLogs.where((l) => l.id != toSave.id), stored];
+    } catch (_) {
+      // A watch-shared finish must not fall back to a replacing write.
+      if (entry.watchShared) rethrow;
+      final current = await loadClientRecord(profileId);
+      final next = [...current.workoutLogs.where((l) => l.id != entry.id), entry];
       await updateClientWorkoutLogs(profileId, next);
     }
     // A client log counts for Progress Tracker and clears a quiet streak

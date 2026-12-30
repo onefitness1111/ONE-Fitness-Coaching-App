@@ -21,6 +21,7 @@ public final class SessionEngine: @unchecked Sendable {
     public private(set) var syncStatus: SyncStatus = .savedLocally
     public private(set) var pendingOps: [OutboxOp] = []
     private var remoteStamps: [String: Date] = [:]
+    private var localStamps: [String: Date] = [:]
     public private(set) var healthKitSavedAttemptIds: Set<String> = []
     public private(set) var finishedEntry: WorkoutLogEntry?
     public private(set) var crownPreviewPartner: Bool = false
@@ -95,6 +96,7 @@ public final class SessionEngine: @unchecked Sendable {
         self.phase = .active
         self.syncStatus = .savedLocally
         self.remoteStamps = [:]
+        self.localStamps = [:]
         self.exerciseIndex = WorkoutRules.firstUnfinishedExerciseIndex(exercises: day.exercises, logged: logged)
         openCurrentExerciseAtNextUnfinishedSet()
     }
@@ -128,6 +130,8 @@ public final class SessionEngine: @unchecked Sendable {
         restTotal = snapshot.restTotal
         restRunning = snapshot.restRunning
         pendingOps = snapshot.pendingOps
+        remoteStamps = snapshot.remoteStamps ?? [:]
+        localStamps = snapshot.localStamps ?? [:]
         healthKitSavedAttemptIds = Set(snapshot.healthKitSavedAttemptIds)
         phase = snapshot.phase == .idle ? .active : snapshot.phase
         logDate = snapshot.logDate
@@ -154,6 +158,8 @@ public final class SessionEngine: @unchecked Sendable {
             restTotal: restTotal,
             restRunning: restRunning,
             pendingOps: pendingOps,
+            remoteStamps: remoteStamps,
+            localStamps: localStamps,
             healthKitSavedAttemptIds: Array(healthKitSavedAttemptIds),
             phase: phase,
             logDate: logDate,
@@ -357,6 +363,10 @@ public final class SessionEngine: @unchecked Sendable {
             logged[undo.exerciseId]?[undo.setNum] = nil
         }
         if let exercise = exercises.first(where: { $0.id == undo.exerciseId }), let attempt {
+            localStamps["\(exercise.id)|\(undo.setNum)|reps"] = now
+            localStamps["\(exercise.id)|\(undo.setNum)|weight"] = now
+            localStamps["\(exercise.id)|\(undo.setNum)|time"] = now
+            localStamps["\(exercise.id)|\(undo.setNum)|distance"] = now
             let restored = undo.previous
             pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
                 clientId: clientId,
@@ -509,6 +519,7 @@ public final class SessionEngine: @unchecked Sendable {
     ) {
         let stampKey = "\(exerciseId)|\(setNum)|\(field)"
         if let previous = remoteStamps[stampKey], at <= previous { return }
+        if let local = localStamps[stampKey], at <= local { return }
         remoteStamps[stampKey] = at
         var sets = logged[exerciseId] ?? [:]
         var set = sets[setNum] ?? LoggedSet(setNum: setNum)
@@ -766,6 +777,10 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     private func enqueue(exercise: ExercisePrescription, set: LoggedSet, attempt: WorkoutAttempt, now: Date) {
+        localStamps["\(exercise.id)|\(set.setNum)|reps"] = now
+        localStamps["\(exercise.id)|\(set.setNum)|weight"] = now
+        localStamps["\(exercise.id)|\(set.setNum)|time"] = now
+        localStamps["\(exercise.id)|\(set.setNum)|distance"] = now
         if let reps = set.completedReps {
             pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
                 clientId: clientId,
@@ -903,6 +918,8 @@ public struct SessionSnapshot: Codable, Sendable {
     public var restTotal: Int?
     public var restRunning: Bool
     public var pendingOps: [OutboxOp]
+    public var remoteStamps: [String: Date]?
+    public var localStamps: [String: Date]?
     public var healthKitSavedAttemptIds: [String]
     public var phase: WorkoutPhase
     public var logDate: String

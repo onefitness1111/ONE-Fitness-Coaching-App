@@ -14,7 +14,11 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
 
     func sendFinish(attemptId: String) {
         guard WCSession.default.activationState == .activated else { return }
-        let payload: [String: Any] = ["type": "finish", "attemptId": attemptId]
+        let payload: [String: Any] = [
+            "type": "finish",
+            "attemptId": attemptId,
+            "clientId": store?.clientId ?? "",
+        ]
         try? WCSession.default.updateApplicationContext(payload)
         if WCSession.default.isReachable {
             WCSession.default.sendMessage(payload, replyHandler: nil, errorHandler: nil)
@@ -79,12 +83,16 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
             } else if type == "signOut" {
                 store.clearSession()
             } else if type == "finish" {
-                store.applyRemoteFinish(attemptId: message["attemptId"] as? String ?? "")
+                store.applyRemoteFinish(
+                    attemptId: message["attemptId"] as? String ?? "",
+                    senderClientId: message["clientId"] as? String ?? ""
+                )
             } else if type == "start" {
                 store.applyRemoteStart(
                     programId: message["programId"] as? String ?? "",
                     dayId: message["dayId"] as? String ?? "",
-                    attemptId: message["attemptId"] as? String ?? UUID().uuidString
+                    attemptId: message["attemptId"] as? String ?? UUID().uuidString,
+                    senderClientId: message["clientId"] as? String ?? ""
                 )
             } else if type == "programs",
                       let data = message["programs"] as? Data,

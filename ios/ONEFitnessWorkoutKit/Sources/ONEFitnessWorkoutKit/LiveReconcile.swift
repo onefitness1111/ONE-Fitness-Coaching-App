@@ -77,7 +77,8 @@ public enum LiveReconcile {
     public static func belongsToAttempt(_ row: LiveSetRow, attemptId: String?, migrationApplied: Bool) -> Bool {
         guard let attemptId, !attemptId.isEmpty else { return row.attemptId == nil || row.attemptId?.isEmpty == true }
         if migrationApplied {
-            return row.attemptId == attemptId
+            // A coach set logged before the watch attempt opened has no attempt id.
+            return row.attemptId == attemptId || row.attemptId == nil || row.attemptId?.isEmpty == true
         }
         // Before the migration every row is shared by client/date/day/set.
         return row.attemptId == nil || row.attemptId == attemptId

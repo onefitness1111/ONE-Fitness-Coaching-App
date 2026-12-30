@@ -6,6 +6,7 @@ import "package:supabase_flutter/supabase_flutter.dart";
 import "package:uuid/uuid.dart";
 import "../supabase/supabase_service.dart";
 import "current_live_day.dart";
+import "../watch/watch_sync_capability.dart";
 
 /// One set's live values. Reps and weight each carry the time they were last
 /// changed, so the two fields merge independently and the newest edit wins.
@@ -177,7 +178,8 @@ class LiveLogOutbox {
       if (op["text"] != null) params["p_text"] = op["text"];
       try {
         if (attempt.isNotEmpty) {
-          final row = await c.rpc("upsert_live_set_v2", params: params).timeout(const Duration(seconds: 15));
+          params["p_cleared"] = op["value"] == null && (op["text"] == null || op["text"].toString().isEmpty);
+          final row = await c.rpc("upsert_watch_live_set", params: params).timeout(const Duration(seconds: 15));
           LiveLogOutbox.lastAuthoritative = row;
         } else {
           await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
@@ -247,6 +249,7 @@ class LiveLogController {
   /// Empty unless a paired watch is sharing this attempt. No-watch phones
   /// keep the current live-set key.
   final String attemptId;
+  String sharedAttempt = "";
 
   final Map<String, LiveSetValue> sets = {};
   final List<LiveNote> notes = [];
@@ -270,6 +273,25 @@ class LiveLogController {
 
   Future<void> start() async {
     await LiveLogOutbox.init();
+    sharedAttempt = attemptId;
+    await WatchSyncCapability.loadCache();
+    // Do not probe on ordinary live logging. Only look up an open watch
+    // attempt after the capability check has already succeeded.
+    final me = SupabaseService.currentUser?.id ?? "";
+    final coachView = me.isNotEmpty && me != clientId;
+    if (sharedAttempt.isEmpty && (WatchSyncCapability.cached == true || coachView)) {
+      if (coachView) await WatchSyncCapability.probe();
+      if (WatchSyncCapability.cached == true) {
+        try {
+          final found = await SupabaseService.client.rpc("watch_open_attempt", params: {
+            "p_client": clientId,
+            "p_date": date,
+            "p_day": dayId,
+          });
+          sharedAttempt = (found ?? "").toString();
+        } catch (_) {}
+      }
+    }
     await _reload();
     // A widget test, or a cold start before SupabaseService.initialize, has
     // no client. Subscribing from this unawaited future would throw, and
@@ -314,6 +336,24 @@ class LiveLogController {
       var rowQuery = c.from("live_set_logs").select().eq("client_id", clientId).eq("log_date", date).eq("day_id", dayId);
       if (programId.isNotEmpty) rowQuery = rowQuery.eq("program_id", programId);
       final rows = await rowQuery;
+      if (sharedAttempt.isEmpty && WatchSyncCapability.cached == true) {
+        try {
+          final found = await c.rpc("watch_open_attempt", params: {
+            "p_client": clientId,
+            "p_date": date,
+            "p_day": dayId,
+          });
+          sharedAttempt = (found ?? "").toString();
+        } catch (_) {}
+      }
+      if (sharedAttempt.isNotEmpty) {
+        try {
+          final shared = await c.from("watch_live_sets").select().eq("client_id", clientId).eq("log_date", date).eq("day_id", dayId).eq("attempt_id", sharedAttempt);
+          for (final r in shared) {
+            _applyRow(Map<String, dynamic>.from(r as Map));
+          }
+        } catch (_) {}
+      }
       final noteRows = await c.from("live_log_notes").select().eq("client_id", clientId).eq("log_date", date).eq("day_id", dayId).order("created_at");
       if (_disposed) return;
       for (final r in rows) {
@@ -337,7 +377,8 @@ class LiveLogController {
 
   void _applyRow(Map<String, dynamic> r) {
     final rowAttempt = (r["attempt_id"] ?? "").toString();
-    if (attemptId.isNotEmpty && rowAttempt.isNotEmpty && rowAttempt != attemptId) return;
+    final expected = sharedAttempt.isNotEmpty ? sharedAttempt : attemptId;
+    if (expected.isNotEmpty && rowAttempt.isNotEmpty && rowAttempt != expected) return;
     // Before the migration every row is legacy, so an empty attempt still
     // belongs to this day. A different non-empty attempt is another workout.
     final k = key(r["exercise_name"].toString(), (r["set_num"] as num).toInt());
@@ -393,11 +434,11 @@ class LiveLogController {
       cur.weight = (value as num?)?.toDouble();
       cur.weightAt = now;
     } else if (field == "time") {
-      if (attemptId.isEmpty) return;
+      if (sharedAttempt.isEmpty && attemptId.isEmpty) return;
       cur.time = value?.toString();
       cur.timeAt = now;
     } else if (field == "distance") {
-      if (attemptId.isEmpty) return;
+      if (sharedAttempt.isEmpty && attemptId.isEmpty) return;
       cur.distance = value?.toString();
       cur.distanceAt = now;
     }
@@ -415,7 +456,7 @@ class LiveLogController {
       "value": textField ? null : value,
       if (textField) "text": value,
       "at": now.toIso8601String(),
-      if (attemptId.isNotEmpty) "attempt": attemptId,
+      if (sharedAttempt.isNotEmpty || attemptId.isNotEmpty) "attempt": sharedAttempt.isNotEmpty ? sharedAttempt : attemptId,
     }));
   }
 

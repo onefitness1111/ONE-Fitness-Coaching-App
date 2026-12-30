@@ -34,10 +34,10 @@ class WatchBridge {
     } catch (_) {}
   }
 
-  static Future<void> finishWorkout({required String attemptId}) async {
+  static Future<void> finishWorkout({required String attemptId, required String clientId}) async {
     if (!_ios) return;
     try {
-      await _channel.invokeMethod<void>("finishWorkout", {"attemptId": attemptId});
+      await _channel.invokeMethod<void>("finishWorkout", {"attemptId": attemptId, "clientId": clientId});
     } catch (_) {}
   }
 

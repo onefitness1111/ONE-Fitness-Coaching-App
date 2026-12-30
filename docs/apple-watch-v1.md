@@ -103,9 +103,9 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 ## Audit rollout
 
 1. Merge only after owner review. Merging does not apply `supabase/unapplied/watch-sync/apply.sql`.
-2. Until that file is applied, the watch calls the current `upsert_live_set` arguments when the new arguments are rejected. Two workouts on the same day can still share a live row, and a second finish still replaces the whole log with the same id.
-3. After the owner applies the migration on staging, confirm an old app can still save a set and a workout, then apply live only with approval.
-4. Rollback is `supabase/unapplied/watch-sync/rollback.sql`. It keeps the newest live row for each old key, because the old unique key cannot hold two attempts.
+2. Until that file is applied, ordinary phone and coach saves keep calling `upsert_live_set` and `append_workout_log`. The phone does not probe the new functions during ordinary live logging. Watch sharing stays off until `watch_sync_capability` succeeds, and that answer is cached. Two workouts on the same day can still share a live row, and a second finish still replaces the whole log with the same id.
+3. After the owner applies the migration on staging, confirm an old app can still save a set and a workout, then apply live only with approval. A coach log started before the watch attempt, or a watch attempt started before the coach log, is copied onto the shared attempt so both sides end on the same sets.
+4. Rollback is `supabase/unapplied/watch-sync/rollback.sql`. It drops only the additive watch tables and functions. It does not delete or rewrite legacy `live_set_logs` or `client_records` rows.
 5. Sign-out leaves unsynced workouts on the watch, bound to that client id. They are not shown or uploaded for another account. The same client can sync them after signing back in.
 5a. The phone sends a watch token only after the account is confirmed as that signed-in client. A default or still-loading role does not send a token. A confirmed coach or owner clears the watch. Once a real client role loads, that client is authorized.
 6. The watch token is the phone access token. When it expires, local workouts stay until the phone reconnects. The refresh token is never copied.

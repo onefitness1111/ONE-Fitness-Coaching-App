@@ -94,9 +94,11 @@ DateTime? _at(String? raw) => raw == null || raw.isEmpty ? null : DateTime.tryPa
 
 LoggedSet _mergeSet(LoggedSet? older, LoggedSet newer) {
   if (older == null) return newer;
-  if (_blank(newer)) return older;
   final oldAt = _at(older.setLoggedAt);
   final newAt = _at(newer.setLoggedAt);
+  // A blank set with no stamp was not edited. A blank set with a newer stamp
+  // is an intentional clear.
+  if (_blank(newer) && newAt == null) return older;
   if (newAt != null && (oldAt == null || !newAt.isBefore(oldAt))) return newer;
   if (oldAt != null && (newAt == null || oldAt.isAfter(newAt))) {
     return LoggedSet(

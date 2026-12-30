@@ -14,6 +14,7 @@ import "../../core/live_log/live_log_store.dart";
 import "../../core/live_log/workout_attempt.dart";
 import "../../core/watch/watch_bridge.dart";
 import "../../core/watch/watch_handoff.dart";
+import "../../core/watch/watch_sync_capability.dart";
 import "../../core/live_log/current_live_day.dart";
 import "../../core/motion/motion.dart";
 import "../../core/motion/pr_bus.dart";
@@ -633,14 +634,14 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
                 : ((matches.first.exerciseId != null && matches.first.exerciseId!.isNotEmpty)
                     ? matches.first.exerciseId!
                     : matches.first.id));
-        if (v.reps != null && v.repsAt != null) {
+        if (v.repsAt != null) {
           store.remember(
             sessionId: widget.sessionId,
             clientId: widget.client.id,
             exerciseId: exerciseId,
             setIndex: setNum,
             field: "reps",
-            raw: "${v.reps}",
+            raw: v.reps == null ? "" : "${v.reps}",
             at: v.repsAt!,
             programId: _currentProgram()?.id ?? "",
             dayId: _dayId ?? "",
@@ -675,9 +676,11 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
             attemptId: _attemptId,
           );
         }
-        if (v.weight != null && v.weightAt != null) {
+        if (v.weightAt != null) {
           weights.add((name, setNum, v.weight));
-          final whole = v.weight! % 1 == 0 ? v.weight!.toInt().toString() : v.weight!.toString();
+          final whole = v.weight == null
+              ? ""
+              : (v.weight! % 1 == 0 ? v.weight!.toInt().toString() : v.weight!.toString());
           store.remember(
             sessionId: widget.sessionId,
             clientId: widget.client.id,
@@ -788,6 +791,26 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
         if (n == 1 && distance != null && distance.isNotEmpty) draft.distance = distance;
         _sessionData["${ex.name}__$n"] = draft;
         _sessionData["${exerciseId}__$n"] = draft;
+        DateTime? newest;
+        for (final field in const ["reps", "weight", "time", "distance"]) {
+          final at = store.stamp(
+            sessionId: widget.sessionId,
+            clientId: widget.client.id,
+            exerciseId: exerciseId,
+            setIndex: field == "time" || field == "distance" ? 1 : n,
+            field: field,
+            programId: _currentProgram()?.id ?? "",
+            dayId: day.id,
+            attemptId: _attemptId,
+          );
+          if (at != null && (newest == null || at.isAfter(newest))) newest = at;
+        }
+        if (newest != null) {
+          final stamp = newest.toUtc().toIso8601String();
+          _setLoggedAt["${ex.id}__$n"] = stamp;
+          _setLoggedAt["${exerciseId}__$n"] = stamp;
+          _setLoggedAt["${ex.name}__$n"] = stamp;
+        }
       }
     }
   }
@@ -1226,15 +1249,20 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       sessionId: widget.sessionId,
     );
     _attemptId = attempt.id;
-    if (widget.loggedBy == "client") {
+    if (widget.loggedBy == "client" &&
+        widget.client.id.isNotEmpty &&
+        widget.client.id == SupabaseService.currentUser?.id) {
       final day = prog.programDays.where((d) => d.id == dayId);
-      unawaited(WatchBridge.startWorkout(
-        clientId: widget.client.id,
-        programId: prog.id,
-        dayId: dayId,
-        attemptId: attempt.id,
-        activityType: day.isNotEmpty && day.first.isBoxingDay ? "boxing" : "strength",
-      ));
+      unawaited(() async {
+        if (!await WatchBridge.isWatchAvailable()) return;
+        await WatchSyncCapability.whenReady(() => WatchBridge.startWorkout(
+          clientId: widget.client.id,
+          programId: prog.id,
+          dayId: dayId,
+          attemptId: attempt.id,
+          activityType: day.isNotEmpty && day.first.isBoxingDay ? "boxing" : "strength",
+        ));
+      }());
     }
   }
 
@@ -1786,7 +1814,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     // The workout is done — it stops showing as "working out now".
     unawaited(LiveActivity.end(widget.client.id, isoToday(), dayId: day.id));
     if (widget.loggedBy == "client" && _attemptId.isNotEmpty) {
-      unawaited(WatchBridge.finishWorkout(attemptId: _attemptId));
+      unawaited(WatchBridge.finishWorkout(attemptId: _attemptId, clientId: widget.client.id));
     }
     if (!mounted) return;
     _detachLive();
