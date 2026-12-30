@@ -29,6 +29,7 @@ import "../../../data/models/client_record.dart";
 import "../../../data/models/earned_badge.dart";
 import "../../../data/models/membership_plan.dart";
 import "../booking/balance_due_sheet.dart";
+import "package_expiry_warning_card.dart";
 import "package_renewal_card.dart";
 import "session_low_card.dart";
 import "sessions_remaining_badge.dart";
@@ -234,6 +235,7 @@ class _ClientDashboardScreenState extends ConsumerState<ClientDashboardScreen> {
 
           stag(BalanceDueBanner(clientId: info.id)),
           stag(SessionsRemainingBadge(info: info, bookings: bookings, onBuyPackage: widget.onGoMemberships)),
+          stag(PackageExpiryWarningCard(onRenew: widget.onGoMemberships)),
           stag(const PackageRenewalCard()),
           stag(const SessionLowCard()),
 
@@ -408,7 +410,9 @@ Widget _portalDashboard({required bool wide, required List<Widget> children}) {
         child is _OnboardingSection ||
         child is _HomeLoadNotice ||
         child is SessionsRemainingBadge ||
+        child is PackageExpiryWarningCard ||
         child is PackageRenewalCard ||
+        child is SessionLowCard ||
         child is BalanceDueBanner) {
       side.add(child);
     } else {

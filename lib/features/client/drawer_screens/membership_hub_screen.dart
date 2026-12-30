@@ -20,6 +20,7 @@ import "../../../core/utils/freeze_utils.dart";
 import "../../../core/utils/membership_utils.dart";
 import "../../../core/utils/package_expiry.dart";
 import "../../../core/widgets/expired_package_notice.dart";
+import "../../../core/widgets/package_end_date_line.dart";
 import "../../../core/widgets/billing_address_form.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/client_info.dart";
@@ -1167,6 +1168,12 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                     const SizedBox(height: 2),
                     Text(membershipWhenLine(board.primary!.entry), style: TextStyle(fontSize: 12, color: AppColors.mute)),
                     SessionsLeftBlock(membership: board.primary!, showNote: false),
+                    if (board.primary!.plan.kind == PlanKind.package &&
+                        (board.primary!.entry.endsAt ?? "").trim().length >= 10)
+                      PackageEndDateLine(
+                        endsAt: board.primary!.entry.endsAt!.trim().substring(0, 10),
+                        sessionsLeft: board.primary!.left,
+                      ),
                     const SizedBox(height: 12),
                     Text(
                       "PLAN DETAILS",

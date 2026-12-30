@@ -17,6 +17,7 @@ import "../../../core/utils/package_expiry.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/program_utils.dart";
 import "../../../core/utils/intake_resubmit.dart";
+import "../../../core/widgets/package_end_date_line.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/booking.dart";
 import "../../../data/models/charge.dart";
@@ -739,6 +740,12 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                               ),
                             ),
                             SessionsLeftBlock(membership: board.primary!),
+                            if (board.primary!.plan.kind == PlanKind.package &&
+                                (board.primary!.entry.endsAt ?? "").trim().length >= 10)
+                              PackageEndDateLine(
+                                endsAt: board.primary!.entry.endsAt!.trim().substring(0, 10),
+                                sessionsLeft: board.primary!.left,
+                              ),
                           ],
                         ],
                       ),
@@ -914,6 +921,9 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                     child: PlanExpiryRow(
                       info: info,
                       plan: plan,
+                      sessionsLeft: plan.kind == PlanKind.package
+                          ? sessionsRemainingBalance(info, plan, bookings)
+                          : null,
                       onChanged: (plans) => update((c) => c.copyWith(plans: plans)),
                     ),
                   ),

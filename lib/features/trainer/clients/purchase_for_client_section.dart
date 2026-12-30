@@ -1,6 +1,8 @@
 import "package:flutter/material.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_expiry.dart";
+import "../../../core/widgets/package_end_date_picker.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/payments/bank_payment_copy.dart";
@@ -139,16 +141,40 @@ class _PurchaseForClientSectionState extends ConsumerState<PurchaseForClientSect
   }
 
   Future<void> _pickExpiry() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _expiresAt ?? DateTime(now.year, now.month + 1, now.day),
-      // Access can't expire before it starts; five years is further ahead
-      // than any membership this gym sells.
-      firstDate: now,
-      lastDate: DateTime(now.year + 5),
+    final picked = await pickPackageEndDate(
+      context,
+      currentEndsAt: _expiryIso,
+      planName: "this plan",
     );
-    if (picked != null) setState(() => _expiresAt = picked);
+    if (picked.cancelled) return;
+    setState(() {
+      _expiresAt = picked.endsAt == null ? null : DateTime.tryParse(picked.endsAt!);
+    });
+  }
+
+  Future<bool> _confirmEndDateIfSet(MembershipPlan plan) async {
+    if (_expiresAt == null) return true;
+    final label = packageEndDateLabel(_expiryIso!);
+    if (!mounted) return false;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.card,
+        title: Text("Ends $label?", style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+        content: Text(
+          "${plan.name} will end on $label. After that day leftover sessions can no longer be booked.",
+          style: const TextStyle(fontSize: 13, height: 1.4),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text("Cancel")),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text("Save with this end date", style: TextStyle(fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+    return confirmed == true;
   }
 
   @override
@@ -311,10 +337,11 @@ class _PurchaseForClientSectionState extends ConsumerState<PurchaseForClientSect
                           children: [
                             Expanded(
                               child: Text(
-                                _expiresAt == null ? "No expiry" : _expiryIso!,
+                                _expiresAt == null ? "No end date" : "Ends ${packageEndDateLabel(_expiryIso!)}",
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: _expiresAt == null ? AppColors.mute : AppColors.txt,
+                                  fontWeight: _expiresAt == null ? FontWeight.w500 : FontWeight.w700,
+                                  color: _expiresAt == null ? AppColors.mute : AppColors.warning,
                                 ),
                               ),
                             ),
@@ -333,20 +360,30 @@ class _PurchaseForClientSectionState extends ConsumerState<PurchaseForClientSect
                 Expanded(
                   child: Text(
                     _expiresAt == null
-                        ? "Access doesn't run out. Set a date to give it a limit."
-                        : "Sessions can't be booked against this plan after this date.",
+                        ? "No end date. Access stays open until the sessions are used. Set a date only on purpose."
+                        : "Ends ${packageEndDateLabel(_expiryIso!)}. Sessions can't be booked against this plan after that day.",
                     style: TextStyle(fontSize: 11, color: AppColors.mute, height: 1.3),
                   ),
                 ),
                 if (_expiresAt != null)
                   TextButton(
-                    onPressed: () => setState(() => _expiresAt = null),
+                    onPressed: () async {
+                      final picked = await pickPackageEndDate(
+                        context,
+                        currentEndsAt: _expiryIso,
+                        planName: plan.name,
+                      );
+                      if (picked.cancelled) return;
+                      setState(() {
+                        _expiresAt = picked.endsAt == null ? null : DateTime.tryParse(picked.endsAt!);
+                      });
+                    },
                     style: TextButton.styleFrom(
                       foregroundColor: AppColors.mute,
                       minimumSize: const Size(44, 32),
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                     ),
-                    child: const Text("Clear", style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
+                    child: const Text("No end date", style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700)),
                   ),
               ],
             ),
@@ -519,6 +556,11 @@ class _PurchaseForClientSectionState extends ConsumerState<PurchaseForClientSect
       _error = null;
     });
     try {
+      if (!mounted) return;
+      if (!await _confirmEndDateIfSet(plan)) {
+        if (mounted) setState(() => _busy = false);
+        return;
+      }
       // The typed price decides this, not the plan's own: a coach can sell a
       // normally-paid plan for nothing (a comp, a make-good) and a free plan
       // for a price, and either should do the right thing.

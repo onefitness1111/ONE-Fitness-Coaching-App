@@ -8,6 +8,7 @@ import "../../../core/utils/freeze_utils.dart";
 import "../../../core/utils/membership_utils.dart";
 import "../../../core/utils/package_expiry.dart";
 import "../../../core/widgets/expired_package_notice.dart";
+import "../../../core/widgets/package_end_date_line.dart";
 import "../../../core/utils/session_low.dart";
 import "../../../core/web/portal_motion.dart";
 import "../../../core/widgets/widgets.dart";
@@ -262,6 +263,8 @@ class SessionsRemainingBadge extends ConsumerWidget {
                 style: TextStyle(fontSize: 11, color: AppColors.gold, fontWeight: FontWeight.w600),
               ),
             ),
+          if (activePackageEndsAt(info, plan) case final ends?)
+            PackageEndDateLine(endsAt: ends, sessionsLeft: remaining),
           const SizedBox(height: 8),
           ClipRRect(
             borderRadius: BorderRadius.circular(3),
@@ -327,6 +330,8 @@ class SessionsRemainingBadge extends ConsumerWidget {
                         padding: const EdgeInsets.only(top: 2),
                         child: Text(refill, style: TextStyle(fontSize: 11, color: AppColors.gold, fontWeight: FontWeight.w700)),
                       ),
+                    if (activePackageEndsAt(info, p) case final ends?)
+                      PackageEndDateLine(endsAt: ends, sessionsLeft: left, padding: const EdgeInsets.only(top: 4)),
                   ],
                 ),
               );

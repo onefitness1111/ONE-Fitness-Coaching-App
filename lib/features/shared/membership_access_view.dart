@@ -4,6 +4,7 @@ import "package:lucide_flutter/lucide_flutter.dart";
 import "../../core/theme/app_colors.dart";
 import "../../core/theme/text_scale.dart";
 import "../../core/utils/membership_entries.dart";
+import "../../core/widgets/package_end_date_line.dart";
 import "../../core/widgets/widgets.dart";
 import "../../data/models/membership_plan.dart";
 
@@ -132,6 +133,13 @@ class OtherMembershipsFolder extends StatelessWidget {
                               membershipWhenLine(membership.entry),
                               style: TextStyle(fontSize: 12, color: AppColors.mute),
                             ),
+                            if (membership.plan.kind == PlanKind.package &&
+                                (membership.entry.endsAt ?? "").trim().length >= 10)
+                              PackageEndDateLine(
+                                endsAt: membership.entry.endsAt!.trim().substring(0, 10),
+                                sessionsLeft: membership.left,
+                                padding: const EdgeInsets.only(top: 4),
+                              ),
                           ],
                         ),
                       ),
