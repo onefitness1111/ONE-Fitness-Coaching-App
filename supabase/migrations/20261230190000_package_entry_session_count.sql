@@ -345,9 +345,8 @@ $$;
 revoke all on function public.assign_package_booking(uuid) from public, anon, authenticated;
 grant execute on function public.assign_package_booking(uuid) to service_role;
 
--- Go-live backfill. One active purchase keeps every booking the live count
--- already charges to that plan, including sessions from before a replace.
--- Two active purchases split by the same room rule used afterwards.
+-- Go-live backfill uses the same eligibility, pre-start, and allowance
+-- rules as a booking assigned after this migration.
 create or replace function public.backfill_package_booking_entries()
 returns integer
 language plpgsql
@@ -357,13 +356,9 @@ as $$
 declare
   r record;
   n integer := 0;
-  active_n integer;
-  only_key text;
-  only_id text;
-  only_start date;
 begin
   for r in
-    select b.id, b.client_id, b.plan_id
+    select b.id
     from public.bookings b
     join public.membership_plans mp on mp.id = b.plan_id
     where coalesce(mp.data->>'kind', '') = 'package'
@@ -373,29 +368,7 @@ begin
     if exists (select 1 from public.package_booking_entries where booking_id = r.id) then
       continue;
     end if;
-    select count(*) into active_n
-    from public.clients c
-    cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
-    where c.profile_id = r.client_id
-      and e->>'planId' = r.plan_id
-      and coalesce(e->>'status', '') = 'active';
-    if active_n = 1 then
-      select public.package_entry_match_key(e, (ord - 1)::int),
-             nullif(e->>'entryId', ''),
-             case when coalesce(e->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}' then left(e->>'startDate', 10)::date end
-        into only_key, only_id, only_start
-      from public.clients c
-      cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) with ordinality as t(e, ord)
-      where c.profile_id = r.client_id
-        and e->>'planId' = r.plan_id
-        and coalesce(e->>'status', '') = 'active'
-      limit 1;
-      insert into public.package_booking_entries (booking_id, client_id, plan_id, entry_key, entry_id, entry_start)
-      values (r.id, r.client_id, r.plan_id, only_key, only_id, only_start)
-      on conflict (booking_id) do nothing;
-    else
-      perform public.assign_package_booking(r.id);
-    end if;
+    perform public.assign_package_booking(r.id);
     n := n + 1;
   end loop;
   return n;
@@ -2325,6 +2298,59 @@ $$;
 
 revoke all on function public.expire_due_packages() from public, anon, authenticated;
 grant execute on function public.expire_due_packages() to service_role;
+
+-- Calendar expiry and warnings count the named purchase, not every
+-- booking on the plan.
+create or replace function public.package_expiry_sessions_left(p_client uuid, p_plan text, p_elem jsonb)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+declare
+  plan jsonb;
+  allowance integer;
+  consumed integer;
+  left_n integer;
+  idx integer;
+begin
+  if to_regprocedure('public.session_entry_counts(uuid)') is not null then
+    select c.entry_index into idx
+    from public.session_entry_counts(p_client) c
+    where c.plan_id = p_plan
+      and (
+        (nullif(p_elem->>'entryId', '') is not null and c.entry_key = p_elem->>'entryId')
+        or (
+          nullif(p_elem->>'entryId', '') is null
+          and c.enrollment_start is not distinct from case
+            when coalesce(p_elem->>'startDate', '') ~ '^\d{4}-\d{2}-\d{2}'
+            then left(p_elem->>'startDate', 10)::date
+          end
+        )
+      )
+    order by c.entry_index
+    limit 1;
+    if idx is not null then
+      select c.sessions_left into left_n
+      from public.session_entry_counts(p_client) c
+      where c.entry_index = idx;
+      return coalesce(left_n, 0);
+    end if;
+  end if;
+  select data into plan from public.membership_plans where id = p_plan;
+  allowance := coalesce(
+    nullif(p_elem->>'maxSessionsOverride', '')::integer,
+    nullif(plan->>'maxSessions', '')::integer,
+    0
+  ) + coalesce(nullif(p_elem->>'rolloverSessions', '')::integer, 0);
+  consumed := public.sessions_consumed(p_client, p_plan);
+  return greatest(allowance - coalesce(consumed, 0), 0);
+end;
+$$;
+
+revoke all on function public.package_expiry_sessions_left(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.package_expiry_sessions_left(uuid, text, jsonb) to service_role;
 
 -- A reapply puts back purchase notices that rollback archived.
 insert into public.client_notices

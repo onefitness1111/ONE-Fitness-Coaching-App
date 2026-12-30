@@ -69,6 +69,7 @@ drop function if exists public.membership_refill_label(uuid, text);
 drop function if exists public.mark_enrollment_ended(jsonb, text, date, text);
 drop function if exists public.mark_enrollment_ended(jsonb, text, date);
 drop function if exists public.session_alert_skip_repeat_low_email();
+drop function if exists public.schedule_session_low_alerts();
 drop function if exists public.log_plan_session_adjustments(public.clients, public.clients);
 
 drop table if exists public.session_alert_deliveries;

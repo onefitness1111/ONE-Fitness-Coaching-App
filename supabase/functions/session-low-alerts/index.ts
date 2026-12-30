@@ -186,7 +186,9 @@ async function claimChannel(admin: any, job: Job, recipientId: string, channel: 
     p_recipient: recipientId,
   });
   if (!claimed.error) return claimed.data === true;
-  const missing = /claim_session_alert_delivery|PGRST202|Could not find the function/i.test(claimed.error.message || "");
+  const code = String((claimed.error as { code?: string }).code || "");
+  const missing = code === "PGRST202" || code === "42883"
+    || /Could not find the function/i.test(claimed.error.message || "");
   if (!missing) throw new Error("Couldn't claim the session alert.");
   const legacy = await admin.from("client_event_alerts").insert({
     kind: job.threshold === "0" ? "sessions-0" : "sessions-2",

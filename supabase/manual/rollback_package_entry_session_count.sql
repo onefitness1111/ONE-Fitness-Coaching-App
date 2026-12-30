@@ -88,6 +88,28 @@ begin
 end;
 $$;
 
+create or replace function public.package_expiry_sessions_left(p_client uuid, p_plan text, p_elem jsonb)
+returns integer
+language plpgsql
+stable
+security definer
+set search_path to 'public'
+as $$
+declare
+  plan jsonb;
+  allowance integer;
+  consumed integer;
+  override integer;
+begin
+  select data into plan from public.membership_plans where id = p_plan;
+  override := nullif(p_elem->>'maxSessionsOverride', '')::integer;
+  allowance := coalesce(override, nullif(plan->>'maxSessions', '')::integer, 0);
+  allowance := allowance + coalesce(nullif(p_elem->>'rolloverSessions', '')::integer, 0);
+  consumed := public.sessions_consumed(p_client, p_plan);
+  return greatest(allowance - coalesce(consumed, 0), 0);
+end;
+$$;
+
 create or replace function public.sessions_toward_booking_limit(p_client uuid, p_plan text, p_except uuid)
 returns integer language plpgsql stable security definer set search_path to 'public' as $$
 declare

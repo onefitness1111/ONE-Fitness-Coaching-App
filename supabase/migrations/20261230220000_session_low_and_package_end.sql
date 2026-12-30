@@ -1558,12 +1558,24 @@ set search_path to 'public'
 as $$
 declare
   me uuid := auth.uid();
+  matches integer;
 begin
   if me is null then
     raise exception 'Not signed in.';
   end if;
   if p_kind not in ('package_used_up', 'membership_used_up', 'sessions_low') then
     raise exception 'Unknown reminder.';
+  end if;
+  if nullif(p_entry_key, '') is null then
+    select count(*) into matches
+    from public.clients c
+    cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
+    where c.profile_id = me
+      and e->>'planId' = p_plan
+      and left(coalesce(e->>'startDate', ''), 10) = p_start::text;
+    if matches <> 1 then
+      raise exception 'Update the app to close this reminder.';
+    end if;
   end if;
   update public.client_notices
      set dismissed_at = now()
@@ -1575,27 +1587,19 @@ begin
      and (
        (nullif(p_entry_key, '') is not null and entry_key = p_entry_key)
        or (
-         entry_key = ''
-         and (
-           select count(*)
-           from public.clients c
-           cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
-           where c.profile_id = me
-             and e->>'planId' = p_plan
-             and left(coalesce(e->>'startDate', ''), 10) = p_start::text
-         ) = 1
-       )
-       or (
          nullif(p_entry_key, '') is null
          and (
-           select count(*)
-           from public.clients c
-           cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
-           where c.profile_id = me
-             and e->>'planId' = p_plan
-             and coalesce(e->>'status', '') = 'active'
-             and left(coalesce(e->>'startDate', ''), 10) = p_start::text
-         ) = 1
+           entry_key = ''
+           or (
+             select count(*)
+             from public.clients c
+             cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
+             where c.profile_id = me
+               and e->>'planId' = p_plan
+               and coalesce(e->>'status', '') = 'active'
+               and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+           ) = 1
+         )
        )
      );
   if not found then
@@ -1606,9 +1610,18 @@ begin
        and enrollment_start = p_start
        and kind = p_kind
        and (
-         nullif(p_entry_key, '') is null
-         or entry_key = ''
-         or entry_key = p_entry_key
+         (nullif(p_entry_key, '') is not null and (entry_key = '' or entry_key = p_entry_key))
+         or (
+           nullif(p_entry_key, '') is null
+           and (
+             select count(*)
+             from public.clients c
+             cross join lateral jsonb_array_elements(coalesce(c.plans, '[]'::jsonb)) e
+             where c.profile_id = me
+               and e->>'planId' = p_plan
+               and left(coalesce(e->>'startDate', ''), 10) = p_start::text
+           ) = 1
+         )
        );
   end if;
 end;
@@ -1915,31 +1928,44 @@ end;
 $$;
 
 -- Schedule the alert worker only for this database's own functions URL.
-do $$
+create or replace function public.schedule_session_low_alerts()
+returns text
+language plpgsql
+security definer
+set search_path to 'public'
+as $$
 declare
   existing bigint;
   base text;
+  target text;
 begin
   select nullif(btrim(functions_base_url), '') into base from public.session_feature_flags where id;
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    select jobid into existing from cron.job where jobname = 'session-low-alerts';
+  if to_regclass('cron.job') is not null then
+    execute 'select jobid from cron.job where jobname = $1' into existing using 'session-low-alerts';
     if existing is not null then
-      perform cron.unschedule(existing);
+      execute 'select cron.unschedule($1)' using existing;
     end if;
   end if;
   if base is null then
     raise notice 'session-low-alerts was not scheduled because functions_base_url is empty.';
-    return;
+    return null;
   end if;
-  if exists (select 1 from pg_extension where extname = 'pg_cron')
-     and exists (select 1 from pg_extension where extname = 'pg_net') then
-    perform cron.schedule(
+  target := base || '/functions/v1/session-low-alerts';
+  if to_regclass('cron.job') is not null
+     and to_regprocedure('net.http_post(text,jsonb,jsonb,integer)') is not null then
+    execute 'select cron.schedule($1, $2, $3)' using
       'session-low-alerts',
       '7 * * * *',
       format($cron$select net.http_post(url := %L, headers := jsonb_build_object('Content-Type','application/json','x-cron-secret',(select public.cron_vault_secret())), body := '{}'::jsonb, timeout_milliseconds := 120000);$cron$,
-        base || '/functions/v1/session-low-alerts')
-    );
+        target);
   end if;
-end $$;
+  return target;
+end;
+$$;
+
+revoke all on function public.schedule_session_low_alerts() from public, anon, authenticated;
+grant execute on function public.schedule_session_low_alerts() to service_role;
+
+select public.schedule_session_low_alerts();
 
 notify pgrst, 'reload schema';
