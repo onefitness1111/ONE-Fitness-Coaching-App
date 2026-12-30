@@ -501,7 +501,7 @@ class PaymentSheetService {
       intent = await SupabaseService.createPaymentIntent(
         planId: planId,
         renewalEnrollmentStart: enrollmentStart,
-        if (entryKey.isNotEmpty) renewalEntryKey: entryKey,
+        renewalEntryKey: entryKey.isEmpty ? null : entryKey,
       );
     } catch (e) {
       return (PaymentResult.failed(e.toString().replaceFirst("Exception: ", "")), null);
