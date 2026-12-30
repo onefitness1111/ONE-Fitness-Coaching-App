@@ -694,17 +694,37 @@ class LiveLogController {
     );
   }
 
+  String _coachPushedAttempt = "";
+
   /// After the coach discovers the attempt, push sets already typed in this session.
   Future<void> _pushCoachSessionSets() async {
-    if (myRole == "client" || sharedAttempt.isEmpty) return;
+    if (myRole == "client" || sharedAttempt.isEmpty || _coachPushedAttempt == sharedAttempt) return;
+    _coachPushedAttempt = sharedAttempt;
     for (final entry in sets.entries) {
       final parts = entry.key.split("__");
       if (parts.length < 2) continue;
       final setNum = int.tryParse(parts.last) ?? 0;
       final exercise = parts.sublist(0, parts.length - 1).join("__");
       final value = entry.value;
-      if (value.reps != null) setField(exercise, setNum, "reps", value.reps);
-      if (value.weight != null) setField(exercise, setNum, "weight", value.weight);
+      void push(String field, Object? raw, DateTime? at) {
+        if (raw == null) return;
+        unawaited(LiveLogOutbox.add({
+          "t": "set",
+          "by": _me,
+          "client": clientId,
+          "date": date,
+          "day": dayId,
+          "program": programId,
+          "exercise": exercise,
+          "set": setNum,
+          "field": field,
+          "value": raw,
+          "at": (at ?? DateTime.now().toUtc()).toIso8601String(),
+          "attempt": sharedAttempt,
+        }));
+      }
+      push("reps", value.reps, value.repsAt);
+      push("weight", value.weight, value.weightAt);
     }
   }
 
