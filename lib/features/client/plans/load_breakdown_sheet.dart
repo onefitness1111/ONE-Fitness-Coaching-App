@@ -20,10 +20,11 @@ void showLoadBreakdownSheet(
   required double? totalLbs,
   WeightLoggingPrefs? prefs,
 }) {
+  final resolved = prefs ?? WeightLoggingStore.instance.prefs;
   final breakdown = loadBreakdownFor(
     kind: kind,
     totalLbs: totalLbs,
-    prefs: prefs ?? WeightLoggingStore.instance.prefs,
+    prefs: resolved,
   );
   if (breakdown == null) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -39,6 +40,7 @@ void showLoadBreakdownSheet(
       kind: kind,
       totalLbs: totalLbs,
       breakdown: breakdown,
+      emptyBarLb: kind == LoadKind.ezBar ? resolved.ezBarWeightLb : barWeightLb,
     ),
   );
 }
@@ -51,11 +53,13 @@ class LoadBreakdownSheet extends StatefulWidget {
     required this.kind,
     required this.totalLbs,
     required this.breakdown,
+    this.emptyBarLb = barWeightLb,
   });
 
   final LoadKind kind;
   final double? totalLbs;
   final LoadBreakdown breakdown;
+  final double emptyBarLb;
 
   @override
   State<LoadBreakdownSheet> createState() => _LoadBreakdownSheetState();
@@ -116,11 +120,13 @@ class _LoadBreakdownSheetState extends State<LoadBreakdownSheet>
 
   @override
   Widget build(BuildContext context) {
-    final barbell = widget.kind == LoadKind.barbell;
+    final barbell = widget.kind.isBarLoad;
     final logged = widget.totalLbs;
     final bellLb = _bellLb(logged);
     final displayTotal = _displayTotal(logged, bellLb);
-    final plan = barbell && logged != null ? platesPerSide(logged) : null;
+    final plan = barbell && logged != null
+        ? platesPerSide(logged, barLb: widget.emptyBarLb)
+        : null;
     final rack = bellLb == null ? null : matchDumbbellRack(bellLb);
 
     return Padding(
@@ -151,7 +157,12 @@ class _LoadBreakdownSheetState extends State<LoadBreakdownSheet>
           const SizedBox(height: 14),
           _DiagramCard(
             child: barbell
-                ? _BarbellDiagram(totalLbs: logged, plan: plan, gold: _gold)
+                ? _BarbellDiagram(
+                    totalLbs: logged,
+                    plan: plan,
+                    gold: _gold,
+                    emptyBarLb: widget.emptyBarLb,
+                  )
                 : AnimatedSwitcher(
                     duration: motionLuxury,
                     switchInCurve: motionLuxuryCurve,
@@ -213,14 +224,15 @@ class _LoadBreakdownSheetState extends State<LoadBreakdownSheet>
       if (_singleBell) return "One dumbbell · ${formatRackLb(bellLb)} lb";
       return "Pair of dumbbells · Per hand: ${formatRackLb(bellLb)} lb";
     }
-    if (widget.totalLbs == null) return "45 lb barbell · Enter a weight first.";
-    if (plan == null) return "45 lb barbell";
-    if (plan.tooLight) return "45 lb barbell · Lighter than 45 lb bar";
+    final bar = _barCaption(widget.emptyBarLb, ez: widget.kind == LoadKind.ezBar);
+    if (widget.totalLbs == null) return "$bar · Enter a weight first.";
+    if (plan == null) return bar;
+    if (plan.tooLight) return "$bar · Lighter than ${_barPill(widget.emptyBarLb)}";
     if (plan.perSide.isEmpty && plan.remainder == 0) {
-      return "45 lb barbell · Just the 45 lb bar";
+      return "$bar · Just the ${_barPill(widget.emptyBarLb)}";
     }
-    if (plan.perSide.isEmpty) return "45 lb barbell · No standard plate fits";
-    return "45 lb barbell · Per side: ${_plateJoin(plan.perSide)}";
+    if (plan.perSide.isEmpty) return "$bar · No standard plate fits";
+    return "$bar · Per side: ${_plateJoin(plan.perSide)}";
   }
 
   String? _goldNote({
@@ -244,8 +256,10 @@ class _LoadBreakdownSheetState extends State<LoadBreakdownSheet>
       return "Per hand: ${formatRackLb(bellLb)} lb";
     }
     if (plan == null) return "Enter a weight first.";
-    if (plan.tooLight) return "Lighter than 45 lb bar";
-    if (plan.perSide.isEmpty && plan.remainder == 0) return "Just the 45 lb bar";
+    if (plan.tooLight) return "Lighter than ${_barPill(widget.emptyBarLb)}";
+    if (plan.perSide.isEmpty && plan.remainder == 0) {
+      return "Just the ${_barPill(widget.emptyBarLb)}";
+    }
     if (plan.perSide.isEmpty) return "No standard plate fits";
     return "Per side: ${_plateJoin(plan.perSide)}";
   }
@@ -260,7 +274,7 @@ class _LoadBreakdownSheetState extends State<LoadBreakdownSheet>
       return rack.noteFor(pair: !_singleBell);
     }
     if (plan == null) return "";
-    if (plan.tooLight) return "Lighter than 45 lb bar";
+    if (plan.tooLight) return "Lighter than ${_barPill(widget.emptyBarLb)}";
     if (plan.remainder > 0) {
       return "${formatRackLb(plan.remainder)} lb left over";
     }
@@ -276,6 +290,11 @@ class _LoadBreakdownSheetState extends State<LoadBreakdownSheet>
     return plan != null && !plan.tooLight && plan.remainder == 0;
   }
 }
+
+String _barPill(double lb) => "${formatLoggedWeight(lb)} lb bar";
+
+String _barCaption(double lb, {required bool ez}) =>
+    ez ? "${formatLoggedWeight(lb)} lb EZ bar" : "${formatLoggedWeight(lb)} lb barbell";
 
 String _plateJoin(List<double> plates) => plates.map(formatRackLb).join(" + ");
 
@@ -441,11 +460,13 @@ class _BarbellDiagram extends StatelessWidget {
     required this.totalLbs,
     required this.plan,
     required this.gold,
+    required this.emptyBarLb,
   });
 
   final double? totalLbs;
   final PlatePlan? plan;
   final Color gold;
+  final double emptyBarLb;
 
   @override
   Widget build(BuildContext context) {
@@ -456,10 +477,10 @@ class _BarbellDiagram extends StatelessWidget {
       return Column(
         key: const Key("barbell-diagram"),
         children: [
-          const _EmptyBarGraphic(),
+          _EmptyBarGraphic(emptyBarLb: emptyBarLb),
           const SizedBox(height: 10),
           Text(
-            "Lighter than 45 lb bar",
+            "Lighter than ${_barPill(emptyBarLb)}",
             style: TextStyle(color: gold, fontSize: 13, fontWeight: FontWeight.w700),
           ),
         ],
@@ -494,7 +515,7 @@ class _BarbellDiagram extends StatelessWidget {
                 children: [
                   const _Collar(),
                   ...plates.reversed.map((plate) => _PlateBlock(weight: plate, gold: gold)),
-                  const _BarPill(),
+                  _BarPill(emptyBarLb: emptyBarLb),
                   ...plates.map((plate) => _PlateBlock(weight: plate, gold: gold)),
                   const _Collar(),
                 ],
@@ -508,7 +529,9 @@ class _BarbellDiagram extends StatelessWidget {
 }
 
 class _EmptyBarGraphic extends StatelessWidget {
-  const _EmptyBarGraphic();
+  const _EmptyBarGraphic({required this.emptyBarLb});
+
+  final double emptyBarLb;
 
   @override
   Widget build(BuildContext context) {
@@ -525,14 +548,14 @@ class _EmptyBarGraphic extends StatelessWidget {
               borderRadius: BorderRadius.circular(4),
             ),
           ),
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              _Collar(),
-              SizedBox(width: 10),
-              _BarPill(),
-              SizedBox(width: 10),
-              _Collar(),
+              const _Collar(),
+              const SizedBox(width: 10),
+              _BarPill(emptyBarLb: emptyBarLb),
+              const SizedBox(width: 10),
+              const _Collar(),
             ],
           ),
         ],
@@ -542,7 +565,9 @@ class _EmptyBarGraphic extends StatelessWidget {
 }
 
 class _BarPill extends StatelessWidget {
-  const _BarPill();
+  const _BarPill({required this.emptyBarLb});
+
+  final double emptyBarLb;
 
   @override
   Widget build(BuildContext context) {
@@ -556,7 +581,7 @@ class _BarPill extends StatelessWidget {
         border: Border.all(color: AppColors.line),
       ),
       child: Text(
-        "45 lb bar",
+        _barPill(emptyBarLb),
         style: TextStyle(color: AppColors.txt, fontSize: 11, fontWeight: FontWeight.w700),
       ),
     );

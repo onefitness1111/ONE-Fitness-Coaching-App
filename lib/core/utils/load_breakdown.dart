@@ -21,8 +21,12 @@ LoadBreakdown? loadBreakdownFor({
   required double? totalLbs,
   required WeightLoggingPrefs prefs,
 }) {
-  if (kind == LoadKind.barbell) {
-    return barbellLoadBreakdown(totalLbs: totalLbs, kg: prefs.unit == WeightUnit.kg);
+  if (kind.isBarLoad) {
+    return barbellLoadBreakdown(
+      totalLbs: totalLbs,
+      kg: prefs.unit == WeightUnit.kg,
+      barLb: kind == LoadKind.ezBar ? prefs.ezBarWeightLb : barWeightLb,
+    );
   }
   if (kind == LoadKind.bilateralDumbbell) {
     return dumbbellLoadBreakdown(totalLbs: totalLbs, kg: prefs.unit == WeightUnit.kg);
@@ -33,15 +37,23 @@ LoadBreakdown? loadBreakdownFor({
   return null;
 }
 
-LoadBreakdown barbellLoadBreakdown({required double? totalLbs, required bool kg}) {
-  final plan = totalLbs == null ? null : platesPerSide(totalLbs);
+LoadBreakdown barbellLoadBreakdown({
+  required double? totalLbs,
+  required bool kg,
+  double barLb = barWeightLb,
+}) {
+  final plan = totalLbs == null ? null : platesPerSide(totalLbs, barLb: barLb);
+  final barKg = formatLoggedWeight(lbsToKg(barLb), unit: WeightUnit.kg);
+  final barText = kg
+      ? "${formatLoggedWeight(barLb)} lb bar ($barKg kg)"
+      : "${formatLoggedWeight(barLb)} lb bar";
   final plateList = kg
-      ? "45 lb bar (20.4 kg). Plates: 45 lb / 20.4 kg, 25 lb / 11.3 kg, 10 lb / 4.5 kg, 5 lb / 2.3 kg, 2.5 lb / 1.1 kg."
-      : "45 lb bar. Plates: 45, 25, 10, 5, 2.5.";
+      ? "$barText. Plates: 45 lb / 20.4 kg, 25 lb / 11.3 kg, 10 lb / 4.5 kg, 5 lb / 2.3 kg, 2.5 lb / 1.1 kg."
+      : "$barText. Plates: 45, 25, 10, 5, 2.5.";
   return LoadBreakdown(
     title: "Plates per side",
     subtitle: plateList,
-    body: plan?.labelFor(kg: kg) ?? "Enter a weight first.",
+    body: plan?.labelFor(kg: kg, barLb: barLb) ?? "Enter a weight first.",
   );
 }
 
