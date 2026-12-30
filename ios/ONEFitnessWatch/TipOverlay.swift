@@ -65,13 +65,18 @@ struct TipOverlay: View {
 
     private var tipButtons: some View {
         VStack(spacing: 4) {
-            Button("Got it") { store.dismissTip() }
-                .font(WatchTheme.title(12))
-                .foregroundStyle(WatchTheme.onAccent)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-                .background(WatchTheme.txt)
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            Button {
+                store.dismissTip()
+            } label: {
+                Text("Got it")
+                    .font(WatchTheme.title(12))
+                    .foregroundStyle(WatchTheme.onAccent)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 6)
+                    .background(WatchTheme.txt)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            }
+            .buttonStyle(.plain)
             Button("Skip All Tips") { store.skipAllTips() }
                 .font(WatchTheme.body(11))
                 .foregroundStyle(WatchTheme.mute)
