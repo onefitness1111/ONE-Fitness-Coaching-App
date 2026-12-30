@@ -8,13 +8,13 @@ struct TipOverlay: View {
     var body: some View {
         GeometryReader { geo in
             let top = max(18, geo.size.height * 0.10)
-            let bottom = max(4, geo.size.height * 0.02)
-            ZStack(alignment: .top) {
+            let bottom = max(16, geo.size.height * 0.08)
+            ZStack(alignment: .bottom) {
                 Color.black.ignoresSafeArea()
                 tipCard(compact: geo.size.height < 220)
                     .frame(maxHeight: geo.size.height - top - bottom, alignment: .top)
-                    .padding(.top, top)
                     .padding(.bottom, bottom)
+                    .offset(y: -6)
             }
         }
     }
@@ -34,24 +34,25 @@ struct TipOverlay: View {
                     Text(tip.sentence)
                         .font(.system(size: compact ? 12 : 13))
                         .foregroundStyle(WatchTheme.bodyText)
-                        .lineSpacing(compact ? 1 : 2)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineSpacing(compact ? 0 : 2)
+                        .lineLimit(compact ? 3 : 4)
+                        .minimumScaleFactor(0.85)
                 }
                 if tip.usesCrownDemo {
                     CrownDemoArt(reduceMotion: reduceMotion, compact: compact)
                         .accessibilityHidden(true)
                 }
             }
-            WatchPrimaryButton(title: "Got it", height: compact ? 34 : 38) { store.dismissTip() }
+            WatchPrimaryButton(title: "Got it", height: compact ? 32 : 38) { store.dismissTip() }
             Button("Skip all tips") { store.skipAllTips() }
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
                 .buttonStyle(.plain)
-                .frame(minHeight: compact ? 24 : 28)
+                .frame(minHeight: compact ? 20 : 28)
         }
         .padding(.horizontal, 12)
         .padding(.top, compact ? 8 : 10)
-        .padding(.bottom, compact ? 6 : 8)
+        .padding(.bottom, compact ? 8 : 8)
         .background(WatchTheme.card)
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         .padding(.horizontal, 6)

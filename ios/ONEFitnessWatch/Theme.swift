@@ -38,6 +38,54 @@ enum WatchScale {
     static func sidePad(in size: CGSize) -> CGFloat {
         max(8, (10 * size.width / 198).rounded())
     }
+
+    /// 72pt at 41mm (215pt tall) and 84pt at 45mm (242pt tall), scaled by screen height.
+    static var ringDiameter: CGFloat {
+        if height <= 215 {
+            return max(56, (72 * height / 215).rounded())
+        }
+        return (72 + (height - 215) * (12 / 27)).rounded()
+    }
+}
+
+/// Fixed countdown ring. Diameter comes from screen height so it cannot collapse.
+struct WatchCountdownRing: View {
+    let diameter: CGFloat
+    let progress: CGFloat
+    let clock: String
+    let label: String
+
+    var body: some View {
+        let stroke = max(5, (diameter * 0.075).rounded())
+        ZStack {
+            Circle()
+                .stroke(WatchTheme.track, lineWidth: stroke)
+                .padding(stroke / 2)
+            Circle()
+                .trim(from: 0, to: progress)
+                .stroke(Color.white, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .padding(stroke / 2)
+            VStack(spacing: max(1, diameter * 0.02)) {
+                Text(clock)
+                    .font(.system(size: diameter * 0.28, weight: .bold))
+                    .monospacedDigit()
+                    .foregroundStyle(WatchTheme.txt)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                Text(label)
+                    .font(.system(size: diameter * 0.11, weight: .bold))
+                    .tracking(1.1)
+                    .foregroundStyle(WatchTheme.txt)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+            }
+            .frame(width: diameter * 0.70, height: diameter * 0.70)
+        }
+        .frame(width: diameter, height: diameter)
+        .fixedSize()
+        .layoutPriority(1)
+    }
 }
 
 enum WatchTheme {

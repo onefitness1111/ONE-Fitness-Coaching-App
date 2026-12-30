@@ -326,25 +326,13 @@ struct ExerciseView: View {
             let total = clock?.totalRounds ?? store.engine.currentExercise?.rounds ?? 1
             let roundSeconds = store.boxingSecondsLeft ?? clock?.roundSeconds ?? 0
             let roundTotal = store.boxingPhase == "break" ? (clock?.breakSeconds ?? 90) : (clock?.roundSeconds ?? max(roundSeconds, 1))
-            let ring = min(WatchScale.py(78), max(56, available.height * 0.34))
-            ZStack {
-                Circle().stroke(WatchTheme.track, lineWidth: 8)
-                Circle()
-                    .trim(from: 0, to: roundTotal > 0 ? CGFloat(roundSeconds) / CGFloat(roundTotal) : 0)
-                    .stroke(Color.white, style: StrokeStyle(lineWidth: 8, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-                VStack(spacing: 1) {
-                    Text(WorkoutRules.formatRestClock(roundSeconds))
-                        .font(.system(size: 22, weight: .bold))
-                        .monospacedDigit()
-                        .foregroundStyle(WatchTheme.txt)
-                    Text(store.boxingPhase == "break" ? "BREAK" : "ROUND")
-                        .font(.system(size: 9, weight: .bold))
-                        .tracking(1.4)
-                        .foregroundStyle(WatchTheme.txt)
-                }
-            }
-            .frame(width: ring, height: ring)
+            WatchCountdownRing(
+                diameter: WatchScale.ringDiameter,
+                progress: roundTotal > 0 ? CGFloat(roundSeconds) / CGFloat(roundTotal) : 0,
+                clock: WorkoutRules.formatRestClock(roundSeconds),
+                label: store.boxingPhase == "break" ? "BREAK" : "ROUND"
+            )
+            .padding(.top, max(4, WatchScale.gap(in: available)))
             Text("ROUND \(store.boxingRound) OF \(total)")
                 .font(.system(size: WatchScale.meta, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
@@ -416,46 +404,28 @@ struct RestScreen: View {
         let engine = store.engine
         let exercise = engine.currentExercise
         GeometryReader { geo in
-            let gap = max(6, WatchScale.gap(in: geo.size))
-            let stroke = max(6, WatchScale.pf(7))
-            let nextHeight = max(28, WatchScale.py(30))
-            let skipHeight = WatchScale.ghostHeight
-            let titleBlock = WatchScale.py(34)
-            let reserved = titleBlock + nextHeight + skipHeight + gap * 5 + WatchScale.bottomPad(in: geo.size) + stroke
-            let ring = min(WatchScale.py(72), max(48, geo.size.height - reserved))
+            let gap: CGFloat = 6
+            let nextHeight = max(20, WatchScale.py(22))
+            let skipHeight = max(20, WatchScale.py(22))
             VStack(spacing: gap) {
-                VStack(spacing: 2) {
+                VStack(spacing: 1) {
                     Text(exercise?.name ?? "")
-                        .font(.system(size: WatchScale.pf(13), weight: .bold))
+                        .font(.system(size: WatchScale.pf(12), weight: .bold))
                         .foregroundStyle(WatchTheme.txt)
                         .multilineTextAlignment(.center)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
                     Text("Exercise \(engine.exerciseIndex + 1) of \(engine.exercises.count) · Set \(engine.setNum) of \(exercise?.prescribedSets ?? 0)")
                         .font(.system(size: WatchScale.meta))
                         .foregroundStyle(WatchTheme.mute)
                         .monospacedDigit()
                 }
-                ZStack {
-                    Circle()
-                        .stroke(WatchTheme.track, lineWidth: stroke)
-                    Circle()
-                        .trim(from: 0, to: progress)
-                        .stroke(Color.white, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                    VStack(spacing: 1) {
-                        Text(WorkoutRules.formatRestClock(engine.restRemaining ?? 0))
-                            .font(.system(size: WatchScale.pf(20), weight: .bold))
-                            .monospacedDigit()
-                            .foregroundStyle(WatchTheme.txt)
-                        Text("REST")
-                            .font(.system(size: 9, weight: .bold))
-                            .tracking(1.4)
-                            .foregroundStyle(WatchTheme.txt)
-                    }
-                }
-                .padding(stroke / 2)
-                .frame(width: ring, height: ring)
+                WatchCountdownRing(
+                    diameter: WatchScale.ringDiameter,
+                    progress: progress,
+                    clock: WorkoutRules.formatRestClock(engine.restRemaining ?? 0),
+                    label: "REST"
+                )
                 HStack {
                     Text("NEXT")
                         .font(.system(size: 10, weight: .semibold))
@@ -482,12 +452,10 @@ struct RestScreen: View {
                         .clipShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 0)
-                Spacer(minLength: 0)
             }
             .padding(.horizontal, WatchScale.sidePad(in: geo.size))
-            .padding(.top, gap)
-            .padding(.bottom, WatchScale.bottomPad(in: geo.size))
+            .padding(.top, 2)
+            .padding(.bottom, 6)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
         }
     }
