@@ -32,6 +32,7 @@ final class WatchSessionStore: ObservableObject {
     @Published var offline = false
     @Published var handoffFromPhone = false
     private var pendingStart: (String, String, String)?
+    private var pendingFinish: WorkoutLogEntry?
     private var livePoll: Timer?
 
     private var timer: Timer?
@@ -118,7 +119,7 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func startNextWorkout() {
-        guard let program = programs.first(where: { $0.status == "active" }) ?? programs.first,
+        guard let program = programs.first(where: { $0.status == "active" }),
               let day = nextDay(in: program) else {
             statusMessage = "No workout day is ready."
             return
@@ -127,6 +128,10 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func start(program: SavedProgram, day: ProgramDay) {
+        guard program.status == "active" else {
+            statusMessage = "That program is not active."
+            return
+        }
         let attempt = WorkoutAttempt(
             id: UUID().uuidString,
             clientId: clientId,
@@ -142,7 +147,7 @@ final class WatchSessionStore: ObservableObject {
         persist()
         WatchConnectivityBridge.shared.sendSession()
         startLivePoll()
-        HealthWorkoutController.shared.start()
+        HealthWorkoutController.shared.start(attemptId: attempt.id)
         haptic(.click)
         objectWillChange.send()
         refreshTips()
@@ -156,6 +161,7 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func logSet() {
+        commitCrownPreview()
         if engine.logSet() {
             haptic(.success)
             persist()
@@ -190,7 +196,10 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func leaveSummary() {
-        engine = SessionEngine()
+        // Keep an unsynced finish. Leaving the summary must not drop it.
+        if pendingFinish == nil {
+            engine = SessionEngine()
+        }
         showMetrics = false
         persist()
         objectWillChange.send()
@@ -221,8 +230,8 @@ final class WatchSessionStore: ObservableObject {
             history.insert(entry, at: 0)
             persistPrograms()
             HealthWorkoutController.shared.end(attemptId: engine.attempt?.id ?? "")
+            pendingFinish = entry
             persist()
-            WatchConnectivityBridge.shared.sendFinish(attemptId: entry.id)
             saveFinishedWorkout(entry)
             haptic(.success)
         }
@@ -234,14 +243,19 @@ final class WatchSessionStore: ObservableObject {
             syncStatus = .pendingSync
             return
         }
+        let account = clientId
         Task {
             do {
                 try await BackendClient.shared.appendWorkoutLog(
-                    clientId: clientId,
+                    clientId: account,
                     entry: entry,
                     accessToken: token
                 )
+                guard self.clientId == account else { return }
+                pendingFinish = nil
                 syncStatus = .synced
+                WatchConnectivityBridge.shared.sendFinish(attemptId: entry.id)
+                persist()
             } catch {
                 syncStatus = .pendingSync
             }
@@ -249,13 +263,19 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func beginEdit(_ field: String) {
+        commitCrownPreview()
         editingField = field
         let draft = engine.currentDraft()
         switch field {
         case "reps":
             crownValue = Double(draft.reps ?? engine.placeholderReps() ?? 0)
         case "weight":
-            crownValue = draft.weightLbs ?? engine.placeholderWeightLbs() ?? 0
+            let canonical = draft.weightLbs ?? engine.placeholderWeightLbs() ?? 0
+            crownValue = WorkoutRules.canonicalLbsToEntered(
+                totalLbs: canonical,
+                prefs: engine.prefs,
+                kind: currentLoadKind()
+            )
         case "time":
             crownValue = Double(parseSeconds(draft.time) ?? 0)
         case "distance":
@@ -329,6 +349,15 @@ final class WatchSessionStore: ObservableObject {
     func skipBoxingPhase() {
         boxingSecondsLeft = 1
         tickBoxing()
+    }
+
+    func logBoxingRounds() {
+        let rounds = max(boxingRound, 1)
+        engine.editReps(rounds)
+        if let clock = engine.day?.boxing {
+            engine.editTime(WorkoutRules.formatRestClock(clock.roundSeconds))
+        }
+        logSet()
     }
 
     func startBoxingTimer() {
@@ -494,6 +523,24 @@ final class WatchSessionStore: ObservableObject {
         )
     }
 
+    private var previewReturnIndex: Int?
+
+    func previewSupersetPartner(_ preview: Bool) {
+        if preview {
+            guard let partner = engine.partnerIndex else { return }
+            if previewReturnIndex == nil { previewReturnIndex = engine.exerciseIndex }
+            engine.swipeToExercise(partner)
+        } else if let back = previewReturnIndex {
+            previewReturnIndex = nil
+            engine.swipeToExercise(back)
+        }
+    }
+
+    func commitCrownPreview() {
+        previewReturnIndex = nil
+        engine.setCrownPreview(false)
+    }
+
     func applyRemoteStart(programId: String, dayId: String, attemptId: String) {
         guard let program = programs.first(where: { $0.id == programId }),
               let day = program.programDays.first(where: { $0.id == dayId }) else {
@@ -506,6 +553,7 @@ final class WatchSessionStore: ObservableObject {
         handoffFromPhone = true
         persist()
         startLivePoll()
+        HealthWorkoutController.shared.start(attemptId: attemptId)
         Task { await pullLiveSets(jump: true) }
     }
 
@@ -513,15 +561,23 @@ final class WatchSessionStore: ObservableObject {
         guard engine.attempt?.id == attemptId else { return }
         guard engine.phase == .active || engine.phase == .paused || engine.phase == .finishing else { return }
         _ = engine.finish(early: true, heartRate: heartRate, calories: calories)
+        HealthWorkoutController.shared.end(attemptId: attemptId)
         persist()
         objectWillChange.send()
     }
 
-    func applyAuth(clientId: String, accessToken: String) {
+    func applyAuth(clientId: String, accessToken: String, prefs: WeightLoggingPrefs? = nil) {
+        guard !clientId.isEmpty, !accessToken.isEmpty else { return }
+        if !self.clientId.isEmpty, self.clientId != clientId {
+            clearSession()
+        }
         self.clientId = clientId
         signedIn = true
+        if let prefs { engine.prefs = prefs }
+        restoreAccountData()
         KeychainStore.save(accessToken, account: "access")
         KeychainStore.delete(account: "refresh")
+        UserDefaults.standard.set(clientId, forKey: "onefitness.watch.client")
         Task {
             await refreshFromBackendIfPossible()
             if let pending = pendingStart {
@@ -532,6 +588,10 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func clearSession() {
+        // Unsynced work stays on disk under this account. It is not uploaded
+        // after sign-out, and another account cannot see it.
+        persist()
+        persistPrograms()
         KeychainStore.delete(account: "access")
         KeychainStore.delete(account: "refresh")
         signedIn = false
@@ -539,7 +599,9 @@ final class WatchSessionStore: ObservableObject {
         programs = []
         history = []
         engine = SessionEngine()
-        persist()
+        pendingFinish = nil
+        HealthWorkoutController.shared.end(attemptId: "")
+        livePoll?.invalidate()
         objectWillChange.send()
     }
 
@@ -570,8 +632,14 @@ final class WatchSessionStore: ObservableObject {
             let editing = editingField
             for row in rows {
                 if row["ended_at"] is String, engine.attempt != nil, engine.phase == .active {
-                    applyRemoteFinish(attemptId: engine.attempt?.id ?? "")
-                    return
+                    let rowAttempt = row["attempt_id"] as? String
+                    if rowAttempt == nil || rowAttempt == engine.attempt?.id {
+                        applyRemoteFinish(attemptId: engine.attempt?.id ?? "")
+                        return
+                    }
+                }
+                if let rowAttempt = row["attempt_id"] as? String, rowAttempt != engine.attempt?.id {
+                    continue
                 }
                 let exerciseKey = row["exercise_name"] as? String ?? ""
                 let setNum = row["set_num"] as? Int ?? 0
@@ -580,11 +648,13 @@ final class WatchSessionStore: ObservableObject {
                     $0.id == exerciseKey || $0.exerciseId == exerciseKey || $0.name == exerciseKey
                 })?.id ?? exerciseKey
                 if editing == nil || engine.setNum != setNum || engine.currentExercise?.id != exerciseId {
-                    if let reps = row["reps"] as? NSNumber, let at = Self.parseDate(row["reps_at"]) {
-                        engine.applyRemote(exerciseId: exerciseId, setNum: setNum, field: "reps", value: reps.doubleValue, at: at)
+                    if let at = Self.parseDate(row["reps_at"]) {
+                        let reps = (row["reps"] as? NSNumber)?.doubleValue
+                        engine.applyRemote(exerciseId: exerciseId, setNum: setNum, field: "reps", value: reps, at: at)
                     }
-                    if let weight = row["weight"] as? NSNumber, let at = Self.parseDate(row["weight_at"]) {
-                        engine.applyRemote(exerciseId: exerciseId, setNum: setNum, field: "weight", value: weight.doubleValue, at: at)
+                    if let at = Self.parseDate(row["weight_at"]) {
+                        let weight = (row["weight"] as? NSNumber)?.doubleValue
+                        engine.applyRemote(exerciseId: exerciseId, setNum: setNum, field: "weight", value: weight, at: at)
                     }
                 }
             }
@@ -598,7 +668,9 @@ final class WatchSessionStore: ObservableObject {
 
     private static func parseDate(_ raw: Any?) -> Date? {
         guard let text = raw as? String else { return nil }
-        return ISO8601DateFormatter().date(from: text)
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 
     func refreshFromBackendIfPossible() async {
@@ -622,12 +694,16 @@ final class WatchSessionStore: ObservableObject {
         }
         syncStatus = .pendingSync
         Task {
-            guard let token = KeychainStore.read(account: "access") else { return }
+            guard signedIn, let token = KeychainStore.read(account: "access") else { return }
+            let sending = engine.pendingOps
+            let account = clientId
             do {
-                try await BackendClient.shared.flush(ops: engine.pendingOps, accessToken: token)
-                engine.markSynced()
-                syncStatus = .synced
+                try await BackendClient.shared.flush(ops: sending, accessToken: token)
+                guard self.clientId == account else { return }
+                engine.markSynced(sent: sending)
+                syncStatus = engine.pendingOps.isEmpty ? .synced : .pendingSync
                 persist()
+                if let pendingFinish { saveFinishedWorkout(pendingFinish) }
             } catch {
                 syncStatus = .pendingSync
             }
@@ -635,9 +711,23 @@ final class WatchSessionStore: ObservableObject {
     }
 
     private func nextDay(in program: SavedProgram) -> ProgramDay? {
-        let done = Set(history.filter { $0.programId == program.id }.map(\.dayId))
-        return program.programDays.first { !$0.suggested && !done.contains($0.id) }
-            ?? program.programDays.first { !$0.suggested }
+        guard program.status == "active" else { return nil }
+        let committed = program.programDays.filter { !$0.suggested }
+        let done = currentCycleCompleted(program: program)
+        return committed.first { !done.contains($0.id) } ?? committed.first
+    }
+
+    private func currentCycleCompleted(program: SavedProgram) -> Set<String> {
+        let gate = Set(program.programDays.filter { !$0.suggested }.map(\.id))
+        let sessions = history
+            .filter { $0.programId == program.id && gate.contains($0.dayId) && $0.exercises.contains { exercise in exercise.sets.contains(where: \.completed) } }
+            .sorted { ($0.loggedAt ?? $0.date) < ($1.loggedAt ?? $1.date) }
+        var completed = Set<String>()
+        for session in sessions {
+            completed.insert(session.dayId)
+            if gate.isSubset(of: completed) { completed.removeAll() }
+        }
+        return completed
     }
 
     private func currentLoadKind() -> LoadKind {
@@ -656,40 +746,66 @@ final class WatchSessionStore: ObservableObject {
         }
     }
 
+    private func scoped(_ base: String) -> String {
+        let id = clientId.isEmpty ? (UserDefaults.standard.string(forKey: "onefitness.watch.client") ?? "") : clientId
+        return id.isEmpty ? base : "\(base).\(id)"
+    }
+
     private func persist() {
+        guard !clientId.isEmpty else { return }
         syncStatus = engine.syncStatus
         if let data = try? JSONEncoder().encode(engine.snapshot()) {
-            UserDefaults.standard.set(data, forKey: snapshotKey)
+            UserDefaults.standard.set(data, forKey: scoped(snapshotKey))
+        }
+        if let pendingFinish, let data = try? JSONEncoder().encode(pendingFinish) {
+            UserDefaults.standard.set(data, forKey: scoped(snapshotKey) + ".finish")
+        } else if pendingFinish == nil {
+            UserDefaults.standard.removeObject(forKey: scoped(snapshotKey) + ".finish")
         }
     }
 
     private func persistPrograms() {
+        guard !clientId.isEmpty else { return }
         if let data = try? JSONEncoder().encode(programs) {
-            UserDefaults.standard.set(data, forKey: programKey)
+            UserDefaults.standard.set(data, forKey: scoped(programKey))
         }
         if let data = try? JSONEncoder().encode(history) {
-            UserDefaults.standard.set(data, forKey: programKey + ".history")
+            UserDefaults.standard.set(data, forKey: scoped(programKey) + ".history")
+        }
+    }
+
+    private func restoreAccountData() {
+        guard !clientId.isEmpty else { return }
+        if let data = UserDefaults.standard.data(forKey: scoped(programKey)),
+           let saved = try? JSONDecoder().decode([SavedProgram].self, from: data) {
+            programs = saved
+        }
+        if let data = UserDefaults.standard.data(forKey: scoped(programKey) + ".history"),
+           let saved = try? JSONDecoder().decode([WorkoutLogEntry].self, from: data) {
+            history = saved
+        }
+        if let data = UserDefaults.standard.data(forKey: scoped(snapshotKey)),
+           let snap = try? JSONDecoder().decode(SessionSnapshot.self, from: data),
+           snap.clientId == clientId,
+           snap.phase != .idle {
+            engine.restore(snap)
+        }
+        if let data = UserDefaults.standard.data(forKey: scoped(snapshotKey) + ".finish"),
+           let entry = try? JSONDecoder().decode(WorkoutLogEntry.self, from: data) {
+            pendingFinish = entry
         }
     }
 
     private func restoreLocal() {
-        if let data = UserDefaults.standard.data(forKey: programKey),
-           let saved = try? JSONDecoder().decode([SavedProgram].self, from: data) {
-            programs = saved
-        }
-        if let data = UserDefaults.standard.data(forKey: programKey + ".history"),
-           let saved = try? JSONDecoder().decode([WorkoutLogEntry].self, from: data) {
-            history = saved
-        }
-        if let data = UserDefaults.standard.data(forKey: snapshotKey),
-           let snap = try? JSONDecoder().decode(SessionSnapshot.self, from: data),
-           snap.phase != .idle, snap.phase != .summary {
-            engine.restore(snap)
-            signedIn = true
-            clientId = snap.clientId
-        }
-        if KeychainStore.read(account: "access") != nil {
-            signedIn = true
+        // Signed out: do not show or upload another account's cached workout.
+        guard KeychainStore.read(account: "access") != nil else { return }
+        clientId = UserDefaults.standard.string(forKey: "onefitness.watch.client") ?? ""
+        guard !clientId.isEmpty else { return }
+        signedIn = true
+        restoreAccountData()
+        if pendingFinish != nil || !engine.pendingOps.isEmpty {
+            syncStatus = .pendingSync
+            flushOutbox()
         }
     }
 

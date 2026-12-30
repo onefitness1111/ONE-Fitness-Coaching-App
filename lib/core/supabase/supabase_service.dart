@@ -1978,6 +1978,7 @@ class SupabaseService {
     completedTime: j["completedTime"] as String?,
     completedDistance: j["completedDistance"] as String?,
     completed: j["completed"] as bool? ?? false,
+    setLoggedAt: j["setLoggedAt"] as String?,
   );
 
   static Future<List<MealDef>> loadCustomMeals() async {
@@ -6964,6 +6965,7 @@ class SupabaseService {
     if (s.completedTime != null && s.completedTime!.trim().isNotEmpty) "completedTime": s.completedTime,
     if (s.completedDistance != null && s.completedDistance!.trim().isNotEmpty) "completedDistance": s.completedDistance,
     "completed": s.completed,
+    if (s.setLoggedAt != null && s.setLoggedAt!.isNotEmpty) "setLoggedAt": s.setLoggedAt,
   };
 
   static Map<String, dynamic> _measurementToJson(Measurement m) => {

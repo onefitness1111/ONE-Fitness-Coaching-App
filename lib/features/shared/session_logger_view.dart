@@ -1123,6 +1123,8 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     final day = _currentDay();
     final prog = _currentProgram();
     if (day == null || prog == null) return;
+    // Keep phone work that has not been saved. A watch finish must not delete it.
+    if (_hasDraftSets()) return;
     _detachLive();
     widget._store.dropAttempt(
       sessionId: widget.sessionId,
@@ -1579,6 +1581,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
           completedWeight: weight,
           completedTime: d?.time,
           completedDistance: d?.distance,
+          setLoggedAt: DateTime.now().toUtc().toIso8601String(),
           completed: setIsValidCompletion(
             kind: kind,
             reps: d?.reps,

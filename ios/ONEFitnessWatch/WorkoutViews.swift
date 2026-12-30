@@ -38,7 +38,9 @@ struct ExerciseView: View {
                     VStack(spacing: gap) {
                         Spacer(minLength: 0)
                         infoBlock(engine: engine, exercise: exercise)
-                        if engine.currentExercise.map(WorkoutRules.logKind) == .boxing || engine.day?.boxing != nil {
+                        if engine.currentExercise.map(WorkoutRules.logKind) == .boxing
+                            || engine.currentExercise.map(WorkoutRules.logKind) == .timed
+                            || engine.day?.boxing != nil {
                             timedAndBoxingControls(available: geo.size)
                         } else {
                             valuesRow(engine: engine)
@@ -65,7 +67,7 @@ struct ExerciseView: View {
         .digitalCrownRotation(
             $store.crownValue,
             from: 0,
-            through: 500,
+            through: 2000,
             by: store.editingField == nil ? 1 : store.crownStep,
             sensitivity: .low
         )
@@ -73,7 +75,7 @@ struct ExerciseView: View {
             if store.editingField != nil {
                 store.applyCrown()
             } else if store.engine.partnerIndex != nil {
-                store.engine.setCrownPreview(value > 0.5)
+                store.previewSupersetPartner(value > 0.5)
             }
         }
         .gesture(
@@ -245,14 +247,12 @@ struct ExerciseView: View {
 
     private func repsConfirmed(_ engine: SessionEngine) -> Bool {
         if store.screenshotScene == "exercise" { return false }
-        if engine.currentDraft().reps != nil { return true }
-        return historyReps(engine) != nil
+        return engine.currentDraft().reps != nil
     }
 
     private func weightConfirmed(_ engine: SessionEngine) -> Bool {
         if store.screenshotScene == "exercise" { return false }
-        if engine.currentDraft().weightLbs != nil { return true }
-        return historyWeight(engine) != nil
+        return engine.currentDraft().weightLbs != nil
     }
 
     private func historyReps(_ engine: SessionEngine) -> Int? {
@@ -337,11 +337,17 @@ struct ExerciseView: View {
                 .font(.system(size: WatchScale.meta, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
                 .padding(.bottom, WatchScale.gap(in: available))
-            if store.boxingTimerRunning || store.boxingPhase == "done" {
+            if store.boxingPhase == "done" {
+                WatchPrimaryButton(title: "Log rounds") { store.logBoxingRounds() }
+            } else if store.boxingTimerRunning {
                 WatchGhostButton(title: "Skip") { store.skipBoxingPhase() }
             } else {
                 WatchPrimaryButton(title: "Start round") { store.startBoxingTimer() }
             }
+        }
+        if kind == .timed {
+            WatchPrimaryButton(title: "Log Set") { store.logSet() }
+                .padding(.top, 4)
         }
     }
 }

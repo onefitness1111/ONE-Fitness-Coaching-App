@@ -206,6 +206,38 @@ final class HistoryMatchTests: XCTestCase {
         XCTAssertEqual(WorkoutRules.displayUnitLabel(), "lbs")
     }
 
+    func testClockUnderOneMinuteCountsAsCompletedTime() {
+        XCTAssertTrue(WorkoutRules.hasPositiveMeasure("0:30"))
+        XCTAssertFalse(WorkoutRules.hasPositiveMeasure("0:00"))
+    }
+
+    func testExtraSetUsesClosestEarlierCompletedWeight() {
+        let exercise = ExercisePrescription(id: "rx", name: "Bench", sets: 4, reps: 8)
+        let logs = [
+            WorkoutLogEntry(
+                id: "prior",
+                date: "2026-11-06",
+                programId: "prog",
+                programName: "Program",
+                dayId: "push",
+                dayTitle: "Push",
+                exercises: [
+                    LoggedExercise(
+                        name: "Bench",
+                        sets: [
+                            LoggedSet(setNum: 1, completedReps: 8, completedWeight: 135, completed: true),
+                            LoggedSet(setNum: 3, completedReps: 6, completedWeight: 155, completed: true),
+                        ]
+                    ),
+                ],
+                loggedAt: "2026-11-06T12:00:00Z"
+            ),
+        ]
+        let hit = WorkoutRules.previousPerformance(logs: logs, exercise: exercise, setNum: 4, dayId: "push")
+        XCTAssertEqual(hit?.weight, 155)
+        XCTAssertEqual(hit?.reps, 6)
+    }
+
     func testCanonicalPoundsDisplayIgnoresUnitToggle() {
         XCTAssertEqual(WorkoutRules.displayLoggedWeight(totalLbs: 450), "450")
         XCTAssertEqual(WorkoutRules.displayLoggedWeight(totalLbs: 155), "155")

@@ -327,7 +327,8 @@ public final class SessionEngine: @unchecked Sendable {
             completedWeight: draft.weightLbs,
             completedTime: draft.time,
             completedDistance: draft.distance,
-            completed: true
+            completed: true,
+            setLoggedAt: ISO8601DateFormatter().string(from: now)
         )
         if kind == .boxing {
             set.completedReps = draft.reps ?? 1
@@ -436,9 +437,13 @@ public final class SessionEngine: @unchecked Sendable {
         return entry
     }
 
-    public func markSynced() {
-        pendingOps.removeAll()
-        syncStatus = .synced
+    public func markSynced(sent: [OutboxOp]? = nil) {
+        if let sent {
+            pendingOps.removeAll { sent.contains($0) }
+        } else {
+            pendingOps.removeAll()
+        }
+        syncStatus = pendingOps.isEmpty ? .synced : .pendingSync
     }
 
     public func markPending() {
@@ -461,6 +466,10 @@ public final class SessionEngine: @unchecked Sendable {
             set.completedReps = value.map { Int($0) }
         case "weight":
             set.completedWeight = value
+        case "time":
+            set.completedTime = value.map { WorkoutRules.formatRestClock(Int($0)) }
+        case "distance":
+            set.completedDistance = value.map { String(format: "%.0f m", $0) }
         default:
             break
         }
@@ -553,7 +562,10 @@ public final class SessionEngine: @unchecked Sendable {
         set.completedWeight = draft.weightLbs ?? set.firstSideWeight
         set.completedTime = draft.time
         set.completedDistance = draft.distance
-        set.completed = (set.firstSideReps ?? 0) > 0 && (set.otherSideReps ?? 0) > 0
+        let firstDone = (set.firstSideReps ?? 0) > 0 || WorkoutRules.hasPositiveMeasure(set.completedTime) || WorkoutRules.hasPositiveMeasure(draft.time)
+        let otherDone = (set.otherSideReps ?? 0) > 0 || WorkoutRules.hasPositiveMeasure(draft.time) || WorkoutRules.hasPositiveMeasure(draft.distance)
+        set.completed = firstDone && otherDone
+        set.setLoggedAt = ISO8601DateFormatter().string(from: now)
         store(exerciseId: exercise.id, set: set)
         enqueue(exercise: exercise, set: set, attempt: attempt, now: now)
         if set.completed {
@@ -689,6 +701,36 @@ public final class SessionEngine: @unchecked Sendable {
                 value: weight,
                 at: now,
                 attemptId: attempt.id
+            ))
+        }
+        if let time = set.completedTime, let seconds = WorkoutRules.parseRestSeconds(time) {
+            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+                clientId: clientId,
+                date: logDate,
+                dayId: day?.id ?? "",
+                programId: program?.id ?? "",
+                exerciseId: exercise.id,
+                setNum: set.setNum,
+                field: "time",
+                value: Double(seconds),
+                at: now,
+                attemptId: attempt.id,
+                text: time
+            ))
+        }
+        if let distance = set.completedDistance {
+            pendingOps = WorkoutRules.queueLiveLogOp(pendingOps, OutboxOp(
+                clientId: clientId,
+                date: logDate,
+                dayId: day?.id ?? "",
+                programId: program?.id ?? "",
+                exerciseId: exercise.id,
+                setNum: set.setNum,
+                field: "distance",
+                value: nil,
+                at: now,
+                attemptId: attempt.id,
+                text: distance
             ))
         }
         syncStatus = .pendingSync

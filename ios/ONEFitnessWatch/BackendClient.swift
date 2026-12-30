@@ -1,5 +1,10 @@
 import Foundation
 
+enum BackendFailure: Error {
+    case rejected
+    case missingFunction
+}
+
 struct ClientPayload {
     var programs: [SavedProgram]
     var logs: [WorkoutLogEntry]
@@ -24,7 +29,7 @@ final class BackendClient {
             URLQueryItem(name: "select", value: "data"),
         ]
         request.url = components.url
-        let (data, _) = try await URLSession.shared.data(for: request)
+        let data = try await send(request)
         let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] ?? []
         let record = rows.first?["data"] as? [String: Any] ?? [:]
         return ClientPayload(
@@ -45,7 +50,7 @@ final class BackendClient {
             "p_entry": workoutLogJSON(entry),
         ]
         request.httpBody = try JSONSerialization.data(withJSONObject: payload)
-        _ = try await URLSession.shared.data(for: request)
+        _ = try await send(request)
     }
 
     func workoutLogJSON(_ entry: WorkoutLogEntry) -> [String: Any] {
@@ -70,6 +75,11 @@ final class BackendClient {
                         if let weight = set.completedWeight { item["completedWeight"] = weight }
                         if let time = set.completedTime { item["completedTime"] = time }
                         if let distance = set.completedDistance { item["completedDistance"] = distance }
+                        if let first = set.firstSideReps { item["firstSideReps"] = first }
+                        if let other = set.otherSideReps { item["otherSideReps"] = other }
+                        if let firstWeight = set.firstSideWeight { item["firstSideWeight"] = firstWeight }
+                        if let otherWeight = set.otherSideWeight { item["otherSideWeight"] = otherWeight }
+                        if let stamped = set.setLoggedAt { item["setLoggedAt"] = stamped }
                         return item
                     },
                 ]
@@ -95,34 +105,78 @@ final class BackendClient {
             URLQueryItem(name: "day_id", value: "eq.\(dayId)"),
             URLQueryItem(name: "program_id", value: "eq.\(programId)"),
             URLQueryItem(name: "log_date", value: "eq.\(date)"),
-            URLQueryItem(name: "select", value: "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at"),
+            URLQueryItem(name: "select", value: "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at,attempt_id,time_text,time_at,distance_text,distance_at"),
         ]
         request.url = components.url
-        let (data, _) = try await URLSession.shared.data(for: request)
-        return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+        do {
+            let data = try await send(request)
+            return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+        } catch {
+            // Before the staged migration, attempt and time columns are absent.
+            components.queryItems = [
+                URLQueryItem(name: "client_id", value: "eq.\(clientId)"),
+                URLQueryItem(name: "day_id", value: "eq.\(dayId)"),
+                URLQueryItem(name: "program_id", value: "eq.\(programId)"),
+                URLQueryItem(name: "log_date", value: "eq.\(date)"),
+                URLQueryItem(name: "select", value: "exercise_name,set_num,reps,weight,reps_at,weight_at,ended_at"),
+            ]
+            request.url = components.url
+            let data = try await send(request)
+            return (try JSONSerialization.jsonObject(with: data) as? [[String: Any]]) ?? []
+        }
     }
 
     func flush(ops: [OutboxOp], accessToken: String) async throws {
         for op in ops {
-            var request = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/upsert_live_set"))
-            request.httpMethod = "POST"
-            request.setValue(publishableKey, forHTTPHeaderField: "apikey")
-            request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            let body: [String: Any] = [
-                "p_client": op.clientId,
-                "p_date": op.date,
-                "p_day": op.dayId,
-                "p_program": op.programId,
-                "p_exercise": op.exerciseId,
-                "p_set": op.setNum,
-                "p_field": op.field,
-                "p_value": op.value ?? NSNull(),
-                "p_at": ISO8601DateFormatter().string(from: op.at),
-            ]
-            request.httpBody = try JSONSerialization.data(withJSONObject: body)
-            _ = try await URLSession.shared.data(for: request)
+            try await upsert(op: op, accessToken: accessToken, includeAttempt: true)
         }
+    }
+
+    private func upsert(op: OutboxOp, accessToken: String, includeAttempt: Bool) async throws {
+        var request = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/upsert_live_set"))
+        request.httpMethod = "POST"
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var body: [String: Any] = [
+            "p_client": op.clientId,
+            "p_date": op.date,
+            "p_day": op.dayId,
+            "p_program": op.programId,
+            "p_exercise": op.exerciseId,
+            "p_set": op.setNum,
+            "p_field": op.field,
+            "p_value": op.value ?? NSNull(),
+            "p_at": ISO8601DateFormatter().string(from: op.at),
+        ]
+        if includeAttempt {
+            body["p_attempt"] = op.attemptId
+            if op.field == "time" || op.field == "distance" {
+                body["p_text"] = op.text ?? NSNull()
+            }
+        }
+        request.httpBody = try JSONSerialization.data(withJSONObject: body)
+        do {
+            _ = try await send(request)
+        } catch BackendFailure.missingFunction where includeAttempt {
+            // The staged migration is not applied yet. Keep the current RPC.
+            if op.field == "reps" || op.field == "weight" {
+                try await upsert(op: op, accessToken: accessToken, includeAttempt: false)
+            }
+        }
+    }
+
+    private func send(_ request: URLRequest) async throws -> Data {
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let body = String(data: data, encoding: .utf8) ?? ""
+        if status == 404 || body.contains("PGRST202") || body.contains("Could not find the function") {
+            throw BackendFailure.missingFunction
+        }
+        guard (200..<300).contains(status) else {
+            throw BackendFailure.rejected
+        }
+        return data
     }
 
     private func parsePrograms(_ raw: Any?) -> [SavedProgram] {
@@ -160,7 +214,8 @@ final class BackendClient {
             id: item["id"] as? String ?? UUID().uuidString,
             title: item["title"] as? String ?? "Day",
             exercises: exercises,
-            suggested: (item["kind"] as? String) == "suggested"
+            suggested: (item["kind"] as? String) == "suggested",
+            boxing: BoxingDayClock.parse(item["boxing"])
         )
     }
 

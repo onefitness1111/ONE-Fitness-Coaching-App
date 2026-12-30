@@ -9,6 +9,7 @@ class LoggedSet {
     this.completedTime,
     this.completedDistance,
     this.completed = false,
+    this.setLoggedAt,
   });
 
   final int setNum;
@@ -18,6 +19,9 @@ class LoggedSet {
   final String? completedTime;
   final String? completedDistance;
   final bool completed;
+
+  /// When this set was saved. Used only to merge two finishes of one attempt.
+  final String? setLoggedAt;
 }
 
 /// One exercise's logged sets within a WorkoutLogEntry.

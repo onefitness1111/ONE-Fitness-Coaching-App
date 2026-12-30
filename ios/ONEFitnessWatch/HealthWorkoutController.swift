@@ -9,7 +9,11 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
     private var session: HKWorkoutSession?
     private var builder: HKLiveWorkoutBuilder?
 
-    func start() {
+    private var activeAttemptId = ""
+    private var savedAttemptIds = Set<String>()
+
+    func start(attemptId: String = "") {
+        activeAttemptId = attemptId
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let types: Set<HKSampleType> = [
             HKQuantityType(.heartRate),
@@ -25,11 +29,16 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
     func resume() { session?.resume() }
 
     func end(attemptId: String) {
+        let id = attemptId.isEmpty ? activeAttemptId : attemptId
+        guard !id.isEmpty, !savedAttemptIds.contains(id) else {
+            session?.end()
+            return
+        }
+        savedAttemptIds.insert(id)
         session?.end()
         builder?.endCollection(withEnd: Date()) { [weak self] _, _ in
             self?.builder?.finishWorkout { _, _ in }
         }
-        _ = attemptId
     }
 
     private func beginSession() {

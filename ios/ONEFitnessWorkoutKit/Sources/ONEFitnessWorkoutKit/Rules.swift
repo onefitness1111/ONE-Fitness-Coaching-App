@@ -67,6 +67,9 @@ public enum WorkoutRules {
     public static func hasPositiveMeasure(_ raw: String?) -> Bool {
         guard let raw else { return false }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.contains(":") {
+            return (parseRestSeconds(trimmed) ?? 0) > 0
+        }
         guard let match = trimmed.range(of: #"\d+(?:\.\d+)?"#, options: .regularExpression) else {
             return false
         }
@@ -276,6 +279,8 @@ public enum WorkoutRules {
                     && $0.exerciseId == op.exerciseId
                     && $0.setNum == op.setNum
                     && $0.field == op.field
+                    && $0.programId == op.programId
+                    && $0.attemptId == op.attemptId
             }
         }
         next.append(op)
@@ -369,8 +374,46 @@ public enum WorkoutRules {
             }
         }
 
+        if !filled() {
+            takeClosestEarlier(ordered: ordered, exercise: exercise, setNum: setNum, dayId: dayId, take: take)
+        }
+
         if reps == nil && weight == nil && time == nil && distance == nil { return nil }
         return LastPerformance(reps: reps, weight: weight, time: time, distance: distance)
+    }
+
+    /// When this set number was never completed, use the closest earlier completed set.
+    private static func takeClosestEarlier(
+        ordered: [WorkoutLogEntry],
+        exercise: ExercisePrescription,
+        setNum: Int,
+        dayId: String?,
+        take: (LoggedSet) -> Void
+    ) {
+        func closest(_ logged: LoggedExercise) -> LoggedSet? {
+            logged.sets
+                .filter { $0.completed && $0.setNum < setNum }
+                .max { $0.setNum < $1.setNum }
+        }
+        if let dayId {
+            for log in ordered where log.dayId == dayId {
+                guard let logged = log.exercises.first(where: { $0.name == exercise.name }) else { continue }
+                if let set = closest(logged) { take(set); return }
+            }
+        }
+        let id = exercise.exerciseId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !id.isEmpty {
+            for log in ordered {
+                guard let logged = log.exercises.first(where: {
+                    ($0.exerciseId ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == id
+                }) else { continue }
+                if let set = closest(logged) { take(set); return }
+            }
+        }
+        for log in ordered {
+            guard let logged = log.exercises.first(where: { $0.name == exercise.name }) else { continue }
+            if let set = closest(logged) { take(set); return }
+        }
     }
 
     private static func newestLogs(_ logs: [WorkoutLogEntry]) -> [WorkoutLogEntry] {

@@ -33,7 +33,7 @@ struct ChooseDayView: View {
                 Text("Choose Workout Day")
                     .font(.system(size: 15, weight: .bold))
                     .foregroundStyle(WatchTheme.txt)
-                ForEach(store.programs) { program in
+                ForEach(store.programs.filter { $0.status == "active" }) { program in
                     ForEach(program.programDays.filter { !$0.suggested }) { day in
                         Button {
                             store.chooseDay = false
@@ -71,14 +71,14 @@ struct SyncChip: View {
     var body: some View {
         if status != .synced {
             HStack(spacing: 3) {
-                Image(systemName: "checkmark")
+                Image(systemName: status == .pendingSync ? "arrow.triangle.2.circlepath" : "internaldrive")
                     .font(.system(size: 9, weight: .semibold))
-                Text("Saved locally")
+                Text(status == .pendingSync ? "Waiting to sync" : "Saved on Watch")
                     .font(.system(size: 10, weight: .medium))
             }
             .foregroundStyle(WatchTheme.mute)
             .offset(y: -11)
-            .accessibilityLabel("Saved locally")
+            .accessibilityLabel(status == .pendingSync ? "Waiting to sync" : "Saved on Watch")
         }
     }
 }

@@ -1,5 +1,6 @@
 import Flutter
 import Foundation
+import HealthKit
 import WatchConnectivity
 
 /// Phone side of the watch companion. No-ops when Watch Connectivity is
@@ -32,6 +33,7 @@ final class WatchBridge: NSObject, WCSessionDelegate {
       result(nil)
     case "startWorkout":
       send(call.arguments as? [String: Any] ?? [:], type: "start")
+      wakePairedWatch()
       result(nil)
     case "finishWorkout":
       send(call.arguments as? [String: Any] ?? [:], type: "finish")
@@ -44,6 +46,16 @@ final class WatchBridge: NSObject, WCSessionDelegate {
     default:
       result(FlutterMethodNotImplemented)
     }
+  }
+
+  /// Wakes a paired watch into the workout. No watch means no Health call.
+  private func wakePairedWatch() {
+    guard WCSession.isSupported(), WCSession.default.isPaired else { return }
+    guard HKHealthStore.isHealthDataAvailable() else { return }
+    let config = HKWorkoutConfiguration()
+    config.activityType = .traditionalStrengthTraining
+    config.locationType = .indoor
+    HKHealthStore().startWatchApp(with: config) { _, _ in }
   }
 
   private func send(_ payload: [String: Any], type: String) {

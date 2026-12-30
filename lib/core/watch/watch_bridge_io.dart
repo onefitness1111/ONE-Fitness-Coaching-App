@@ -15,12 +15,14 @@ class WatchBridge {
   static Future<void> authorizeWatch({
     required String clientId,
     required String accessToken,
+    Map<String, Object?>? prefs,
   }) async {
     if (!_ios) return;
     try {
       await _channel.invokeMethod<void>("authorizeWatch", {
         "clientId": clientId,
         "accessToken": accessToken,
+        if (prefs != null) "prefs": prefs,
       });
     } catch (_) {}
   }

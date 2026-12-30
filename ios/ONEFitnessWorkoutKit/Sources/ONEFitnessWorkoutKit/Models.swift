@@ -215,6 +215,7 @@ public struct LoggedSet: Codable, Equatable, Sendable {
     public var otherSideReps: Int?
     public var firstSideWeight: Double?
     public var otherSideWeight: Double?
+    public var setLoggedAt: String?
 
     public init(
         setNum: Int,
@@ -227,7 +228,8 @@ public struct LoggedSet: Codable, Equatable, Sendable {
         firstSideReps: Int? = nil,
         otherSideReps: Int? = nil,
         firstSideWeight: Double? = nil,
-        otherSideWeight: Double? = nil
+        otherSideWeight: Double? = nil,
+        setLoggedAt: String? = nil
     ) {
         self.setNum = setNum
         self.targetReps = targetReps
@@ -240,6 +242,7 @@ public struct LoggedSet: Codable, Equatable, Sendable {
         self.otherSideReps = otherSideReps
         self.firstSideWeight = firstSideWeight
         self.otherSideWeight = otherSideWeight
+        self.setLoggedAt = setLoggedAt
     }
 }
 
@@ -383,6 +386,7 @@ public struct OutboxOp: Codable, Equatable, Sendable {
     public var value: Double?
     public var at: Date
     public var attemptId: String
+    public var text: String?
 
     public init(
         kind: String = "set",
@@ -395,7 +399,8 @@ public struct OutboxOp: Codable, Equatable, Sendable {
         field: String,
         value: Double?,
         at: Date,
-        attemptId: String
+        attemptId: String,
+        text: String? = nil
     ) {
         self.kind = kind
         self.clientId = clientId
@@ -408,6 +413,7 @@ public struct OutboxOp: Codable, Equatable, Sendable {
         self.value = value
         self.at = at
         self.attemptId = attemptId
+        self.text = text
     }
 }
 

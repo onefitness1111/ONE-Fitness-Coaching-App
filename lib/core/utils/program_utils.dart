@@ -38,12 +38,19 @@ LastSetData getLastSetData(
       byId: byId,
     );
     if (exercise == null) return;
+    LoggedSet? chosen;
+    LoggedSet? earlier;
     for (final set in exercise.sets) {
-      if (set.setNum != setNum || !set.completed) continue;
-      reps ??= set.completedReps;
-      weight ??= set.completedWeight;
-      break;
+      if (!set.completed) continue;
+      if (set.setNum == setNum) chosen = set;
+      if (set.setNum < setNum && (earlier == null || set.setNum > earlier.setNum)) {
+        earlier = set;
+      }
     }
+    final set = chosen ?? earlier;
+    if (set == null) return;
+    reps ??= set.completedReps;
+    weight ??= set.completedWeight;
   }
 
   if (dayId != null) {

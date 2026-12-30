@@ -5,6 +5,7 @@ class WatchBridge {
   static Future<void> authorizeWatch({
     required String clientId,
     required String accessToken,
+    Map<String, Object?>? prefs,
   }) async {}
 
   static Future<void> clearWatchSession() async {}

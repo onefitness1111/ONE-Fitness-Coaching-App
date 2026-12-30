@@ -55,6 +55,17 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
         handle(userInfo)
     }
 
+    nonisolated private static func prefs(from raw: Any?) -> WeightLoggingPrefs? {
+        guard let dict = raw as? [String: Any] else { return nil }
+        return WeightLoggingPrefs(
+            unit: (dict["unit"] as? String) == "kg" ? .kg : .lbs,
+            barbell: (dict["barbell"] as? String) == "addedToBar" ? .addedToBar : .totalIncludingBar,
+            dumbbell: (dict["dumbbell"] as? String) == "perDumbbell" ? .perDumbbell : .totalWeight,
+            barWeightLb: (dict["barWeightLb"] as? NSNumber)?.doubleValue ?? 45,
+            ezBarWeightLb: (dict["ezBarWeightLb"] as? NSNumber)?.doubleValue ?? 20
+        )
+    }
+
     nonisolated private func handle(_ message: [String: Any]) {
         let type = message["type"] as? String ?? ""
         Task { @MainActor in
@@ -62,7 +73,8 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
             if type == "auth" {
                 store.applyAuth(
                     clientId: message["clientId"] as? String ?? "",
-                    accessToken: message["accessToken"] as? String ?? ""
+                    accessToken: message["accessToken"] as? String ?? "",
+                    prefs: Self.prefs(from: message["prefs"])
                 )
             } else if type == "signOut" {
                 store.clearSession()
