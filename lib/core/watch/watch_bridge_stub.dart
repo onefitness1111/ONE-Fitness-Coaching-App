@@ -19,6 +19,7 @@ class WatchBridge {
     required String programId,
     required String dayId,
     required String attemptId,
+    String activityType = "strength",
   }) async {}
 
   static Future<bool> isWatchAvailable() async => false;

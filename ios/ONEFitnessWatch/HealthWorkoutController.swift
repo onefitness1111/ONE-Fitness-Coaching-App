@@ -10,11 +10,16 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
     private var builder: HKLiveWorkoutBuilder?
 
     private var activeAttemptId = ""
-    private var savedAttemptIds = Set<String>()
     private var savingAttemptId = ""
+    private var pendingConfiguration: HKWorkoutConfiguration?
+
+    private let attemptMetadataKey = "ONEFitnessAttemptId"
 
     func start(attemptId: String = "", activityType: HKWorkoutActivityType = .traditionalStrengthTraining) {
         if !activeAttemptId.isEmpty, activeAttemptId == attemptId, session != nil { return }
+        if session != nil, activeAttemptId != attemptId {
+            end(attemptId: activeAttemptId)
+        }
         activeAttemptId = attemptId
         guard HKHealthStore.isHealthDataAvailable() else { return }
         let types: Set<HKSampleType> = [
@@ -22,10 +27,27 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
             HKQuantityType(.activeEnergyBurned),
             HKObjectType.workoutType(),
         ]
-        healthStore.requestAuthorization(toShare: [HKObjectType.workoutType()], read: types) { [weak self] ok, _ in
-            guard ok else { return }
-            self?.beginSession(activityType: activityType)
+        healthStore.requestAuthorization(toShare: [HKObjectType.workoutType()], read: types) { [weak self] _, _ in
+            guard let self else { return }
+            let status = self.healthStore.authorizationStatus(for: HKObjectType.workoutType())
+            guard status == .sharingAuthorized else { return }
+            self.beginSession(activityType: activityType)
         }
+    }
+
+    func recoverActiveWorkoutSession() {
+        healthStore.recoverActiveWorkoutSession { [weak self] session, _ in
+            guard let self, let session else { return }
+            self.session = session
+            self.builder = session.associatedWorkoutBuilder()
+            session.delegate = self
+            self.builder?.delegate = self
+        }
+    }
+
+    func handleLaunch(_ configuration: HKWorkoutConfiguration) {
+        pendingConfiguration = configuration
+        start(attemptId: activeAttemptId, activityType: configuration.activityType)
     }
 
     func pause() { session?.pause() }
@@ -35,32 +57,52 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
         let id = attemptId.isEmpty ? activeAttemptId : attemptId
         guard !id.isEmpty else {
             session?.end()
+            savingAttemptId = ""
             return
         }
-        guard !savedAttemptIds.contains(id), savingAttemptId != id else {
+        if alreadySaved(id) {
+            session?.end()
+            return
+        }
+        guard savingAttemptId != id else {
             session?.end()
             return
         }
         savingAttemptId = id
         session?.end()
-        builder?.endCollection(withEnd: Date()) { [weak self] success, _ in
+        guard let builder else {
+            savingAttemptId = ""
+            return
+        }
+        builder.endCollection(withEnd: Date()) { [weak self] success, _ in
             guard success else {
                 self?.savingAttemptId = ""
                 return
             }
-            self?.builder?.finishWorkout { workout, _ in
-                if workout != nil {
-                    self?.savedAttemptIds.insert(id)
+            builder.addMetadata([self?.attemptMetadataKey ?? "ONEFitnessAttemptId": id]) { _, _ in
+                builder.finishWorkout { workout, _ in
+                    if workout != nil {
+                        self?.markSaved(id)
+                    }
+                    self?.savingAttemptId = ""
                 }
-                self?.savingAttemptId = ""
             }
         }
     }
 
+    private func alreadySaved(_ id: String) -> Bool {
+        UserDefaults.standard.bool(forKey: "hk-saved-\(id)")
+    }
+
+    private func markSaved(_ id: String) {
+        UserDefaults.standard.set(true, forKey: "hk-saved-\(id)")
+    }
+
     private func beginSession(activityType: HKWorkoutActivityType) {
-        let config = HKWorkoutConfiguration()
+        let config = pendingConfiguration ?? HKWorkoutConfiguration()
         config.activityType = activityType
         config.locationType = .indoor
+        pendingConfiguration = nil
         do {
             let session = try HKWorkoutSession(healthStore: healthStore, configuration: config)
             let builder = session.associatedWorkoutBuilder()
@@ -81,6 +123,7 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
     func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
         session = nil
         builder = nil
+        savingAttemptId = ""
     }
 
     func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
@@ -94,8 +137,8 @@ final class HealthWorkoutController: NSObject, HKWorkoutSessionDelegate, HKLiveW
             .doubleValue(for: .kilocalorie())
         Task { @MainActor in
             if let heart { self.store?.heartRate = Int(heart.rounded()) }
+            if let average { self.store?.averageHeartRate = Int(average.rounded()) }
             if let energy { self.store?.calories = Int(energy.rounded()) }
-            _ = average
         }
     }
 }

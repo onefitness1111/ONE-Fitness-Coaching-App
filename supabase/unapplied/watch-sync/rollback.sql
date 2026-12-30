@@ -1,9 +1,15 @@
 -- Restores the live function bodies and uniqueness from 2026-12-30.
 -- STAGED. Do not run against live Supabase unless the owner asks to roll back.
 
+drop function if exists public.upsert_live_set_v2(uuid, date, text, text, text, integer, text, numeric, timestamp with time zone, text, text);
+drop function if exists public.upsert_live_set_v2(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text);
 drop function if exists public.upsert_live_set(uuid, date, text, text, text, integer, text, numeric, timestamp with time zone, text, text);
 drop function if exists public.upsert_live_set(uuid, date, text, text, text, integer, text, numeric, timestamptz, text, text);
 drop function if exists public.merge_workout_log(jsonb, jsonb);
+drop function if exists public.merge_workout_set(jsonb, jsonb);
+drop function if exists public.watch_set_blank(jsonb);
+drop function if exists public.watch_parse_ts(text);
+drop function if exists public.start_live_day(uuid, date, text, text, text, uuid, text);
 
 drop index if exists public.live_set_logs_attempt_uidx;
 drop index if exists public.live_set_logs_legacy_uidx;

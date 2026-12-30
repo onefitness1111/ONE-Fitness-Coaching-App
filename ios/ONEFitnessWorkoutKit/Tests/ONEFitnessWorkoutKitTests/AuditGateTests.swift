@@ -306,7 +306,7 @@ final class AuditGateTests: XCTestCase {
         XCTAssertEqual(engine.currentExercise?.id, "c")
     }
 
-    func testOneCompletedSetDoesNotFinishTheDayOrAdvanceTheCycle() {
+    func testIncompleteLogDoesNotFinishTheDayAndOneCompletedSetDoes() {
         let days = [
             ProgramDay(id: "push", title: "Push", exercises: []),
             ProgramDay(id: "pull", title: "Pull", exercises: []),

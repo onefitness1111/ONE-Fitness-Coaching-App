@@ -10,6 +10,12 @@ class LoggedSet {
     this.completedDistance,
     this.completed = false,
     this.setLoggedAt,
+    this.firstSideReps,
+    this.otherSideReps,
+    this.firstSideWeight,
+    this.otherSideWeight,
+    this.firstSideTime,
+    this.otherSideTime,
   });
 
   final int setNum;
@@ -22,6 +28,15 @@ class LoggedSet {
 
   /// When this set was saved. Used only to merge two finishes of one attempt.
   final String? setLoggedAt;
+
+  /// Unilateral sides recorded on the watch. The phone has no side editor;
+  /// these round-trip so a phone re-save does not drop them.
+  final int? firstSideReps;
+  final int? otherSideReps;
+  final double? firstSideWeight;
+  final double? otherSideWeight;
+  final String? firstSideTime;
+  final String? otherSideTime;
 }
 
 /// One exercise's logged sets within a WorkoutLogEntry.
@@ -63,6 +78,7 @@ class WorkoutLogEntry {
     this.coachCommentAt,
     this.swaps = const [],
     this.durationMin,
+    this.watchShared = false,
   });
 
   final String id;
@@ -95,6 +111,9 @@ class WorkoutLogEntry {
   /// Null on older logs and on a save that finished in under a minute.
   final int? durationMin;
 
+  /// True when this attempt was shared with a watch. Merge applies only then.
+  final bool watchShared;
+
   WorkoutLogEntry copyWith({String? coachComment, String? coachCommentAt, List<LoggedSwap>? swaps}) => WorkoutLogEntry(
         id: id,
         date: date,
@@ -110,6 +129,7 @@ class WorkoutLogEntry {
         coachCommentAt: coachCommentAt ?? this.coachCommentAt,
         swaps: swaps ?? this.swaps,
         durationMin: durationMin,
+        watchShared: watchShared,
       );
 }
 

@@ -7,6 +7,7 @@ class WatchHandoff {
   WatchHandoff._();
   static final instance = WatchHandoff._();
   final ValueNotifier<int> finishTick = ValueNotifier<int>(0);
+  final ValueNotifier<int> sessionTick = ValueNotifier<int>(0);
 
   String? clientId;
   String? programId;
@@ -25,6 +26,7 @@ class WatchHandoff {
     this.programId = programId;
     this.dayId = dayId;
     this.attemptId = attemptId;
+    sessionTick.value++;
   }
 
   void rememberFinish(String attemptId) {

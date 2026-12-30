@@ -516,7 +516,9 @@ public enum WorkoutRules {
         for exercise in entry.exercises {
             if (exercise.roundsCompleted ?? 0) > 0 { return true }
             for set in exercise.sets where set.completed {
-                return true
+                if (set.completedReps ?? 0) > 0 || (set.completedWeight ?? 0) > 0 { return true }
+                if !(set.completedTime ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+                if !(set.completedDistance ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
             }
         }
         return false

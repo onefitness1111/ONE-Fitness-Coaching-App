@@ -26,6 +26,7 @@ final class WatchSessionStore: ObservableObject {
     @Published var clientId = ""
     @Published var syncStatus: SyncStatus = .savedLocally
     @Published var heartRate: Int?
+    @Published var averageHeartRate: Int?
     @Published var calories: Int?
     @Published var showMetrics = false
     @Published var editingField: String?
@@ -86,6 +87,7 @@ final class WatchSessionStore: ObservableObject {
         WatchConnectivityBridge.shared.store = self
         WatchConnectivityBridge.shared.activate()
         HealthWorkoutController.shared.store = self
+        HealthWorkoutController.shared.recoverActiveWorkoutSession()
         startPathMonitor()
         if testAccountData {
             loadFixture()
@@ -262,6 +264,11 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func confirmFinish(early: Bool) {
+        Task { await finishAfterReconcile(early: early) }
+    }
+
+    private func finishAfterReconcile(early: Bool) async {
+        await pullLiveSets()
         if let entry = engine.finish(early: early, heartRate: heartRate, calories: calories) {
             history.removeAll { $0.id == entry.id }
             history.insert(entry, at: 0)

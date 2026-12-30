@@ -26,6 +26,7 @@ import "../utils/chat_channels.dart";
 import "../utils/merge_token_utils.dart";
 import "../utils/open_spots.dart";
 import "../utils/sms_delivery.dart";
+import "../watch/watch_log_merge.dart";
 import "../../data/models/activity_entry.dart";
 import "../../data/models/availability_block.dart";
 import "../../data/models/live_session.dart";
@@ -1946,6 +1947,7 @@ class SupabaseService {
         coachComment: j["coachComment"] as String?,
         coachCommentAt: j["coachCommentAt"] as String?,
         durationMin: _asInt(j["durationMin"]),
+        watchShared: j["watchShared"] == true,
         swaps: _safeMap(
           ((j["swaps"] as List?) ?? const []).whereType<Map>(),
           (m) => LoggedSwap(
@@ -1979,6 +1981,12 @@ class SupabaseService {
     completedDistance: j["completedDistance"] as String?,
     completed: j["completed"] as bool? ?? false,
     setLoggedAt: j["setLoggedAt"] as String?,
+    firstSideReps: _asInt(j["firstSideReps"]),
+    otherSideReps: _asInt(j["otherSideReps"]),
+    firstSideWeight: (j["firstSideWeight"] as num?)?.toDouble(),
+    otherSideWeight: (j["otherSideWeight"] as num?)?.toDouble(),
+    firstSideTime: j["firstSideTime"] as String?,
+    otherSideTime: j["otherSideTime"] as String?,
   );
 
   static Future<List<MealDef>> loadCustomMeals() async {
@@ -3904,14 +3912,37 @@ class SupabaseService {
   /// Adds or replaces one workout without rewriting the rest of the client's
   /// record, so two saves at once cannot wipe each other out.
   static Future<void> appendWorkoutLog(String profileId, WorkoutLogEntry entry) async {
+    var toSave = entry;
+    // Before the migration, append replaces the whole log. Merge on the
+    // phone first so a watch-shared save cannot erase the other device.
+    if (entry.watchShared) {
+      try {
+        final current = await loadClientRecord(profileId);
+        for (final log in current.workoutLogs) {
+          if (log.id == entry.id) {
+            toSave = mergeWatchLogs(log, entry);
+            break;
+          }
+        }
+      } catch (_) {}
+    }
     try {
       await client.rpc("append_workout_log", params: {
         "p_client": profileId,
-        "p_entry": _workoutLogToJson(entry),
+        "p_entry": _workoutLogToJson(toSave),
       });
     } catch (_) {
       final current = await loadClientRecord(profileId);
-      final next = [...current.workoutLogs.where((l) => l.id != entry.id), entry];
+      var saved = toSave;
+      if (toSave.watchShared) {
+        for (final log in current.workoutLogs) {
+          if (log.id == toSave.id) {
+            saved = mergeWatchLogs(log, toSave);
+            break;
+          }
+        }
+      }
+      final next = [...current.workoutLogs.where((l) => l.id != toSave.id), saved];
       await updateClientWorkoutLogs(profileId, next);
     }
     // A client log counts for Progress Tracker and clears a quiet streak
@@ -3933,18 +3964,29 @@ class SupabaseService {
     required String programId,
     required String role,
     String? trainerId,
+    String? attemptId,
   }) async {
     final marker = role == "client" ? "__day_started_client__" : "__day_started_coach__";
     final trainer = _looksLikeUuid(trainerId) ? trainerId : null;
     try {
-      await client.rpc("start_live_day", params: {
+      final params = <String, dynamic>{
         "p_client": clientId,
         "p_date": date,
         "p_day": dayId,
         "p_program": programId,
         "p_role": role,
         "p_trainer": trainer,
-      });
+      };
+      if ((attemptId ?? "").isNotEmpty) params["p_attempt"] = attemptId;
+      try {
+        await client.rpc("start_live_day", params: params);
+      } catch (e) {
+        final missing = e is PostgrestException &&
+            (e.code == "PGRST202" || e.message.contains("Could not find the function"));
+        if (!missing || !params.containsKey("p_attempt")) rethrow;
+        params.remove("p_attempt");
+        await client.rpc("start_live_day", params: params);
+      }
     } catch (_) {
       try {
         await client.rpc("upsert_live_set", params: {
@@ -6943,6 +6985,7 @@ class SupabaseService {
     "coachComment": w.coachComment,
     "coachCommentAt": w.coachCommentAt,
     if (w.durationMin != null && w.durationMin! > 0) "durationMin": w.durationMin,
+    if (w.watchShared) "watchShared": true,
     if (w.swaps.isNotEmpty)
       "swaps": [
         for (final swap in w.swaps) {"from": swap.fromName, "to": swap.toName, "muscle": swap.muscle},
@@ -6966,6 +7009,12 @@ class SupabaseService {
     if (s.completedDistance != null && s.completedDistance!.trim().isNotEmpty) "completedDistance": s.completedDistance,
     "completed": s.completed,
     if (s.setLoggedAt != null && s.setLoggedAt!.isNotEmpty) "setLoggedAt": s.setLoggedAt,
+    if (s.firstSideReps != null) "firstSideReps": s.firstSideReps,
+    if (s.otherSideReps != null) "otherSideReps": s.otherSideReps,
+    if (s.firstSideWeight != null) "firstSideWeight": s.firstSideWeight,
+    if (s.otherSideWeight != null) "otherSideWeight": s.otherSideWeight,
+    if (s.firstSideTime != null) "firstSideTime": s.firstSideTime,
+    if (s.otherSideTime != null) "otherSideTime": s.otherSideTime,
   };
 
   static Map<String, dynamic> _measurementToJson(Measurement m) => {

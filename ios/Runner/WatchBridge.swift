@@ -32,8 +32,9 @@ final class WatchBridge: NSObject, WCSessionDelegate {
       send([:], type: "signOut")
       result(nil)
     case "startWorkout":
-      send(call.arguments as? [String: Any] ?? [:], type: "start")
-      wakePairedWatch()
+      let args = call.arguments as? [String: Any] ?? [:]
+      send(args, type: "start")
+      wakePairedWatch(activity: args["activityType"] as? String)
       result(nil)
     case "finishWorkout":
       send(call.arguments as? [String: Any] ?? [:], type: "finish")
@@ -49,11 +50,11 @@ final class WatchBridge: NSObject, WCSessionDelegate {
   }
 
   /// Wakes a paired watch that has the app installed. No watch means no Health call.
-  private func wakePairedWatch() {
+  private func wakePairedWatch(activity: String?) {
     guard WCSession.isSupported(), WCSession.default.isPaired, WCSession.default.isWatchAppInstalled else { return }
     guard HKHealthStore.isHealthDataAvailable() else { return }
     let config = HKWorkoutConfiguration()
-    config.activityType = .traditionalStrengthTraining
+    config.activityType = activity == "boxing" ? .boxing : .traditionalStrengthTraining
     config.locationType = .indoor
     HKHealthStore().startWatchApp(with: config) { _, error in
       if error != nil {

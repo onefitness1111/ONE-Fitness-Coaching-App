@@ -14,6 +14,7 @@ create or replace function public.is_owner() returns boolean language sql stable
 create or replace function public.coach_works_with_client(uuid) returns boolean language sql stable as $$ select false $$;
 
 drop table if exists public.live_set_logs cascade;
+drop table if exists public.live_day_runs cascade;
 drop table if exists public.client_records cascade;
 drop table if exists public.profiles cascade;
 create table public.profiles (id uuid primary key);
@@ -30,7 +31,9 @@ create table if not exists public.live_day_runs (
   started_by uuid,
   started_role text,
   trainer_id uuid,
-  ended_at timestamptz
+  started_at timestamptz not null default now(),
+  ended_at timestamptz,
+  attempt_id text
 );
 create table public.live_set_logs (
   id uuid primary key default gen_random_uuid(),
@@ -158,34 +161,115 @@ begin
   if timed <> '0:30' then raise exception 'time field failed'; end if;
 end $$;
 
--- Two saves of the same workout id keep the newer set.
+-- Watch saves first. Phone then saves the same attempt with empty placeholders
+-- and a missing watch set. Both devices' work must remain.
 select public.append_workout_log(
   '11111111-1111-1111-1111-111111111111',
-  '{"id":"attempt-a","exercises":[{"name":"Bench","sets":[{"setNum":1,"completed":true,"completedReps":8,"setLoggedAt":"2026-12-30T12:00:00Z"}]}]}'::jsonb
+  '{"id":"attempt-a","watchShared":true,"loggedAt":"2026-12-30T12:00:00.250Z","exercises":[{"name":"Bench","exerciseId":"ex-bench","sets":[{"setNum":1,"completed":true,"completedReps":8,"completedWeight":135,"setLoggedAt":"2026-12-30T12:00:00.250Z"},{"setNum":2,"completed":true,"completedReps":8,"completedWeight":145,"firstSideReps":8,"otherSideReps":7,"setLoggedAt":"2026-12-30T12:01:00.100Z"}]},{"name":"Row","sets":[{"setNum":1,"completed":true,"completedReps":10,"setLoggedAt":"2026-12-30T12:02:00Z"}]}]}'::jsonb
 );
 select public.append_workout_log(
   '11111111-1111-1111-1111-111111111111',
-  '{"id":"attempt-a","loggedAt":"2026-12-30T12:04:00Z","exercises":[{"name":"Bench","sets":[{"setNum":1,"completed":true,"completedReps":6,"setLoggedAt":"2026-12-30T11:00:00Z"},{"setNum":2,"completed":true,"completedReps":7,"setLoggedAt":"2026-12-30T12:05:00Z"}]}]}'::jsonb
-);
-
--- A later coach save that omits set 2 deletes it.
-select public.append_workout_log(
-  '11111111-1111-1111-1111-111111111111',
-  '{"id":"attempt-a","loggedAt":"2026-12-30T13:00:00Z","exercises":[{"name":"Bench","sets":[{"setNum":1,"completed":true,"completedReps":8,"setLoggedAt":"2026-12-30T12:00:00Z"}]}]}'::jsonb
+  '{"id":"attempt-a","watchShared":true,"loggedAt":"2026-12-30T12:04:00","exercises":[{"name":"Bench","exerciseId":"ex-bench","sets":[{"setNum":1,"completed":false},{"setNum":2,"completed":false}]},{"name":"Curl","sets":[{"setNum":1,"completed":true,"completedReps":12,"completedWeight":40,"setLoggedAt":"2026-12-30T12:03:00Z"}]}]}'::jsonb
 );
 
 do $$
 declare
-  reps1 int;
+  bench1 int;
+  bench2 int;
+  side int;
+  row_reps int;
+  curl int;
+begin
+  select (s->>'completedReps')::int into bench1
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex,
+         jsonb_array_elements(ex->'sets') s
+   where log->>'id' = 'attempt-a' and ex->>'name' = 'Bench' and s->>'setNum' = '1';
+  select (s->>'completedReps')::int into bench2
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex,
+         jsonb_array_elements(ex->'sets') s
+   where log->>'id' = 'attempt-a' and ex->>'name' = 'Bench' and s->>'setNum' = '2';
+  select (s->>'otherSideReps')::int into side
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex,
+         jsonb_array_elements(ex->'sets') s
+   where log->>'id' = 'attempt-a' and ex->>'name' = 'Bench' and s->>'setNum' = '2';
+  select (s->>'completedReps')::int into row_reps
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex,
+         jsonb_array_elements(ex->'sets') s
+   where log->>'id' = 'attempt-a' and ex->>'name' = 'Row' and s->>'setNum' = '1';
+  select (s->>'completedReps')::int into curl
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex,
+         jsonb_array_elements(ex->'sets') s
+   where log->>'id' = 'attempt-a' and ex->>'name' = 'Curl' and s->>'setNum' = '1';
+  if bench1 <> 8 then raise exception 'phone placeholder erased watch set 1'; end if;
+  if bench2 <> 8 then raise exception 'missing watch set was dropped'; end if;
+  if side <> 7 then raise exception 'unilateral side was dropped'; end if;
+  if row_reps <> 10 then raise exception 'omitted watch exercise was dropped'; end if;
+  if curl <> 12 then raise exception 'phone set was dropped'; end if;
+end $$;
+
+-- Boxing rounds keep the higher finished count.
+select public.append_workout_log(
+  '11111111-1111-1111-1111-111111111111',
+  '{"id":"box-a","watchShared":true,"exercises":[{"name":"Jab","roundsPlanned":15,"roundsCompleted":4,"sets":[]}]}'::jsonb
+);
+select public.append_workout_log(
+  '11111111-1111-1111-1111-111111111111',
+  '{"id":"box-a","watchShared":true,"exercises":[{"name":"Jab","roundsPlanned":15,"roundsCompleted":2,"sets":[]}]}'::jsonb
+);
+do $$
+declare
+  rounds int;
+begin
+  select (ex->>'roundsCompleted')::int into rounds
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex
+   where log->>'id' = 'box-a';
+  if rounds <> 4 then raise exception 'boxing rounds were not merged'; end if;
+end $$;
+
+-- A save that is not watch-shared still replaces, so a coach deletion sticks.
+select public.append_workout_log(
+  '11111111-1111-1111-1111-111111111111',
+  '{"id":"coach-edit","exercises":[{"name":"Bench","sets":[{"setNum":1,"completedReps":8},{"setNum":2,"completedReps":7}]}]}'::jsonb
+);
+select public.append_workout_log(
+  '11111111-1111-1111-1111-111111111111',
+  '{"id":"coach-edit","exercises":[{"name":"Bench","sets":[{"setNum":1,"completedReps":8}]}]}'::jsonb
+);
+do $$
+declare
   reps2 int;
 begin
-  select (data->'workoutLogs'->0->'exercises'->0->'sets'->0->>'completedReps')::int into reps1
-    from client_records;
   select (s->>'completedReps')::int into reps2
-    from client_records, jsonb_array_elements(data->'workoutLogs'->0->'exercises'->0->'sets') s
-   where s->>'setNum' = '2';
-  if reps1 <> 8 then raise exception 'older set replaced newer set'; end if;
+    from client_records, jsonb_array_elements(data->'workoutLogs') log,
+         jsonb_array_elements(log->'exercises') ex,
+         jsonb_array_elements(ex->'sets') s
+   where log->>'id' = 'coach-edit' and s->>'setNum' = '2';
   if reps2 is not null then raise exception 'coach deletion was undone'; end if;
+end $$;
+
+-- Legacy caller joins the open watch attempt.
+insert into public.live_day_runs(client_id, log_date, day_id, program_id, attempt_id)
+values ('11111111-1111-1111-1111-111111111111', '2026-12-30', 'push', 'prog', 'attempt-open');
+select public.upsert_live_set(
+  '11111111-1111-1111-1111-111111111111', '2026-12-30', 'push', 'prog', 'CoachBench', 1, 'reps', 9, '2026-12-30T14:00:00Z'
+);
+do $$
+declare
+  routed text;
+  payload jsonb;
+begin
+  select attempt_id into routed from live_set_logs where exercise_name = 'CoachBench';
+  if routed <> 'attempt-open' then raise exception 'legacy caller missed the open attempt'; end if;
+  payload := public.upsert_live_set_v2(
+    '11111111-1111-1111-1111-111111111111', '2026-12-30', 'push', 'prog', 'CoachBench', 1, 'weight', 100, '2026-12-30T14:01:00Z', 'attempt-open', null
+  );
+  if (payload->>'revision') is null then raise exception 'v2 did not return a revision'; end if;
 end $$;
 
 -- Old workout log without set timestamps still replaces.

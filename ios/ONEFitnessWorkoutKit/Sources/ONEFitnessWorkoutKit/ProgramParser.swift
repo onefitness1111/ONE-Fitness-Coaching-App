@@ -142,6 +142,7 @@ public enum ProgramParser {
         if let loggedAt = entry.loggedAt { json["loggedAt"] = loggedAt }
         if let duration = entry.durationMin { json["durationMin"] = duration }
         if entry.incomplete { json["incomplete"] = true }
+        json["watchShared"] = true
         return json
     }
 

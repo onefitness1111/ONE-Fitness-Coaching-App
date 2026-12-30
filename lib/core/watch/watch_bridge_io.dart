@@ -65,6 +65,7 @@ class WatchBridge {
     required String programId,
     required String dayId,
     required String attemptId,
+    String activityType = "strength",
   }) async {
     if (!_ios) return;
     try {
@@ -73,6 +74,7 @@ class WatchBridge {
         "programId": programId,
         "dayId": dayId,
         "attemptId": attemptId,
+        "activityType": activityType,
       });
     } catch (_) {}
   }

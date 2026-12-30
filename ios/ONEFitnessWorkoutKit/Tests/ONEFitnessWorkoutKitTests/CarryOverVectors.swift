@@ -1,4 +1,5 @@
 import Foundation
+@testable import ONEFitnessWorkoutKit
 
 /// Shared phone and watch recall cases. Dart tests use the same stories.
 public enum CarryOverVectors {

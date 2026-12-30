@@ -15,6 +15,11 @@ class LiveSetValue {
   DateTime? repsAt;
   double? weight;
   DateTime? weightAt;
+  String? time;
+  DateTime? timeAt;
+  String? distance;
+  DateTime? distanceAt;
+  int revision = 0;
 }
 
 class LiveNote {
@@ -60,6 +65,9 @@ List<Map<String, dynamic>> queueLiveLogOp(List<Map<String, dynamic>> waiting, Ma
 /// in order, until it lands. The server applies each entry idempotently, so a
 /// retry can never double-count or overwrite a newer edit.
 class LiveLogOutbox {
+  /// Last authoritative row returned by upsert_live_set_v2, if the migration is applied.
+  static Object? lastAuthoritative;
+
   LiveLogOutbox._();
   static const _key = "live_log_outbox_v1";
 
@@ -166,30 +174,32 @@ class LiveLogOutbox {
       };
       final attempt = (op["attempt"] ?? "").toString();
       if (attempt.isNotEmpty) params["p_attempt"] = attempt;
+      if (op["text"] != null) params["p_text"] = op["text"];
       try {
-        await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
+        if (attempt.isNotEmpty) {
+          final row = await c.rpc("upsert_live_set_v2", params: params).timeout(const Duration(seconds: 15));
+          LiveLogOutbox.lastAuthoritative = row;
+        } else {
+          await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
+        }
       } catch (e) {
         final missing = e is PostgrestException &&
             (e.code == "PGRST202" || e.message.contains("Could not find the function"));
-        if (!missing || attempt.isEmpty) rethrow;
-        params.remove("p_attempt");
-        await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
+        if (!missing) rethrow;
+        params.remove("p_text");
+        try {
+          await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
+        } catch (inner) {
+          final stillMissing = inner is PostgrestException &&
+              (inner.code == "PGRST202" || inner.message.contains("Could not find the function"));
+          if (!stillMissing || attempt.isEmpty) rethrow;
+          params.remove("p_attempt");
+          await c.rpc("upsert_live_set", params: params).timeout(const Duration(seconds: 15));
+        }
       }
       return;
     }
-    if (op["t"] == "set-legacy") {
-      await c.rpc("upsert_live_set", params: {
-        "p_client": op["client"],
-        "p_date": op["date"],
-        "p_day": op["day"],
-        "p_program": op["program"],
-        "p_exercise": op["exercise"],
-        "p_set": op["set"],
-        "p_field": op["field"],
-        "p_value": op["value"],
-        "p_at": op["at"],
-      }).timeout(const Duration(seconds: 15));
-    } else if (op["t"] == "note") {
+    if (op["t"] == "note") {
       await c
           .from("live_log_notes")
           .upsert(
@@ -328,12 +338,12 @@ class LiveLogController {
   void _applyRow(Map<String, dynamic> r) {
     final rowAttempt = (r["attempt_id"] ?? "").toString();
     if (attemptId.isNotEmpty && rowAttempt.isNotEmpty && rowAttempt != attemptId) return;
-    if (attemptId.isNotEmpty && rowAttempt.isEmpty) {
-      // After the migration, ignore leftover legacy rows from another workout.
-      // Before it, every row is legacy and still belongs to this day.
-    }
+    // Before the migration every row is legacy, so an empty attempt still
+    // belongs to this day. A different non-empty attempt is another workout.
     final k = key(r["exercise_name"].toString(), (r["set_num"] as num).toInt());
     final cur = sets.putIfAbsent(k, () => LiveSetValue());
+    final rev = (r["revision"] as num?)?.toInt();
+    if (rev != null && rev > cur.revision) cur.revision = rev;
     final rAt = _ts(r["reps_at"]);
     if (rAt != null && (cur.repsAt == null || rAt.isAfter(cur.repsAt!))) {
       cur.reps = (r["reps"] as num?)?.toInt();
@@ -343,6 +353,16 @@ class LiveLogController {
     if (wAt != null && (cur.weightAt == null || wAt.isAfter(cur.weightAt!))) {
       cur.weight = (r["weight"] as num?)?.toDouble();
       cur.weightAt = wAt;
+    }
+    final tAt = _ts(r["time_at"]);
+    if (tAt != null && (cur.timeAt == null || tAt.isAfter(cur.timeAt!))) {
+      cur.time = r["time_text"]?.toString();
+      cur.timeAt = tAt;
+    }
+    final dAt = _ts(r["distance_at"]);
+    if (dAt != null && (cur.distanceAt == null || dAt.isAfter(cur.distanceAt!))) {
+      cur.distance = r["distance_text"]?.toString();
+      cur.distanceAt = dAt;
     }
   }
 
@@ -369,10 +389,19 @@ class LiveLogController {
     if (field == "reps") {
       cur.reps = (value as num?)?.toInt();
       cur.repsAt = now;
-    } else {
+    } else if (field == "weight") {
       cur.weight = (value as num?)?.toDouble();
       cur.weightAt = now;
+    } else if (field == "time") {
+      if (attemptId.isEmpty) return;
+      cur.time = value?.toString();
+      cur.timeAt = now;
+    } else if (field == "distance") {
+      if (attemptId.isEmpty) return;
+      cur.distance = value?.toString();
+      cur.distanceAt = now;
     }
+    final textField = field == "time" || field == "distance";
     unawaited(LiveLogOutbox.add({
       "t": "set",
       "by": _me,
@@ -383,11 +412,15 @@ class LiveLogController {
       "exercise": exercise,
       "set": setNum,
       "field": field,
-      "value": value,
+      "value": textField ? null : value,
+      if (textField) "text": value,
       "at": now.toIso8601String(),
       if (attemptId.isNotEmpty) "attempt": attemptId,
     }));
   }
+
+  /// Pull the server rows before a finish so the saved log uses the latest values.
+  Future<void> reconcile() => _reload();
 
   void addNote(String exercise, String body) {
     final text = body.trim();

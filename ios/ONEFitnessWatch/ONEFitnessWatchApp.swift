@@ -5,7 +5,11 @@ import HealthKit
 final class WatchAppDelegate: NSObject, WKApplicationDelegate {
     func handle(_ workoutConfiguration: HKWorkoutConfiguration) {
         Task { @MainActor in
-            WatchSessionStore.sharedForLaunch?.handleWatchAppStart(workoutConfiguration)
+            if let store = WatchSessionStore.sharedForLaunch {
+                store.handleWatchAppStart(workoutConfiguration)
+            } else {
+                HealthWorkoutController.shared.handleLaunch(workoutConfiguration)
+            }
         }
     }
 }

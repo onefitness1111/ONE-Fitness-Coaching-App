@@ -265,6 +265,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WatchHandoff.instance.finishTick.addListener(_onWatchFinish);
+    WatchHandoff.instance.sessionTick.addListener(_onWatchSession);
     _selectedProgId = widget.initialProgramId;
     _captureSavedPlace();
     if (widget.liveSync && widget.client.id.isNotEmpty) {
@@ -523,6 +524,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     _live?.dispose();
     LiveActivity.revision.removeListener(_onLiveRevision);
     WatchHandoff.instance.finishTick.removeListener(_onWatchFinish);
+    WatchHandoff.instance.sessionTick.removeListener(_onWatchSession);
     final a = _activity;
     if (a != null) SupabaseService.client.removeChannel(a);
     super.dispose();
@@ -640,6 +642,34 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
             field: "reps",
             raw: "${v.reps}",
             at: v.repsAt!,
+            programId: _currentProgram()?.id ?? "",
+            dayId: _dayId ?? "",
+            attemptId: _attemptId,
+          );
+        }
+        if (v.time != null && v.timeAt != null) {
+          store.remember(
+            sessionId: widget.sessionId,
+            clientId: widget.client.id,
+            exerciseId: exerciseId,
+            setIndex: setNum,
+            field: "time",
+            raw: v.time!,
+            at: v.timeAt!,
+            programId: _currentProgram()?.id ?? "",
+            dayId: _dayId ?? "",
+            attemptId: _attemptId,
+          );
+        }
+        if (v.distance != null && v.distanceAt != null) {
+          store.remember(
+            sessionId: widget.sessionId,
+            clientId: widget.client.id,
+            exerciseId: exerciseId,
+            setIndex: setNum,
+            field: "distance",
+            raw: v.distance!,
+            at: v.distanceAt!,
             programId: _currentProgram()?.id ?? "",
             dayId: _dayId ?? "",
             attemptId: _attemptId,
@@ -763,10 +793,13 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
   }
 
   bool _hasDraftSets() =>
+      _sessionData.values.any((d) => d.reps != null || d.weight != null);
+
+  /// Watch finish only. Timed, distance, and boxing drafts must still save.
+  bool _hasWatchFinishDrafts() =>
+      _hasDraftSets() ||
       _sessionData.values.any(
         (d) =>
-            d.reps != null ||
-            d.weight != null ||
             (d.time != null && d.time!.trim().isNotEmpty) ||
             (d.distance != null && d.distance!.trim().isNotEmpty),
       ) ||
@@ -1130,6 +1163,21 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     );
   }
 
+  /// The watch attempt can arrive after the live log is already attached.
+  void _onWatchSession() {
+    if (!mounted || !_sessionStarted) return;
+    final prog = _currentProgram();
+    final dayId = _dayId;
+    if (prog == null || dayId == null) return;
+    final shared = WatchHandoff.instance.attemptFor(
+      clientId: widget.client.id,
+      programId: prog.id,
+      dayId: dayId,
+    );
+    if (shared == null || shared == _live?.attemptId) return;
+    _attachLive(prog, dayId);
+  }
+
   /// The watch already saved this attempt. Close the open phone session
   /// without writing a second log. No watch means this never fires.
   void _onWatchFinish() {
@@ -1139,7 +1187,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     final prog = _currentProgram();
     if (day == null || prog == null) return;
     // Phone-only sets stay in this session and are saved before it closes.
-    if (_hasDraftSets()) {
+    if (_hasWatchFinishDrafts()) {
       unawaited(_saveSession(prog, day));
       return;
     }
@@ -1179,11 +1227,13 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     );
     _attemptId = attempt.id;
     if (widget.loggedBy == "client") {
+      final day = prog.programDays.where((d) => d.id == dayId);
       unawaited(WatchBridge.startWorkout(
         clientId: widget.client.id,
         programId: prog.id,
         dayId: dayId,
         attemptId: attempt.id,
+        activityType: day.isNotEmpty && day.first.isBoxingDay ? "boxing" : "strength",
       ));
     }
   }
@@ -1238,6 +1288,11 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
         programId: prog.id,
         role: role == "owner" ? "owner" : (role == "client" ? "client" : "coach"),
         trainerId: role == "client" ? null : me,
+        attemptId: WatchHandoff.instance.attemptFor(
+          clientId: widget.client.id,
+          programId: prog.id,
+          dayId: dayId,
+        ),
       );
       LiveActivity.changed();
     }());
@@ -1318,11 +1373,10 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
         _sessionData["${exercise.name}__$setNum"];
   }
 
-  String _stampFor(ExercisePrescription exercise, int setNum) {
+  String? _stampFor(ExercisePrescription exercise, int setNum) {
     return _setLoggedAt["${exercise.id}__$setNum"] ??
         _setLoggedAt["${exercise.exerciseId}__$setNum"] ??
-        _setLoggedAt["${exercise.name}__$setNum"] ??
-        DateTime.now().toUtc().toIso8601String();
+        _setLoggedAt["${exercise.name}__$setNum"];
   }
 
   ExercisePrescription? _exerciseNamed(String exerciseName) {
@@ -1386,7 +1440,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
     });
     _writePlace();
     // Shared with the other side right away (queued if offline).
-    if (field == "reps" || field == "weight") {
+    if (field == "reps" || field == "weight" || field == "time" || field == "distance") {
       _live?.setField(exercise?.id ?? exerciseName, setNum, field, value);
     }
     // Logging a set is what marks the client as working out now.
@@ -1592,6 +1646,7 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
   int _roundsDone(ExercisePrescription ex) => _roundsCompleted[ex.id] ?? 0;
 
   Future<void> _saveSession(SavedProgram prog, ProgramDay day) async {
+    await _live?.reconcile();
     final exercises = day.exercises.map((raw) {
       final ex = _shown(raw);
       final sets = List.generate(ex.sets > 0 ? ex.sets : 3, (i) {
@@ -1669,6 +1724,9 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       loggedBy: widget.loggedBy,
       loggedByName: widget.loggedByName,
       durationMin: loggedDurationMinutes(_openedAt),
+      watchShared: _attemptId.isNotEmpty &&
+          (WatchHandoff.instance.attemptId == _attemptId ||
+              WatchHandoff.instance.endedAttemptId == _attemptId),
       swaps: [
         for (final raw in day.exercises)
           if (_swaps[raw.id] case final swap?)
