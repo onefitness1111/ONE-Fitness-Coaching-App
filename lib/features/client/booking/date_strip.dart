@@ -2,6 +2,7 @@ import "../../../core/widgets/tap_highlight.dart";
 import "package:flutter/material.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/booking_utils.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/schedule_day_fill.dart";
@@ -66,36 +67,38 @@ class _DateStripState extends State<DateStrip> {
               child: Text("Today", style: TextStyle(fontSize: 11, color: AppColors.gold)),
             ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              _NavButton(icon: LucideIcons.chevronLeft, disabled: atStart, onTap: () => _page(-1)),
-              const SizedBox(width: 4),
-              Expanded(
-                child: Row(
-                  children: days.map((d) {
-                    final sel = d == widget.date;
-                    final isToday = d == todayStr;
-                    final past = widget.disablePast && d.compareTo(todayStr) < 0;
-                    final dt = DateTime.parse(d);
-                    final fill = widget.dayFill?.call(d);
-                    return Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        child: TapHighlight(
-                          onTap: past ? null : () => widget.onSelect(d),
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              color: sel ? AppColors.gold : (isToday ? AppColors.gold.withValues(alpha: 0.12) : AppColors.card),
-                              border: Border.all(color: sel ? AppColors.gold : AppColors.line),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Opacity(
-                              opacity: 1,
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _NavButton(icon: LucideIcons.chevronLeft, disabled: atStart, onTap: () => _page(-1)),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: days.map((d) {
+                      final sel = d == widget.date;
+                      final isToday = d == todayStr;
+                      final past = widget.disablePast && d.compareTo(todayStr) < 0;
+                      final dt = DateTime.parse(d);
+                      final fill = widget.dayFill?.call(d);
+                      return Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 2),
+                          child: TapHighlight(
+                            onTap: past ? null : () => widget.onSelect(d),
+                            borderRadius: BorderRadius.circular(10),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                              decoration: BoxDecoration(
+                                color: sel ? AppColors.gold : (isToday ? AppColors.gold.withValues(alpha: 0.12) : AppColors.card),
+                                border: Border.all(color: sel ? AppColors.gold : AppColors.line),
+                                borderRadius: BorderRadius.circular(10),
+                              ),
                               child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Text(
+                                  FittedChromeLabel(
                                     _weekdayShort[dt.weekday % 7],
                                     style: TextStyle(
                                       fontSize: 12,
@@ -104,7 +107,7 @@ class _DateStripState extends State<DateStrip> {
                                     ),
                                   ),
                                   const SizedBox(height: 2),
-                                  Text(
+                                  FittedChromeLabel(
                                     "${dt.day}",
                                     style: TextStyle(
                                       fontSize: 15,
@@ -119,14 +122,14 @@ class _DateStripState extends State<DateStrip> {
                             ),
                           ),
                         ),
-                      ),
-                    );
-                  }).toList(),
+                      );
+                    }).toList(),
+                  ),
                 ),
-              ),
-              const SizedBox(width: 4),
-              _NavButton(icon: LucideIcons.chevronRight, disabled: false, onTap: () => _page(1)),
-            ],
+                const SizedBox(width: 4),
+                _NavButton(icon: LucideIcons.chevronRight, disabled: false, onTap: () => _page(1)),
+              ],
+            ),
           ),
           if (widget.dayFill != null) const ScheduleDayLegend(),
         ],
@@ -148,7 +151,7 @@ class _NavButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(10),
       child: Container(
         width: 40,
-        height: 40,
+        constraints: const BoxConstraints(minHeight: 40),
         decoration: BoxDecoration(
           color: AppColors.card,
           border: Border.all(color: AppColors.line),

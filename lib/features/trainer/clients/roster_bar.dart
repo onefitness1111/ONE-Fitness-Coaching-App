@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/theme/text_scale.dart";
 import "add_client_sheet.dart";
 import "../../../core/utils/client_status_utils.dart";
 import "../../../core/utils/flag_utils.dart";
@@ -71,7 +72,7 @@ class _RosterBarState extends ConsumerState<RosterBar> {
           ),
           const SizedBox(height: 6),
           SizedBox(
-            height: 78,
+            height: isLargeText(context) ? 118 : 78,
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [

@@ -13,6 +13,7 @@ import "../../../core/payments/payment_sheet_service.dart";
 import "../../../core/session/prompt_data.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/freeze_utils.dart";
@@ -1149,13 +1150,15 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (board.primary != null) ...[
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
                       children: [
                         Text(
                           plan.kind == PlanKind.package ? "PACKAGE" : "MEMBERSHIP",
                           style: TextStyle(fontSize: 10, color: AppColors.mute, fontWeight: FontWeight.w700, letterSpacing: 0.8),
                         ),
-                        const SizedBox(width: 8),
                         const PrimaryTag(),
                       ],
                     ),
@@ -1779,7 +1782,7 @@ class _CategoryTiles extends StatelessWidget {
   Widget build(BuildContext context) {
     if (groups.length < 2) return const SizedBox.shrink();
     return SizedBox(
-      height: 58,
+      height: isLargeText(context) ? 88 : 58,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.zero,

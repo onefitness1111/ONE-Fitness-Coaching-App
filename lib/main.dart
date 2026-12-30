@@ -24,7 +24,6 @@ import "core/notifications/push_prompt.dart";
 import "core/widgets/change_password_form.dart";
 import "core/motion/skeleton.dart";
 import "core/theme/app_colors.dart";
-import "core/theme/text_scale.dart";
 import "core/updates/app_update.dart";
 import "core/updates/app_update_sheet.dart";
 import "core/theme/palette_scope.dart";
@@ -101,9 +100,8 @@ class OneFitnessApp extends StatelessWidget {
             child: child ?? const SizedBox.shrink(),
           );
           final framed = kIsWeb ? PortalFrame(child: content) : content;
-          // Clamp Dynamic Type so low-vision readers still get larger text
-          // and phone layouts stay usable at extreme Accessibility sizes.
-          return clampAppMediaQuery(context, framed);
+          // Body text follows the device size. Tight chrome clamps itself.
+          return framed;
         },
         scaffoldMessengerKey: scaffoldMessengerKey,
         onGenerateRoute: (settings) {

@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 
 import "../../core/theme/app_colors.dart";
+import "../../core/theme/text_scale.dart";
 import "../../core/utils/membership_entries.dart";
 import "../../core/widgets/widgets.dart";
 import "../../data/models/membership_plan.dart";
@@ -48,18 +49,15 @@ class SessionsLeftBlock extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Text(
-                "SESSIONS LEFT",
-                style: TextStyle(fontSize: 10, color: AppColors.mute, fontWeight: FontWeight.w700, letterSpacing: 0.8),
-              ),
-              const Spacer(),
-              RollingNumber.formatted(
-                sessionsLeftLine(membership),
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-              ),
-            ],
+          AdaptiveTitleTrail(
+            title: Text(
+              "SESSIONS LEFT",
+              style: TextStyle(fontSize: 10, color: AppColors.mute, fontWeight: FontWeight.w700, letterSpacing: 0.8),
+            ),
+            trail: RollingNumber.formatted(
+              sessionsLeftLine(membership),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
           ),
           if (showNote) ...[
             const SizedBox(height: 4),

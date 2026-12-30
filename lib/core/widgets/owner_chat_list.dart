@@ -103,11 +103,10 @@ class OwnerChatList extends StatelessWidget {
                 onPressed: () => armMorph(button, onNewChat),
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(LucideIcons.penSquare, size: 15),
                     SizedBox(width: 8),
-                    Text("New message"),
+                    Flexible(child: Text("New message", textAlign: TextAlign.center)),
                   ],
                 ),
                 ),

@@ -294,7 +294,7 @@ class _SpotButton extends StatelessWidget {
         onTap: onPressed,
         borderRadius: BorderRadius.circular(10),
         child: Container(
-          height: 46,
+          constraints: const BoxConstraints(minHeight: 46),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: AppColors.bg,
@@ -303,16 +303,18 @@ class _SpotButton extends StatelessWidget {
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
             children: [
               Icon(LucideIcons.bell, size: 17, color: AppColors.txt),
               const SizedBox(width: 8),
-              Text(
-                sending ? "Beeping…" : "Beep Your Coach",
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.txt,
+              Flexible(
+                child: Text(
+                  sending ? "Beeping…" : "Beep Your Coach",
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.txt,
+                  ),
                 ),
               ),
             ],

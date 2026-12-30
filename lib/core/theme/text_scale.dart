@@ -1,25 +1,20 @@
 import "package:flutter/material.dart";
 
-/// Body text still grows for low-vision readers. iOS Accessibility sizes
-/// (about 2.0x–3.0x) are capped so phone layouts stay usable.
+/// Body text follows the device Dynamic Type setting, including iOS
+/// Accessibility sizes. Layouts wrap, scroll, or grow instead of clipping.
 const double kAppMinTextScale = 1.0;
-const double kAppMaxTextScale = 1.35;
 
-/// Bottom tabs, pills, and other tight chrome stay closer to the designed size.
-const double kChromeMaxTextScale = 1.1;
+/// Tiny chrome — bottom-nav labels, day pills, dense badges — can grow,
+/// but not so far that a fixed-width control becomes unreadable.
+const double kChromeMaxTextScale = 1.3;
 
 /// True when body text is meaningfully larger than the default 1.0x size.
 bool isLargeText(BuildContext context) {
   return MediaQuery.textScalerOf(context).scale(14) / 14 > 1.15;
 }
 
-/// Clamps the ambient scaler into the range the app layouts are built for.
-TextScaler clampAppTextScaler(TextScaler scaler) {
-  return scaler.clamp(
-    minScaleFactor: kAppMinTextScale,
-    maxScaleFactor: kAppMaxTextScale,
-  );
-}
+/// Kept so older call sites still compile. Body text is no longer capped.
+TextScaler clampAppTextScaler(TextScaler scaler) => scaler;
 
 /// Compact chrome scaler: never larger than [kChromeMaxTextScale].
 TextScaler clampChromeTextScaler(BuildContext context) {
@@ -28,14 +23,8 @@ TextScaler clampChromeTextScaler(BuildContext context) {
   );
 }
 
-/// Rebuilds [child] with the app-wide text-scale clamp.
-Widget clampAppMediaQuery(BuildContext context, Widget child) {
-  final media = MediaQuery.of(context);
-  return MediaQuery(
-    data: media.copyWith(textScaler: clampAppTextScaler(media.textScaler)),
-    child: child,
-  );
-}
+/// Body text uses the ambient scaler unchanged.
+Widget clampAppMediaQuery(BuildContext context, Widget child) => child;
 
 /// Rebuilds [child] with compact-chrome text scaling.
 Widget clampChromeMediaQuery(BuildContext context, Widget child) {
@@ -43,6 +32,37 @@ Widget clampChromeMediaQuery(BuildContext context, Widget child) {
     data: MediaQuery.of(context).copyWith(textScaler: clampChromeTextScaler(context)),
     child: child,
   );
+}
+
+/// One-line label that shrinks to fit instead of wrapping mid-word.
+class FittedChromeLabel extends StatelessWidget {
+  const FittedChromeLabel(
+    this.text, {
+    super.key,
+    required this.style,
+    this.textAlign = TextAlign.center,
+  });
+
+  final String text;
+  final TextStyle style;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    return clampChromeMediaQuery(
+      context,
+      FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          text,
+          maxLines: 1,
+          softWrap: false,
+          textAlign: textAlign,
+          style: style,
+        ),
+      ),
+    );
+  }
 }
 
 /// Title on the left, badge or status on the right. At large text sizes the

@@ -45,13 +45,13 @@ class ScheduleDayLegend extends StatelessWidget {
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 14,
+        runSpacing: 6,
         children: const [
           _Item(fill: ScheduleDayFill.open, label: "Open"),
-          SizedBox(width: 14),
           _Item(fill: ScheduleDayFill.booked, label: "Booked"),
-          SizedBox(width: 14),
           _Item(fill: ScheduleDayFill.full, label: "Full"),
         ],
       ),

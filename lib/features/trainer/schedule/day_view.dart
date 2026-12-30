@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/booking_utils.dart" show Offering, bookingHasStarted, coachAfterStartLockedMessage, trainerOfferingsOn;
@@ -223,7 +224,7 @@ class _DateStrip extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final today = isoToday();
     return SizedBox(
-      height: 62,
+      height: isLargeText(context) ? 86 : 62,
       child: ListView(
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.zero,
@@ -285,7 +286,7 @@ class _DateCell extends ConsumerWidget {
             borderRadius: BorderRadius.circular(9),
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 120),
-              width: 44,
+              width: isLargeText(context) ? 56 : 44,
               decoration: BoxDecoration(
                 color: hot
                     ? AppColors.gold.withValues(alpha: 0.18)
@@ -298,21 +299,29 @@ class _DateCell extends ConsumerWidget {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    dow[parsed.weekday % 7],
-                    style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.mute),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      dow[parsed.weekday % 7],
+                      maxLines: 1,
+                      style: TextStyle(fontSize: 9, fontWeight: FontWeight.w700, color: AppColors.mute),
+                    ),
                   ),
                   const SizedBox(height: 2),
-                  Text(
-                    "${parsed.day}",
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w800,
-                      color: isPast
-                          ? AppColors.mute
-                          : isToday || isSelected
-                              ? AppColors.gold
-                              : AppColors.txt,
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      "${parsed.day}",
+                      maxLines: 1,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: isPast
+                            ? AppColors.mute
+                            : isToday || isSelected
+                                ? AppColors.gold
+                                : AppColors.txt,
+                      ),
                     ),
                   ),
                   const SizedBox(height: 3),

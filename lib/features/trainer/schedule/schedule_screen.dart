@@ -120,8 +120,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                     onPressed: () => showCreateSessionSheet(button, ref, initialDate: _selectedDate ?? isoToday()),
                     child: const Row(
                       mainAxisAlignment: MainAxisAlignment.center,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [Icon(LucideIcons.plus, size: 15), SizedBox(width: 6), Text("Create session")],
+                      children: [
+                        Icon(LucideIcons.plus, size: 15),
+                        SizedBox(width: 6),
+                        Flexible(child: Text("Create session", textAlign: TextAlign.center)),
+                      ],
                     ),
                     ),
                   ),
@@ -135,8 +138,11 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen> {
                   onPressed: () => showAddManualBookingSheet(button, ref, initialDate: _selectedDate ?? isoToday()),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [Icon(LucideIcons.plus, size: 15, color: AppColors.onGold), SizedBox(width: 6), Text("Book session")],
+                    children: [
+                      Icon(LucideIcons.plus, size: 15, color: AppColors.onGold),
+                      SizedBox(width: 6),
+                      Flexible(child: Text("Book session", textAlign: TextAlign.center)),
+                    ],
                   ),
                   ),
                 ),

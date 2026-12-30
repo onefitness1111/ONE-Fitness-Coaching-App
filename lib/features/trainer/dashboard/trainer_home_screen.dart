@@ -1048,9 +1048,12 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
               },
             ),
           const SizedBox(height: 10),
-          stag(Row(
+          stag(Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 4,
             children: [
-              Expanded(child: SectionLabel(isOwner ? "Sessions" : "Your sessions")),
+              SectionLabel(isOwner ? "Sessions" : "Your sessions"),
               TextButton(
                 onPressed: gateLoginTap(() => goMode("schedule")),
                 style: TextButton.styleFrom(
@@ -1060,8 +1063,6 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
                 ),
                 child: const Text(
                   "Full schedule →",
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
                 ),
               ),
@@ -1110,17 +1111,18 @@ class _TrainerHomeScreenState extends ConsumerState<TrainerHomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
+                    Wrap(
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 6,
                       children: [
-                        Expanded(
-                          child: Text(
-                            fmtSlot(slot),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.gold,
-                              letterSpacing: 1,
-                            ),
+                        Text(
+                          fmtSlot(slot),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.gold,
+                            letterSpacing: 1,
                           ),
                         ),
                         Builder(

@@ -177,11 +177,10 @@ class ConversationList extends StatelessWidget {
                 onPressed: () => armMorph(button, onNewChat),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(LucideIcons.penSquare, size: 15),
                     const SizedBox(width: 8),
-                    Text(newChatLabel),
+                    Flexible(child: Text(newChatLabel, textAlign: TextAlign.center)),
                   ],
                 ),
                 ),

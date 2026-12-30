@@ -12,6 +12,7 @@ import "../../../core/session/prompt_data.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/utils/late_fee_notice.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/theme/text_scale.dart";
 import "package:shared_preferences/shared_preferences.dart";
 import "../../../core/utils/booking_limits.dart";
 import "../../../core/utils/booking_location.dart";
@@ -1216,10 +1217,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
 
           if (myUpcoming.isNotEmpty) ...[
             const SectionLabel("Your upcoming sessions"),
-            // Four across on every screen. The cards flex to whatever width
-            // that leaves, and at this width the actions stack — see
-            // UpcomingSessionCard, which measures itself rather than
-            // assuming a row or a column.
+            // Four across at the default size. Large text drops to two so
+            // the date, time, and actions stay readable. The cards flex to
+            // whatever width that leaves — see UpcomingSessionCard.
             //
             // Not a fixed-height grid. 108px is only enough for the
             // collapsed card. Opening one adds the discipline, the fee
@@ -1491,7 +1491,6 @@ class _UpcomingSessionsGrid extends StatelessWidget {
   final int itemCount;
   final IndexedWidgetBuilder itemBuilder;
 
-  static const _columns = 4;
   static const _crossAxisSpacing = 6.0;
   static const _mainAxisSpacing = 8.0;
 
@@ -1501,16 +1500,17 @@ class _UpcomingSessionsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (itemCount == 0) return const SizedBox.shrink();
+    final columns = isLargeText(context) ? 2 : 4;
     final rows = <Widget>[];
-    for (var start = 0; start < itemCount; start += _columns) {
-      final count = itemCount - start < _columns ? itemCount - start : _columns;
+    for (var start = 0; start < itemCount; start += columns) {
+      final count = itemCount - start < columns ? itemCount - start : columns;
       rows.add(
         Padding(
           padding: EdgeInsets.only(top: start == 0 ? 0 : _mainAxisSpacing),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (var column = 0; column < _columns; column++) ...[
+              for (var column = 0; column < columns; column++) ...[
                 if (column > 0) const SizedBox(width: _crossAxisSpacing),
                 Expanded(
                   child: column < count
@@ -1991,6 +1991,46 @@ class _StepTwo extends StatelessWidget {
   }
 }
 
+Widget _slotTrail({
+  required bool mine,
+  required int open,
+  required int cap,
+  required WaitlistEntry? waitlist,
+  bool unavailable = false,
+}) {
+  if (unavailable) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text("0", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.statusYellow)),
+        Text("of 0 open", style: TextStyle(fontSize: 10, color: AppColors.statusYellow)),
+      ],
+    );
+  }
+  if (mine) {
+    return Text("Booked ✓", style: TextStyle(fontSize: 12, color: AppColors.gold, fontWeight: FontWeight.w700));
+  }
+  if (open > 0) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text("$open", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.gold)),
+        Text("of $cap open", style: TextStyle(fontSize: 10, color: AppColors.mute)),
+      ],
+    );
+  }
+  if (waitlist != null) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        Text("Waitlist", style: TextStyle(fontSize: 11, color: AppColors.warning, fontWeight: FontWeight.w700)),
+        Text("#${waitlist.position ?? '—'}", style: TextStyle(fontSize: 10, color: AppColors.mute)),
+      ],
+    );
+  }
+  return Text("Full", style: TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w600));
+}
+
 class _JumpToChip extends StatelessWidget {
   const _JumpToChip({required this.label, required this.onTap});
   final String label;
@@ -2223,18 +2263,28 @@ class _StepThreeState extends State<_StepThree> {
               Text("›", style: TextStyle(fontSize: 13, color: AppColors.mute)),
               Text(disciplineLabel(chosenDisc), style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.gold)),
             ],
-            if (onChangeType != null)
-              TapHighlight(
-                onTap: onChangeType,
-                child: Text("Change type", style: TextStyle(fontSize: 12, color: AppColors.txt, decoration: TextDecoration.underline)),
-              ),
-            if (widget.showDiscipline)
-              TapHighlight(
-                onTap: onChangeDisc,
-                child: Text("Change discipline", style: TextStyle(fontSize: 12, color: AppColors.txt, decoration: TextDecoration.underline)),
-              ),
           ],
         ),
+        if (onChangeType != null || widget.showDiscipline)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 6,
+              children: [
+                if (onChangeType != null)
+                  TapHighlight(
+                    onTap: onChangeType,
+                    child: Text("Change type", style: TextStyle(fontSize: 12, color: AppColors.txt, decoration: TextDecoration.underline)),
+                  ),
+                if (widget.showDiscipline)
+                  TapHighlight(
+                    onTap: onChangeDisc,
+                    child: Text("Change discipline", style: TextStyle(fontSize: 12, color: AppColors.txt, decoration: TextDecoration.underline)),
+                  ),
+              ],
+            ),
+          ),
         const SizedBox(height: 4),
         // Collapsed to one line like the discipline row above; only appears
         // when the gym actually runs more than one site.
@@ -2267,27 +2317,46 @@ class _StepThreeState extends State<_StepThree> {
         if (slots.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 10, bottom: 4),
-            child: Row(
-              children: [
-                Padding(
-                  padding: EdgeInsets.only(right: 8),
-                  child: Text("Jump to:", style: TextStyle(fontSize: 12, color: AppColors.txt)),
-                ),
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        for (final slot in slots) ...[
-                          _JumpToChip(label: fmtSlotCompactAmPm(slot), onTap: () => _jumpTo(slot)),
-                          const SizedBox(width: 8),
-                        ],
-                      ],
-                    ),
+            child: isLargeText(context)
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text("Jump to:", style: TextStyle(fontSize: 12, color: AppColors.txt)),
+                      const SizedBox(height: 6),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            for (final slot in slots) ...[
+                              _JumpToChip(label: fmtSlotCompactAmPm(slot), onTap: () => _jumpTo(slot)),
+                              const SizedBox(width: 8),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.only(right: 8),
+                        child: Text("Jump to:", style: TextStyle(fontSize: 12, color: AppColors.txt)),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (final slot in slots) ...[
+                                _JumpToChip(label: fmtSlotCompactAmPm(slot), onTap: () => _jumpTo(slot)),
+                                const SizedBox(width: 8),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-              ],
-            ),
           ),
         if (sunday)
           const HintBox(text: "ONE Fitness is closed on Sundays. Pick another day.")
@@ -2352,6 +2421,7 @@ class _StepThreeState extends State<_StepThree> {
                                   crossAxisAlignment: CrossAxisAlignment.stretch,
                                   children: [
                                   Row(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     TapHighlight(
                                       onTapFrom: (avatar) => CoachProfileScreen.open(
@@ -2407,11 +2477,12 @@ class _StepThreeState extends State<_StepThree> {
                                                   onSlotTap(a.trainer, chosenType, chosenDisc, slot, a.mine, isFull);
                                                 },
                                               ),
-                                              child: Row(
-                                                mainAxisSize: MainAxisSize.min,
+                                              child: Wrap(
+                                                crossAxisAlignment: WrapCrossAlignment.center,
+                                                spacing: 3,
+                                                runSpacing: 2,
                                                 children: [
                                                   Text("Meet the Coach", style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.mute)),
-                                                  SizedBox(width: 3),
                                                   Icon(LucideIcons.chevronRight, size: 11, color: AppColors.mute),
                                                 ],
                                               ),
@@ -2423,16 +2494,15 @@ class _StepThreeState extends State<_StepThree> {
                                           if ((a.locationName ?? widget.gymLocationName).isNotEmpty)
                                             Padding(
                                               padding: const EdgeInsets.only(top: 3),
-                                              child: Row(
+                                              child: Wrap(
+                                                crossAxisAlignment: WrapCrossAlignment.center,
+                                                spacing: 4,
+                                                runSpacing: 2,
                                                 children: [
                                                   Icon(LucideIcons.mapPin, size: 11, color: AppColors.mute),
-                                                  const SizedBox(width: 3),
-                                                  Flexible(
-                                                    child: Text(
-                                                      a.locationName ?? widget.gymLocationName,
-                                                      style: TextStyle(fontSize: 11, color: AppColors.mute),
-                                                      overflow: TextOverflow.ellipsis,
-                                                    ),
+                                                  Text(
+                                                    a.locationName ?? widget.gymLocationName,
+                                                    style: TextStyle(fontSize: 11, color: AppColors.mute),
                                                   ),
                                                   // How far this session is from
                                                   // the client, not from another
@@ -2444,15 +2514,12 @@ class _StepThreeState extends State<_StepThree> {
                                                     final metres = widget.placeDistances[
                                                         a.locationName ?? widget.gymLocationName];
                                                     if (metres == null) return const SizedBox.shrink();
-                                                    return Padding(
-                                                      padding: const EdgeInsets.only(left: 5),
-                                                      child: Text(
-                                                        "· ${formatDistance(metres)} away",
-                                                        style: TextStyle(
-                                                          fontSize: 11,
-                                                          color: AppColors.gold,
-                                                          fontWeight: FontWeight.w700,
-                                                        ),
+                                                    return Text(
+                                                      "· ${formatDistance(metres)} away",
+                                                      style: TextStyle(
+                                                        fontSize: 11,
+                                                        color: AppColors.gold,
+                                                        fontWeight: FontWeight.w700,
                                                       ),
                                                     );
                                                   }),
@@ -2462,36 +2529,30 @@ class _StepThreeState extends State<_StepThree> {
                                         ],
                                       ),
                                     ),
-                                    if (isUnavailable)
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.end,
-                                        children: [
-                                          Text("0", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.statusYellow)),
-                                          Text("of 0 open", style: TextStyle(fontSize: 10, color: AppColors.statusYellow)),
-                                        ],
-                                      )
-                                    else if (a.mine)
-                                      Text("Booked ✓", style: TextStyle(fontSize: 12, color: AppColors.gold, fontWeight: FontWeight.w700))
-                                    else if (a.open > 0)
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.end,
-                                        children: [
-                                          Text("${a.open}", style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.gold)),
-                                          Text("of ${a.cap} open", style: TextStyle(fontSize: 10, color: AppColors.mute)),
-                                        ],
-                                      )
-                                    else if (onWaitlist != null)
-                                      Column(
-                                        crossAxisAlignment: CrossAxisAlignment.end,
-                                        children: [
-                                          Text("Waitlist", style: TextStyle(fontSize: 11, color: AppColors.warning, fontWeight: FontWeight.w700)),
-                                          Text("#${onWaitlist.position ?? '—'}", style: TextStyle(fontSize: 10, color: AppColors.mute)),
-                                        ],
-                                      )
-                                    else
-                                      Text("Full", style: TextStyle(fontSize: 12, color: AppColors.danger, fontWeight: FontWeight.w600)),
+                                    if (!isLargeText(context))
+                                      _slotTrail(
+                                        mine: a.mine,
+                                        open: a.open,
+                                        cap: a.cap,
+                                        waitlist: onWaitlist,
+                                        unavailable: isUnavailable,
+                                      ),
                                   ],
                                 ),
+                                if (isLargeText(context))
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 8),
+                                    child: Align(
+                                      alignment: Alignment.centerRight,
+                                      child: _slotTrail(
+                                        mine: a.mine,
+                                        open: a.open,
+                                        cap: a.cap,
+                                        waitlist: onWaitlist,
+                                        unavailable: isUnavailable,
+                                      ),
+                                    ),
+                                  ),
                                 if (priceLabel != null)
                                   Padding(
                                     padding: const EdgeInsets.only(top: 4),
