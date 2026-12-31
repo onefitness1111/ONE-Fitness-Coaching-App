@@ -960,6 +960,8 @@ final class WatchSessionStore: ObservableObject {
             beginEdit("weight")
         case "long-name":
             start(program: program, day: day)
+            engine.editReps(10)
+            engine.editWeightLbs(40)
         case "leave-confirm":
             start(program: program, day: day)
             fillDraftFromPlaceholders()

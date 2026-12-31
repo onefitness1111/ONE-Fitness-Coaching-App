@@ -18,7 +18,7 @@ final class ExerciseTitleSplitTests: XCTestCase {
             fitsOneLine: false
         )
         XCTAssertEqual(lines.first, "Dumbbell incline")
-        XCTAssertEqual(lines.second, "bench press")
+        XCTAssertEqual(lines.second, "Bench press")
     }
 
     func testDumbbellLateralRaiseSplitsAfterTheEquipment() {
@@ -38,7 +38,7 @@ final class ExerciseTitleSplitTests: XCTestCase {
             fitsOneLine: false
         )
         XCTAssertEqual(lines.first, "Machine")
-        XCTAssertEqual(lines.second, "shoulder press")
+        XCTAssertEqual(lines.second, "Shoulder press")
     }
 
     func testEquipmentFieldIsUsedWhenTheNameHasNoLeadingEquipment() {
@@ -48,7 +48,7 @@ final class ExerciseTitleSplitTests: XCTestCase {
             fitsOneLine: false
         )
         XCTAssertEqual(lines.first, "Dumbbell Incline")
-        XCTAssertEqual(lines.second, "bench press")
+        XCTAssertEqual(lines.second, "Bench press")
     }
 
     func testNameWithoutEquipmentSplitsAtTheBalancedWordBoundary() {
@@ -58,6 +58,6 @@ final class ExerciseTitleSplitTests: XCTestCase {
             fitsOneLine: false
         )
         XCTAssertEqual(lines.first, "Flat bench")
-        XCTAssertEqual(lines.second, "press")
+        XCTAssertEqual(lines.second, "Press")
     }
 }

@@ -52,8 +52,8 @@ struct ExerciseView: View {
             )
             // A two-line title makes the header taller, so the value block
             // needs a smaller upward shift to keep the two gaps equal.
-            let valueShift = (titleLines.second == nil ? -7 : -4.5) * geo.size.height / 215
-            ScrollView {
+            let valueShift = (titleLines.second == nil ? -7 : 2) * geo.size.height / 215
+            VStack(spacing: 0) {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
                         infoBlock(
@@ -101,15 +101,16 @@ struct ExerciseView: View {
                     .padding(.bottom, bottomPad)
                     .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                     if showsBelowFold {
-                        belowFold
-                            .padding(.top, WatchScale.py(12))
-                            .padding(.bottom, WatchScale.bottomPad(in: geo.size))
-                            .frame(width: geo.size.width)
+                        ScrollView {
+                            belowFold
+                                .padding(.top, WatchScale.py(12))
+                                .padding(.bottom, WatchScale.bottomPad(in: geo.size))
+                                .frame(width: geo.size.width)
+                        }
+                        .scrollIndicators(.hidden)
                     }
                 }
             }
-            .scrollIndicators(.hidden)
-            .contentMargins(.top, 0, for: .scrollContent)
             .ignoresSafeArea(edges: .top)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -302,9 +303,17 @@ struct ExerciseView: View {
                     .font(.system(size: numeral, weight: .bold))
                     .monospacedDigit()
                     .tracking(-1.4)
-                    .foregroundStyle(confirmed ? WatchTheme.txt : Color.white.opacity(0.32))
+                    .foregroundStyle(numeralColor(field: field, confirmed: confirmed))
                     .minimumScaleFactor(0.45)
                     .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .overlay {
+                        if let outline = outlineColor(field: field, confirmed: confirmed) {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(outline, lineWidth: 1.5)
+                        }
+                    }
                 Text(unit)
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(1.4)
@@ -360,6 +369,76 @@ struct ExerciseView: View {
             return WorkoutRules.weightInputLabel(prefs: engine.prefs, kind: kind).uppercased()
         }
         return WorkoutRules.displayUnitLabel(unit: engine.prefs.unit).uppercased()
+    }
+
+    private func performanceTone(field: String, confirmed: Bool) -> SetPerformanceTone {
+        let engine = store.engine
+        switch field {
+        case "reps":
+            return SetPerformanceColor.repsTone(
+                entered: engine.currentDraft().reps,
+                suggested: suggestedReps(engine),
+                confirmed: confirmed
+            )
+        case "weight":
+            return SetPerformanceColor.weightTone(
+                enteredLbs: engine.currentDraft().weightLbs,
+                suggestedLbs: suggestedWeightLbs(engine),
+                confirmed: confirmed
+            )
+        default:
+            return .none
+        }
+    }
+
+    private func numeralColor(field: String, confirmed: Bool) -> Color {
+        guard confirmed else { return Color.white.opacity(0.32) }
+        return performanceTone(field: field, confirmed: confirmed) == .doubleGreen
+            ? Color(red: 78 / 255, green: 201 / 255, blue: 122 / 255)
+            : WatchTheme.txt
+    }
+
+    private func outlineColor(field: String, confirmed: Bool) -> Color? {
+        switch performanceTone(field: field, confirmed: confirmed) {
+        case .none: return nil
+        case .red: return Color(red: 224 / 255, green: 85 / 255, blue: 85 / 255)
+        case .yellow: return Color(red: 217 / 255, green: 165 / 255, blue: 49 / 255)
+        case .green, .doubleGreen: return Color(red: 78 / 255, green: 201 / 255, blue: 122 / 255)
+        }
+    }
+
+    private func suggestedReps(_ engine: SessionEngine) -> Int? {
+        guard let exercise = engine.displayedExercise ?? engine.currentExercise else { return nil }
+        let number = engine.currentDraftSetNum
+        if number <= 1 {
+            return WorkoutRules.previousPerformance(
+                logs: store.history,
+                exercise: exercise,
+                setNum: 1,
+                dayId: engine.day?.id
+            )?.reps ?? (exercise.reps > 0 ? exercise.reps : nil)
+        }
+        return engine.logged[exercise.id]?[number - 1]?.completedReps ?? (exercise.reps > 0 ? exercise.reps : nil)
+    }
+
+    private func suggestedWeightLbs(_ engine: SessionEngine) -> Double? {
+        guard let exercise = engine.displayedExercise ?? engine.currentExercise else { return nil }
+        let setNum = engine.currentDraftSetNum
+        if setNum <= 1 {
+            if let last = WorkoutRules.previousPerformance(
+                logs: store.history,
+                exercise: exercise,
+                setNum: 1,
+                dayId: engine.day?.id
+            )?.weight, last > 0 {
+                return last
+            }
+            return WorkoutRules.parseTargetWeight(exercise.weight)
+        }
+        if let previous = engine.logged[exercise.id]?[setNum - 1]?.completedWeight, previous > 0 {
+            return previous
+        }
+        return WorkoutRules.parseTargetWeight(exercise.weight)
     }
 
     private func repsConfirmed(_ engine: SessionEngine) -> Bool {

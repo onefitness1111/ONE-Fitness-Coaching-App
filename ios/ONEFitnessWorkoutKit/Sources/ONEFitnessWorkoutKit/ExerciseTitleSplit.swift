@@ -59,7 +59,7 @@ public enum ExerciseTitleSplit {
         let movement = words.dropFirst(modifierCount).joined(separator: " ")
         guard !movement.isEmpty else { return nil }
         let head = modifierCount == 1 ? "\(label) \(words[0])" : label
-        return Lines(first: head, second: movement)
+        return Lines(first: head, second: capitalizedFirst(movement))
     }
 
     private static func splitAfterEquipment(words: [String], equipmentCount: Int) -> Lines? {
@@ -70,7 +70,7 @@ public enum ExerciseTitleSplit {
         guard end < words.count else { return nil }
         return Lines(
             first: words.prefix(end).joined(separator: " "),
-            second: words.dropFirst(end).joined(separator: " ")
+            second: capitalizedFirst(words.dropFirst(end).joined(separator: " "))
         )
     }
 
@@ -89,6 +89,11 @@ public enum ExerciseTitleSplit {
         return raw.isEmpty ? nil : raw
     }
 
+    private static func capitalizedFirst(_ text: String) -> String {
+        guard let first = text.first else { return text }
+        return first.uppercased() + text.dropFirst()
+    }
+
     private static func balancedSplit(_ words: [String]) -> Lines {
         var bestIndex = 1
         var bestDelta = Int.max
@@ -103,7 +108,7 @@ public enum ExerciseTitleSplit {
         }
         return Lines(
             first: words.prefix(bestIndex).joined(separator: " "),
-            second: words.dropFirst(bestIndex).joined(separator: " ")
+            second: capitalizedFirst(words.dropFirst(bestIndex).joined(separator: " "))
         )
     }
 }
