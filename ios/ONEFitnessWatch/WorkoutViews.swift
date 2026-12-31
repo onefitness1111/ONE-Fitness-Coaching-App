@@ -368,7 +368,7 @@ struct ExerciseView: View {
     private func valuesRow(engine: SessionEngine, numeral: CGFloat) -> some View {
         let exercise = engine.displayedExercise
         let kind = exercise.map(WorkoutRules.logKind) ?? .strength
-        let showWeight = exercise.map(WorkoutRules.requiresWeight) ?? (kind == .strength)
+        let showWeight = exercise.map(WorkoutRules.showsLoadInput) ?? (kind == .strength)
         return HStack(spacing: 0) {
             switch kind {
             case .strength, .bodyweight:
@@ -487,6 +487,9 @@ struct ExerciseView: View {
         guard let exercise = engine.displayedExercise ?? engine.currentExercise else {
             return WorkoutRules.displayUnitLabel(unit: engine.prefs.unit).uppercased()
         }
+        if WorkoutRules.showsAssistBox(exercise) {
+            return "ASSIST"
+        }
         let kind = WorkoutRules.loadKind(equipment: exercise.equipment, name: exercise.name, laterality: exercise.laterality)
         if store.editingField == "weight" {
             return WorkoutRules.weightInputLabel(prefs: engine.prefs, kind: kind).uppercased()
@@ -504,6 +507,13 @@ struct ExerciseView: View {
                 confirmed: confirmed
             )
         case "weight":
+            if let exercise = engine.displayedExercise ?? engine.currentExercise, WorkoutRules.showsAssistBox(exercise) {
+                return SetPerformanceColor.assistTone(
+                    enteredLbs: engine.currentDraft().weightLbs,
+                    suggestedLbs: suggestedWeightLbs(engine),
+                    confirmed: confirmed
+                )
+            }
             return SetPerformanceColor.weightTone(
                 enteredLbs: engine.currentDraft().weightLbs,
                 suggestedLbs: suggestedWeightLbs(engine),
@@ -545,21 +555,22 @@ struct ExerciseView: View {
     private func suggestedWeightLbs(_ engine: SessionEngine) -> Double? {
         guard let exercise = engine.displayedExercise ?? engine.currentExercise else { return nil }
         let setNum = engine.currentDraftSetNum
+        let assist = WorkoutRules.showsAssistBox(exercise)
         if setNum <= 1 {
             if let last = WorkoutRules.previousPerformance(
                 logs: store.history,
                 exercise: exercise,
                 setNum: 1,
                 dayId: engine.day?.id
-            )?.weight, last > 0 {
+            )?.weight, assist ? last >= 0 : last > 0 {
                 return last
             }
-            return WorkoutRules.parseTargetWeight(exercise.weight)
+            return assist ? WorkoutRules.parseAssistTarget(exercise.weight) : WorkoutRules.parseTargetWeight(exercise.weight)
         }
-        if let previous = engine.logged[exercise.id]?[setNum - 1]?.completedWeight, previous > 0 {
+        if let previous = engine.logged[exercise.id]?[setNum - 1]?.completedWeight, assist ? previous >= 0 : previous > 0 {
             return previous
         }
-        return WorkoutRules.parseTargetWeight(exercise.weight)
+        return assist ? WorkoutRules.parseAssistTarget(exercise.weight) : WorkoutRules.parseTargetWeight(exercise.weight)
     }
 
     private func repsConfirmed(_ engine: SessionEngine) -> Bool {

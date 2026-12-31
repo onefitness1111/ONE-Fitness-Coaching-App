@@ -41,6 +41,15 @@ public enum WorkoutRules {
         return isWeightedMovement(exercise)
     }
 
+    /// Assisted chin-up and assisted pull-up log assistance in the weight field.
+    public static func showsAssistBox(_ exercise: ExercisePrescription) -> Bool {
+        WeightBoxRule.showsAssistBox(exercise)
+    }
+
+    public static func showsLoadInput(_ exercise: ExercisePrescription) -> Bool {
+        requiresWeight(exercise) || showsAssistBox(exercise)
+    }
+
     public static func setIsValidCompletion(
         kind: ExerciseLogKind,
         reps: Int?,
@@ -48,14 +57,16 @@ public enum WorkoutRules {
         time: String?,
         distance: String?,
         roundsCompleted: Int? = nil,
-        requiresWeight: Bool = false
+        requiresWeight: Bool = false,
+        requiresAssist: Bool = false
     ) -> Bool {
         let weightReady = !requiresWeight || (weight ?? 0) > 0
+        let assistReady = !requiresAssist || (weight != nil && (weight ?? -1) >= 0)
         switch kind {
         case .strength:
             return (reps ?? 0) > 0 && (weight ?? 0) > 0
         case .bodyweight:
-            return (reps ?? 0) > 0
+            return (reps ?? 0) > 0 && assistReady
         case .timed:
             return (hasPositiveMeasure(time) || (reps ?? 0) > 0) && weightReady
         case .distance:
@@ -63,6 +74,18 @@ public enum WorkoutRules {
         case .boxing:
             return (roundsCompleted ?? 0) > 0 || (reps ?? 0) > 0
         }
+    }
+
+    /// Assist prescriptions may be zero. Other lifts still treat zero as blank.
+    public static func parseAssistTarget(_ raw: String?) -> Double? {
+        guard let raw else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let match = trimmed.range(of: #"\d+(?:\.\d+)?"#, options: .regularExpression) else {
+            return nil
+        }
+        let value = Double(trimmed[match])
+        guard let value, value >= 0 else { return nil }
+        return value
     }
 
     public static func hasPositiveMeasure(_ raw: String?) -> Bool {

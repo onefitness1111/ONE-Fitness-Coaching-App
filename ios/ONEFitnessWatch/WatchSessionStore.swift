@@ -633,7 +633,8 @@ final class WatchSessionStore: ObservableObject {
                 time: draft.time,
                 distance: draft.distance,
                 roundsCompleted: boxingRound,
-                requiresWeight: exercise.map(WorkoutRules.requiresWeight) ?? false
+                requiresWeight: exercise.map(WorkoutRules.requiresWeight) ?? false,
+                requiresAssist: exercise.map(WorkoutRules.showsAssistBox) ?? false
             )
         }()
         let historyRecall = exercise.flatMap {
@@ -891,7 +892,9 @@ final class WatchSessionStore: ObservableObject {
         case .strength:
             return "Enter reps and weight, then log the set."
         case .bodyweight:
-            return "Enter reps, then log the set."
+            return WorkoutRules.showsAssistBox(exercise)
+                ? "Enter reps and assist, then log the set."
+                : "Enter reps, then log the set."
         case .timed:
             return WorkoutRules.requiresWeight(exercise)
                 ? "Enter a time and weight, then log the set."
@@ -1019,6 +1022,20 @@ final class WatchSessionStore: ObservableObject {
             let carryProgram = SavedProgram(id: "prog-weight-carry", name: "Carry", programDays: [carryDay])
             programs = [carryProgram]
             start(program: carryProgram, day: carryDay)
+        case "assist-box":
+            let assisted = ExercisePrescription(
+                id: "rx-assisted-pull",
+                name: "Assisted pull-up",
+                exerciseId: "ex-assisted-pull-up",
+                sets: 3,
+                reps: 8,
+                rest: "90",
+                equipment: ["Assisted Pull-Up Machine"]
+            )
+            let assistDay = ProgramDay(id: "pull", title: "Pull", exercises: [assisted])
+            let assistProgram = SavedProgram(id: "prog-assist-box", name: "Pull", programDays: [assistDay])
+            programs = [assistProgram]
+            start(program: assistProgram, day: assistDay)
         case "long-name":
             start(program: program, day: day)
             engine.editReps(10)
@@ -1217,7 +1234,7 @@ final class WatchSessionStore: ObservableObject {
                 continue
             }
             fillDraftFromPlaceholders()
-            if engine.currentDraft().weightLbs == nil, engine.currentExercise.map(WorkoutRules.requiresWeight) == true {
+            if engine.currentDraft().weightLbs == nil, engine.currentExercise.map(WorkoutRules.showsLoadInput) == true {
                 engine.editWeightLbs(engine.placeholderWeightLbs() ?? 45)
             }
             if !engine.logSet() { break }

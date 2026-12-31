@@ -42,6 +42,7 @@ final class WeightBoxRuleTests: XCTestCase {
             ("Assisted chin-up", ["Assisted Pull-Up Machine"], false),
             ("Pull-up", ["Pull-up Bar"], true),
             ("Assisted pull-up", ["Assisted Pull-Up Machine"], false),
+            ("Assisted dip", ["Assisted Pull-Up Machine"], false),
             ("Bench dip", ["Bodyweight", "Bench"], false),
         ]
         for (name, equipment, expected) in cases {
@@ -157,6 +158,14 @@ final class WeightBoxRuleTests: XCTestCase {
         XCTAssertEqual(WorkoutRules.logKind(pull), .strength)
         let assistedChin = prescription("Assisted chin-up", equipment: ["Assisted Pull-Up Machine"])
         XCTAssertEqual(WorkoutRules.logKind(assistedChin), .bodyweight)
+        XCTAssertTrue(WorkoutRules.showsAssistBox(assistedChin))
+        XCTAssertFalse(WorkoutRules.requiresWeight(assistedChin))
+        let assistedPull = prescription("Assisted pull-up", equipment: ["Assisted Pull-Up Machine"])
+        XCTAssertTrue(WorkoutRules.showsAssistBox(assistedPull))
+        let assistedDip = prescription("Assisted dip", equipment: ["Assisted Pull-Up Machine"])
+        XCTAssertFalse(WorkoutRules.showsAssistBox(assistedDip))
+        XCTAssertFalse(WorkoutRules.showsLoadInput(assistedDip))
+        XCTAssertEqual(WorkoutRules.logKind(assistedDip), .bodyweight)
         let benchDip = prescription("Bench dip", equipment: ["Bodyweight", "Bench"])
         XCTAssertEqual(WorkoutRules.logKind(benchDip), .bodyweight)
     }
@@ -236,6 +245,55 @@ final class WeightBoxRuleTests: XCTestCase {
             ],
         ])
         XCTAssertEqual(library.exercises.first?.equipment, ["Leg Press Machine"])
+    }
+
+    func testZeroAssistCompletesAndSyncsCanonicalPounds() {
+        let exercise = prescription("Assisted pull-up", id: "ex-assisted-pull-up", equipment: ["Assisted Pull-Up Machine"], weight: "40")
+        XCTAssertTrue(WorkoutRules.showsAssistBox(exercise))
+        XCTAssertFalse(
+            WorkoutRules.setIsValidCompletion(
+                kind: .bodyweight, reps: 8, weight: nil, time: nil, distance: nil, requiresAssist: true
+            )
+        )
+        XCTAssertTrue(
+            WorkoutRules.setIsValidCompletion(
+                kind: .bodyweight, reps: 8, weight: 0, time: nil, distance: nil, requiresAssist: true
+            )
+        )
+
+        let engine = SessionEngine()
+        let day = ProgramDay(id: "pull", title: "Pull", exercises: [exercise])
+        engine.start(
+            program: SavedProgram(id: "p", name: "P", programDays: [day]),
+            day: day,
+            attempt: WorkoutAttempt(id: "a", clientId: "c", programId: "p", dayId: "pull"),
+            history: [
+                WorkoutLogEntry(
+                    id: "log-assist",
+                    date: "2026-12-28",
+                    programId: "p",
+                    programName: "P",
+                    dayId: "pull",
+                    dayTitle: "Pull",
+                    exercises: [
+                        LoggedExercise(
+                            name: "Assisted pull-up",
+                            exerciseId: "ex-assisted-pull-up",
+                            sets: [LoggedSet(setNum: 1, targetReps: 8, completedReps: 8, completedWeight: 0, completed: true)]
+                        ),
+                    ]
+                ),
+            ],
+            clientId: "c"
+        )
+        XCTAssertEqual(engine.placeholderWeightLbs(), 0)
+        engine.editReps(8)
+        XCTAssertFalse(engine.logSet())
+        engine.editWeightLbs(0)
+        XCTAssertTrue(engine.logSet())
+        XCTAssertEqual(engine.logged[exercise.id]?[1]?.completedWeight, 0)
+        XCTAssertTrue(engine.pendingOps.contains(where: { $0.field == "weight" && $0.value == 0 }))
+        XCTAssertEqual(WorkoutRules.displayLoggedWeight(totalLbs: 0, unit: .lbs), "0")
     }
 
     func testAmbiguousDefaultsStayInOneList() {

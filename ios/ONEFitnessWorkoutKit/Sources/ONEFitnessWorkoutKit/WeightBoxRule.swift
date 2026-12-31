@@ -67,7 +67,8 @@ public enum WeightBoxRule {
         equipment: [String],
         prescribedWeight: String? = nil
     ) -> Bool {
-        // Assisted stays hidden even when the library lists an assisted machine.
+        // Assisted chin-ups and pull-ups use an ASSIST box, not a weight box.
+        // Every other assisted movement still hides the box.
         if isAssisted(name) { return false }
         if hasWord(name, "weighted") {
             return true
@@ -107,6 +108,15 @@ public enum WeightBoxRule {
             equipment: exercise.equipment,
             prescribedWeight: exercise.weight
         )
+    }
+
+    /// Assisted chin-up and assisted pull-up only. Assisted dip stays hidden.
+    public static func showsAssistBox(name: String) -> Bool {
+        isAssisted(name) && isChinUpOrPullUp(name)
+    }
+
+    public static func showsAssistBox(_ exercise: ExercisePrescription) -> Bool {
+        showsAssistBox(name: exercise.name)
     }
 
     /// Whole-word "air". "Stair climber" must not match.
