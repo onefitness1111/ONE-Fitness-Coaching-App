@@ -124,7 +124,7 @@ struct WatchPrimaryButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: height < 28 ? 13 : 15, weight: .bold))
                 .foregroundStyle(WatchTheme.onAccent)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
@@ -132,6 +132,7 @@ struct WatchPrimaryButton: View {
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle().inset(by: -max(0, (36 - height) / 2)))
         .accessibilityLabel(title)
     }
 }
@@ -144,7 +145,7 @@ struct WatchGhostButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: height < 24 ? 12 : 14, weight: .semibold))
                 .foregroundStyle(WatchTheme.txt)
                 .frame(maxWidth: .infinity)
                 .frame(height: height)
@@ -152,5 +153,6 @@ struct WatchGhostButton: View {
                 .clipShape(Capsule())
         }
         .buttonStyle(.plain)
+        .contentShape(Rectangle().inset(by: -max(0, (36 - height) / 2)))
     }
 }

@@ -73,6 +73,10 @@ struct RootView: View {
                     }
                 }
             }
+            // The workout page is proposed a frame that starts below the
+            // status row. Ignoring the top safe area while the workout is
+            // active lets that page start under the status controls.
+            .ignoresSafeArea(edges: store.showsWorkoutBackButton ? .top : [])
             .toolbar {
                 if store.screenshotScene != "icons" {
                     if store.showsWorkoutBackButton {
@@ -81,9 +85,14 @@ struct RootView: View {
                                 store.requestLeaveWorkout()
                             } label: {
                                 Image(systemName: "chevron.backward")
-                                    .font(.system(size: 17, weight: .semibold))
+                                    .font(.system(size: 9, weight: .semibold))
                                     .foregroundStyle(WatchTheme.txt)
+                                    .frame(width: 18, height: 18)
+                                    .background(Circle().fill(Color.white.opacity(0.16)))
                             }
+                            .buttonStyle(.plain)
+                            .frame(width: 36, height: 36)
+                            .contentShape(Rectangle())
                             .accessibilityLabel("Back")
                         }
                         ToolbarItem(placement: .topBarTrailing) {
@@ -106,6 +115,9 @@ struct RootView: View {
                 }
             }
         }
+        // NavigationStack proposes the workout page below a safe area that
+        // starts under the status row. Ignoring it lets the page use the
+        // real status-row inset instead of leaving that band empty.
         .animation(WatchTheme.luxury, value: store.engine.phase)
         .animation(WatchTheme.luxury, value: store.chooseDay)
         .onChange(of: store.engine.phase) { _ in store.refreshTips() }
