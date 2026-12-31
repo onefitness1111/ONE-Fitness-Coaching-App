@@ -248,6 +248,12 @@ public final class TipDirector: @unchecked Sendable {
 
     public func consider(_ moment: TipMoment) {
         if let replayTip {
+            let timerActive = moment.timedExerciseRunning || moment.boxingTimerRunning || moment.restRunning
+            if timerActive {
+                current = nil
+                hint = nil
+                return
+            }
             if replayTip.isFullScreen {
                 current = replayTip
                 hint = nil

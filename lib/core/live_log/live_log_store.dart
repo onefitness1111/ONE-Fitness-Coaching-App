@@ -202,6 +202,29 @@ class LiveLogStore {
         ?.raw;
   }
 
+  /// Per-field stamp already stored for this set, if any.
+  DateTime? stamp({
+    required String sessionId,
+    required String clientId,
+    required String exerciseId,
+    required int setIndex,
+    required String field,
+    String programId = "",
+    String dayId = "",
+    String attemptId = "",
+  }) {
+    return _cells[key(
+      sessionId: sessionId,
+      clientId: clientId,
+      exerciseId: exerciseId,
+      setIndex: setIndex,
+      field: field,
+      programId: programId,
+      dayId: dayId,
+      attemptId: attemptId,
+    )]?.at;
+  }
+
   /// Drops only this completed attempt's draft cells.
   void dropAttempt({
     required String sessionId,

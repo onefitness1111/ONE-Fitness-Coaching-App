@@ -67,6 +67,9 @@ public enum WorkoutRules {
     public static func hasPositiveMeasure(_ raw: String?) -> Bool {
         guard let raw else { return false }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.contains(":") {
+            return (parseRestSeconds(trimmed) ?? 0) > 0
+        }
         guard let match = trimmed.range(of: #"\d+(?:\.\d+)?"#, options: .regularExpression) else {
             return false
         }
@@ -200,13 +203,42 @@ public enum WorkoutRules {
         return String(n)
     }
 
-    /// Canonical stored pounds, formatted the same for everyone.
-    /// Logging settings never change a displayed or already-saved weight.
-    public static func displayLoggedWeight(totalLbs: Double) -> String {
-        formatLoggedWeight(totalLbs)
+    /// Canonical stored pounds, shown in the user's lb/kg unit.
+    /// Loading-method settings never change a displayed or already-saved weight.
+    public static func displayLoggedWeight(totalLbs: Double, unit: WeightUnit = .lbs) -> String {
+        if unit == .kg {
+            return formatLoggedWeight(lbsToKg(totalLbs), unit: .kg)
+        }
+        return formatLoggedWeight(totalLbs, unit: .lbs)
     }
 
-    public static func displayUnitLabel() -> String { "lbs" }
+    public static func displayUnitLabel(unit: WeightUnit = .lbs) -> String {
+        unit == .kg ? "kg" : "lbs"
+    }
+
+    /// Crown step for a newly typed entry. Saved values stay unchanged until
+    /// the client actually turns the Crown.
+    public static func crownStep(field: String, prefs: WeightLoggingPrefs, kind: LoadKind, entered: Double) -> Double {
+        if field != "weight" { return 1 }
+        if prefs.unit == .kg { return 2.5 }
+        if kind.isDumbbell, entered <= 20 { return 2.5 }
+        return 5
+    }
+
+    public static func crownRange(field: String, prefs: WeightLoggingPrefs) -> ClosedRange<Double> {
+        switch field {
+        case "reps":
+            return 0...100
+        case "weight":
+            return prefs.unit == .kg ? 0...500 : 0...1100
+        case "time":
+            return 0...3600
+        case "distance":
+            return 0...50000
+        default:
+            return 0...100
+        }
+    }
 
     /// Turns the number in the box into canonical total pounds.
     public static func enteredToCanonicalLbs(
@@ -265,21 +297,59 @@ public enum WorkoutRules {
         return current
     }
 
-    public static func queueLiveLogOp(_ waiting: [OutboxOp], _ op: OutboxOp) -> [OutboxOp] {
+    public static func fieldKey(_ op: OutboxOp) -> String {
+        [op.clientId, op.date, op.dayId, op.programId, op.exerciseId, String(op.setNum), op.field, op.attemptId].joined(separator: "|")
+    }
+
+    public static func queueLiveLogOp(_ waiting: [OutboxOp], _ op: OutboxOp, issued: inout Int, highWater: inout [String: Int]) -> [OutboxOp] {
         var next = waiting
+        var queued = op
         if op.kind == "set" {
-            next.removeAll {
-                $0.kind == "set"
-                    && $0.clientId == op.clientId
-                    && $0.date == op.date
-                    && $0.dayId == op.dayId
-                    && $0.exerciseId == op.exerciseId
-                    && $0.setNum == op.setNum
-                    && $0.field == op.field
+            let key = fieldKey(op)
+            let previous = next.first(where: { fieldKey($0) == key })
+            let seen = max(highWater[key] ?? 0, previous?.revision ?? 0)
+            // A persist of the same pending edit keeps its identity.
+            // A newer edit gets a new id and a revision that cannot restart
+            // after the previous operation was acknowledged or quarantined.
+            if let previous, previous.opId == op.opId, previous.revision == op.revision, previous.value == op.value, previous.text == op.text {
+                queued = previous
+            } else if !op.opId.isEmpty, op.revision > seen {
+                queued = op
+                issued = max(issued, op.revision)
+                highWater[key] = op.revision
+            } else if !op.opId.isEmpty, previous == nil, op.revision > 0, op.revision >= (highWater[key] ?? 0) {
+                // Re-persist of the same pending edit keeps its identity.
+                // A stale acknowledged revision is dropped by the engine before persist.
+                queued = op
+                issued = max(issued, op.revision)
+                highWater[key] = max(highWater[key] ?? 0, op.revision)
+            } else {
+                issued += 1
+                queued.opId = UUID().uuidString
+                queued.revision = max(seen + 1, issued)
+                issued = queued.revision
+                highWater[key] = queued.revision
             }
+            next.removeAll { fieldKey($0) == key }
+        } else if queued.opId.isEmpty {
+            queued.opId = UUID().uuidString
         }
-        next.append(op)
+        next.append(queued)
         return next
+    }
+
+    public static func queueLiveLogOp(_ waiting: [OutboxOp], _ op: OutboxOp) -> [OutboxOp] {
+        var issued = waiting.map(\.revision).max() ?? 0
+        var highWater: [String: Int] = [:]
+        for item in waiting where item.kind == "set" {
+            let key = fieldKey(item)
+            highWater[key] = max(highWater[key] ?? 0, item.revision)
+        }
+        return queueLiveLogOp(waiting, op, issued: &issued, highWater: &highWater)
+    }
+
+    public static func sameOperation(_ lhs: OutboxOp, _ rhs: OutboxOp) -> Bool {
+        lhs.opId == rhs.opId && lhs.revision == rhs.revision
     }
 
     /// Phone `getLastSetData`: exact exercise name, same day id, newest log first.
@@ -369,8 +439,46 @@ public enum WorkoutRules {
             }
         }
 
+        if reps == nil || weight == nil || time == nil || distance == nil {
+            takeClosestEarlier(ordered: ordered, exercise: exercise, setNum: setNum, dayId: dayId, take: take)
+        }
+
         if reps == nil && weight == nil && time == nil && distance == nil { return nil }
         return LastPerformance(reps: reps, weight: weight, time: time, distance: distance)
+    }
+
+    /// When this set number was never completed, use the closest earlier completed set.
+    private static func takeClosestEarlier(
+        ordered: [WorkoutLogEntry],
+        exercise: ExercisePrescription,
+        setNum: Int,
+        dayId: String?,
+        take: (LoggedSet) -> Void
+    ) {
+        func closest(_ logged: LoggedExercise) -> LoggedSet? {
+            logged.sets
+                .filter { $0.completed && $0.setNum < setNum }
+                .max { $0.setNum < $1.setNum }
+        }
+        if let dayId {
+            for log in ordered where log.dayId == dayId {
+                guard let logged = log.exercises.first(where: { $0.name == exercise.name }) else { continue }
+                if let set = closest(logged) { take(set); return }
+            }
+        }
+        let id = exercise.exerciseId?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !id.isEmpty {
+            for log in ordered {
+                guard let logged = log.exercises.first(where: {
+                    ($0.exerciseId ?? "").trimmingCharacters(in: .whitespacesAndNewlines) == id
+                }) else { continue }
+                if let set = closest(logged) { take(set); return }
+            }
+        }
+        for log in ordered {
+            guard let logged = log.exercises.first(where: { $0.name == exercise.name }) else { continue }
+            if let set = closest(logged) { take(set); return }
+        }
     }
 
     private static func newestLogs(_ logs: [WorkoutLogEntry]) -> [WorkoutLogEntry] {
@@ -444,7 +552,9 @@ public enum WorkoutRules {
         for exercise in entry.exercises {
             if (exercise.roundsCompleted ?? 0) > 0 { return true }
             for set in exercise.sets where set.completed {
-                return true
+                if (set.completedReps ?? 0) > 0 || (set.completedWeight ?? 0) > 0 { return true }
+                if !(set.completedTime ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+                if !(set.completedDistance ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
             }
         }
         return false

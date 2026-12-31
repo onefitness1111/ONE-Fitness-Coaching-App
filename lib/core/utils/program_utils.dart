@@ -38,12 +38,35 @@ LastSetData getLastSetData(
       byId: byId,
     );
     if (exercise == null) return;
+    LoggedSet? chosen;
     for (final set in exercise.sets) {
-      if (set.setNum != setNum || !set.completed) continue;
-      reps ??= set.completedReps;
-      weight ??= set.completedWeight;
-      break;
+      if (!set.completed) continue;
+      if (set.setNum == setNum) chosen = set;
     }
+    if (chosen == null) return;
+    reps ??= chosen.completedReps;
+    weight ??= chosen.completedWeight;
+  }
+
+  void takeEarlier(WorkoutLogEntry log, {required bool byId}) {
+    if (reps != null && weight != null) return;
+    final exercise = _loggedExerciseForCarryOver(
+      log.exercises,
+      exerciseName: exerciseName,
+      exerciseId: id,
+      byId: byId,
+    );
+    if (exercise == null) return;
+    LoggedSet? earlier;
+    for (final set in exercise.sets) {
+      if (!set.completed) continue;
+      if (set.setNum < setNum && (earlier == null || set.setNum > earlier.setNum)) {
+        earlier = set;
+      }
+    }
+    if (earlier == null) return;
+    reps ??= earlier.completedReps;
+    weight ??= earlier.completedWeight;
   }
 
   if (dayId != null) {
@@ -64,6 +87,22 @@ LastSetData getLastSetData(
     }
     for (final log in logs) {
       take(log, byId: false);
+    }
+  }
+
+  if (reps == null || weight == null) {
+    if (dayId != null) {
+      for (final log in logs.where((log) => log.dayId == dayId)) {
+        takeEarlier(log, byId: false);
+      }
+    }
+    if (id.isNotEmpty) {
+      for (final log in logs) {
+        takeEarlier(log, byId: true);
+      }
+    }
+    for (final log in logs) {
+      takeEarlier(log, byId: false);
     }
   }
 

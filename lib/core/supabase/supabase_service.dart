@@ -13,6 +13,7 @@ import "../../data/cache/bootstrap_cache.dart";
 import "../../data/providers/dashboard_load.dart";
 import "streamed_upload.dart";
 import "../utils/coach_merit_badge_utils.dart";
+import "../watch/watch_sync_capability.dart";
 import "../utils/image_shrink.dart";
 import "../nutrition/plate_weight.dart";
 import "../coach/coach_public_stats.dart";
@@ -1959,6 +1960,7 @@ class SupabaseService {
         coachComment: j["coachComment"] as String?,
         coachCommentAt: j["coachCommentAt"] as String?,
         durationMin: _asInt(j["durationMin"]),
+        watchShared: j["watchShared"] == true,
         swaps: _safeMap(
           ((j["swaps"] as List?) ?? const []).whereType<Map>(),
           (m) => LoggedSwap(
@@ -1991,6 +1993,24 @@ class SupabaseService {
     completedTime: j["completedTime"] as String?,
     completedDistance: j["completedDistance"] as String?,
     completed: j["completed"] as bool? ?? false,
+    setLoggedAt: j["setLoggedAt"] as String?,
+    firstSideReps: _asInt(j["firstSideReps"]),
+    otherSideReps: _asInt(j["otherSideReps"]),
+    firstSideWeight: (j["firstSideWeight"] as num?)?.toDouble(),
+    otherSideWeight: (j["otherSideWeight"] as num?)?.toDouble(),
+    firstSideTime: j["firstSideTime"] as String?,
+    otherSideTime: j["otherSideTime"] as String?,
+    repsAt: j["repsAt"] as String?,
+    weightAt: j["weightAt"] as String?,
+    timeAt: j["timeAt"] as String?,
+    distanceAt: j["distanceAt"] as String?,
+    firstSideRepsAt: j["firstSideRepsAt"] as String?,
+    otherSideRepsAt: j["otherSideRepsAt"] as String?,
+    firstSideWeightAt: j["firstSideWeightAt"] as String?,
+    otherSideWeightAt: j["otherSideWeightAt"] as String?,
+    firstSideTimeAt: j["firstSideTimeAt"] as String?,
+    otherSideTimeAt: j["otherSideTimeAt"] as String?,
+    clearedFields: (j["clearedFields"] as List?)?.map((e) => e.toString()).toList() ?? const [],
   );
 
   static Future<List<MealDef>> loadCustomMeals() async {
@@ -3920,11 +3940,36 @@ class SupabaseService {
   /// record, so two saves at once cannot wipe each other out.
   static Future<void> appendWorkoutLog(String profileId, WorkoutLogEntry entry) async {
     try {
-      await client.rpc("append_workout_log", params: {
-        "p_client": profileId,
-        "p_entry": _workoutLogToJson(entry),
-      });
-    } catch (_) {
+      final payload = _workoutLogToJson(entry);
+      if (entry.watchShared) {
+        payload["watchShared"] = true;
+        await WatchSyncCapability.reprobe();
+        if (WatchSyncCapability.cached == true && !WatchSyncCapability.unknown) {
+          await client.rpc("append_watch_workout_log", params: {
+            "p_client": profileId,
+            "p_entry": payload,
+          });
+        } else if (WatchSyncCapability.confirmedOff) {
+          // Capability is confirmed off, including after rollback.
+          await client.rpc("append_workout_log", params: {
+            "p_client": profileId,
+            "p_entry": payload,
+          });
+        } else {
+          throw StateError("Watch sync capability is unknown.");
+        }
+      } else {
+        await client.rpc("append_workout_log", params: {
+          "p_client": profileId,
+          "p_entry": payload,
+        });
+      }
+    } catch (error) {
+      // A shared or conflict-prone save must not fall back to rewriting the
+      // whole workout list. Ordinary no-watch saves keep the legacy fallback.
+      // While capability is on, an authorization rejection stays a failure.
+      if (entry.watchShared && WatchSyncCapability.cached == true) rethrow;
+      if (entry.watchShared && WatchSyncCapability.cached != false) rethrow;
       final current = await loadClientRecord(profileId);
       final next = [...current.workoutLogs.where((l) => l.id != entry.id), entry];
       await updateClientWorkoutLogs(profileId, next);
@@ -3948,18 +3993,29 @@ class SupabaseService {
     required String programId,
     required String role,
     String? trainerId,
+    String? attemptId,
   }) async {
     final marker = role == "client" ? "__day_started_client__" : "__day_started_coach__";
     final trainer = _looksLikeUuid(trainerId) ? trainerId : null;
     try {
-      await client.rpc("start_live_day", params: {
+      final params = <String, dynamic>{
         "p_client": clientId,
         "p_date": date,
         "p_day": dayId,
         "p_program": programId,
         "p_role": role,
         "p_trainer": trainer,
-      });
+      };
+      if ((attemptId ?? "").isNotEmpty) params["p_attempt"] = attemptId;
+      try {
+        await client.rpc("start_live_day", params: params);
+      } catch (e) {
+        final missing = e is PostgrestException &&
+            (e.code == "PGRST202" || e.message.contains("Could not find the function"));
+        if (!missing || !params.containsKey("p_attempt")) rethrow;
+        params.remove("p_attempt");
+        await client.rpc("start_live_day", params: params);
+      }
     } catch (_) {
       try {
         await client.rpc("upsert_live_set", params: {
@@ -7143,6 +7199,7 @@ class SupabaseService {
     "coachComment": w.coachComment,
     "coachCommentAt": w.coachCommentAt,
     if (w.durationMin != null && w.durationMin! > 0) "durationMin": w.durationMin,
+    if (w.watchShared) "watchShared": true,
     if (w.swaps.isNotEmpty)
       "swaps": [
         for (final swap in w.swaps) {"from": swap.fromName, "to": swap.toName, "muscle": swap.muscle},
@@ -7165,6 +7222,24 @@ class SupabaseService {
     if (s.completedTime != null && s.completedTime!.trim().isNotEmpty) "completedTime": s.completedTime,
     if (s.completedDistance != null && s.completedDistance!.trim().isNotEmpty) "completedDistance": s.completedDistance,
     "completed": s.completed,
+    if (s.setLoggedAt != null && s.setLoggedAt!.isNotEmpty) "setLoggedAt": s.setLoggedAt,
+    if (s.firstSideReps != null) "firstSideReps": s.firstSideReps,
+    if (s.otherSideReps != null) "otherSideReps": s.otherSideReps,
+    if (s.firstSideWeight != null) "firstSideWeight": s.firstSideWeight,
+    if (s.otherSideWeight != null) "otherSideWeight": s.otherSideWeight,
+    if (s.firstSideTime != null) "firstSideTime": s.firstSideTime,
+    if (s.otherSideTime != null) "otherSideTime": s.otherSideTime,
+    if (s.repsAt != null) "repsAt": s.repsAt,
+    if (s.weightAt != null) "weightAt": s.weightAt,
+    if (s.timeAt != null) "timeAt": s.timeAt,
+    if (s.distanceAt != null) "distanceAt": s.distanceAt,
+    if (s.firstSideRepsAt != null) "firstSideRepsAt": s.firstSideRepsAt,
+    if (s.otherSideRepsAt != null) "otherSideRepsAt": s.otherSideRepsAt,
+    if (s.firstSideWeightAt != null) "firstSideWeightAt": s.firstSideWeightAt,
+    if (s.otherSideWeightAt != null) "otherSideWeightAt": s.otherSideWeightAt,
+    if (s.firstSideTimeAt != null) "firstSideTimeAt": s.firstSideTimeAt,
+    if (s.otherSideTimeAt != null) "otherSideTimeAt": s.otherSideTimeAt,
+    if (s.clearedFields.isNotEmpty) "clearedFields": s.clearedFields,
   };
 
   static Map<String, dynamic> _measurementToJson(Measurement m) => {

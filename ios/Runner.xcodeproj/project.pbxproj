@@ -37,7 +37,22 @@
 		A10F17E55A7C400300000010 /* FixtureSeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000010 /* FixtureSeed.swift */; };
 		A10F17E55A7C40030000000F /* TipOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000000F /* TipOverlay.swift */; };
 		A10F17E55A7C400300000011 /* EquipmentMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000011 /* EquipmentMap.swift */; };
+		A10F17E55A7C400300000020 /* ExerciseTitleSplit.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000020 /* ExerciseTitleSplit.swift */; };
+		A10F17E55A7C400300000021 /* SetPerformanceTone.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000021 /* SetPerformanceTone.swift */; };
 		A10F17E55A7C400300000012 /* EquipmentIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000012 /* EquipmentIcons.swift */; };
+		A10F17E55A7C400300000013 /* Timestamps.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000013 /* Timestamps.swift */; };
+		A10F17E55A7C400300000014 /* HTTPOutcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000014 /* HTTPOutcome.swift */; };
+		A10F17E55A7C400300000015 /* ProgramParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000015 /* ProgramParser.swift */; };
+		A10F17E55A7C400300000016 /* CycleLogic.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000016 /* CycleLogic.swift */; };
+		A10F17E55A7C400300000017 /* OutboxQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000017 /* OutboxQueue.swift */; };
+		A10F17E55A7C400300000018 /* AccountVault.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000018 /* AccountVault.swift */; };
+		A10F17E55A7C400300000019 /* LiveReconcile.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400200000019 /* LiveReconcile.swift */; };
+		A10F17E55A7C40030000001A /* BoxingSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001A /* BoxingSession.swift */; };
+		A10F17E55A7C40030000001B /* WatchSyncCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001B /* WatchSyncCoordinator.swift */; };
+		A10F17E55A7C40030000001C /* WatchSyncRequests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001C /* WatchSyncRequests.swift */; };
+		A10F17E55A7C40030000001D /* TimedSetClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001D /* TimedSetClock.swift */; };
+		A10F17E55A7C40030000001E /* WatchRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001E /* WatchRuntime.swift */; };
+		A10F17E55A7C40030000001F /* HealthDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C40020000001F /* HealthDecision.swift */; };
 		A10F17E55A7C400500000001 /* Montserrat-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */; };
 		A10F17E55A7C400500000002 /* Montserrat-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */; };
 		A10F17E55A7C400500000003 /* Montserrat-SemiBold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = A10F17E55A7C400400000003 /* Montserrat-SemiBold.ttf */; };
@@ -142,7 +157,22 @@
 		A10F17E55A7C40020000000E /* TipDirector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipDirector.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/TipDirector.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000010 /* FixtureSeed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FixtureSeed.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/FixtureSeed.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000011 /* EquipmentMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EquipmentMap.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/EquipmentMap.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000020 /* ExerciseTitleSplit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ExerciseTitleSplit.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/ExerciseTitleSplit.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000021 /* SetPerformanceTone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SetPerformanceTone.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/SetPerformanceTone.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400200000012 /* EquipmentIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EquipmentIcons.swift; path = ONEFitnessWatch/EquipmentIcons.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000013 /* Timestamps.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Timestamps.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/Timestamps.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000014 /* HTTPOutcome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HTTPOutcome.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/HTTPOutcome.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000015 /* ProgramParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ProgramParser.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/ProgramParser.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000016 /* CycleLogic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CycleLogic.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/CycleLogic.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000017 /* OutboxQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OutboxQueue.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/OutboxQueue.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000018 /* AccountVault.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AccountVault.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/AccountVault.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C400200000019 /* LiveReconcile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = LiveReconcile.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/LiveReconcile.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001A /* BoxingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = BoxingSession.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/BoxingSession.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001B /* WatchSyncCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchSyncCoordinator.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/WatchSyncCoordinator.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001C /* WatchSyncRequests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchSyncRequests.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/WatchSyncRequests.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001D /* TimedSetClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TimedSetClock.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/TimedSetClock.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001E /* WatchRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = WatchRuntime.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/WatchRuntime.swift; sourceTree = SOURCE_ROOT; };
+		A10F17E55A7C40020000001F /* HealthDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = HealthDecision.swift; path = ONEFitnessWorkoutKit/Sources/ONEFitnessWorkoutKit/HealthDecision.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C40020000000F /* TipOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = TipOverlay.swift; path = ONEFitnessWatch/TipOverlay.swift; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400400000001 /* Montserrat-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Regular.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Regular.ttf; sourceTree = SOURCE_ROOT; };
 		A10F17E55A7C400400000002 /* Montserrat-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = Montserrat-Medium.ttf; path = ONEFitnessWatch/Fonts/Montserrat-Medium.ttf; sourceTree = SOURCE_ROOT; };
@@ -291,6 +321,21 @@
 				A10F17E55A7C40020000000E /* TipDirector.swift */,
 				A10F17E55A7C400200000010 /* FixtureSeed.swift */,
 				A10F17E55A7C400200000011 /* EquipmentMap.swift */,
+				A10F17E55A7C400200000020 /* ExerciseTitleSplit.swift */,
+				A10F17E55A7C400200000021 /* SetPerformanceTone.swift */,
+				A10F17E55A7C400200000013 /* Timestamps.swift */,
+				A10F17E55A7C400200000014 /* HTTPOutcome.swift */,
+				A10F17E55A7C400200000015 /* ProgramParser.swift */,
+				A10F17E55A7C400200000016 /* CycleLogic.swift */,
+				A10F17E55A7C400200000017 /* OutboxQueue.swift */,
+				A10F17E55A7C400200000018 /* AccountVault.swift */,
+				A10F17E55A7C400200000019 /* LiveReconcile.swift */,
+				A10F17E55A7C40020000001A /* BoxingSession.swift */,
+				A10F17E55A7C40020000001B /* WatchSyncCoordinator.swift */,
+				A10F17E55A7C40020000001C /* WatchSyncRequests.swift */,
+				A10F17E55A7C40020000001D /* TimedSetClock.swift */,
+				A10F17E55A7C40020000001E /* WatchRuntime.swift */,
+				A10F17E55A7C40020000001F /* HealthDecision.swift */,
 			);
 			name = ONEFitnessWorkoutKit;
 			sourceTree = "<group>";
@@ -595,7 +640,22 @@
 				A10F17E55A7C400300000010 /* FixtureSeed.swift in Sources */,
 				A10F17E55A7C40030000000F /* TipOverlay.swift in Sources */,
 				A10F17E55A7C400300000011 /* EquipmentMap.swift in Sources */,
+				A10F17E55A7C400300000020 /* ExerciseTitleSplit.swift in Sources */,
+				A10F17E55A7C400300000021 /* SetPerformanceTone.swift in Sources */,
 				A10F17E55A7C400300000012 /* EquipmentIcons.swift in Sources */,
+				A10F17E55A7C400300000013 /* Timestamps.swift in Sources */,
+				A10F17E55A7C400300000014 /* HTTPOutcome.swift in Sources */,
+				A10F17E55A7C400300000015 /* ProgramParser.swift in Sources */,
+				A10F17E55A7C400300000016 /* CycleLogic.swift in Sources */,
+				A10F17E55A7C400300000017 /* OutboxQueue.swift in Sources */,
+				A10F17E55A7C400300000018 /* AccountVault.swift in Sources */,
+				A10F17E55A7C400300000019 /* LiveReconcile.swift in Sources */,
+				A10F17E55A7C40030000001A /* BoxingSession.swift in Sources */,
+				A10F17E55A7C40030000001B /* WatchSyncCoordinator.swift in Sources */,
+				A10F17E55A7C40030000001C /* WatchSyncRequests.swift in Sources */,
+				A10F17E55A7C40030000001D /* TimedSetClock.swift in Sources */,
+				A10F17E55A7C40030000001E /* WatchRuntime.swift in Sources */,
+				A10F17E55A7C40030000001F /* HealthDecision.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -949,6 +1009,7 @@
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				SUPPORTED_PLATFORMS = "watchos watchsimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;

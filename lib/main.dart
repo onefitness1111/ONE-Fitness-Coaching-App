@@ -10,6 +10,7 @@ import "core/health/whoop_link.dart";
 import "core/startup/launch_timing.dart";
 import "core/chat/unread_chat.dart";
 import "core/live_log/live_log_store.dart";
+import "core/live_log/live_log_sync.dart";
 import "core/notifications/push_service.dart";
 import "package:supabase_flutter/supabase_flutter.dart";
 import "core/supabase/supabase_service.dart";
@@ -25,8 +26,11 @@ import "core/widgets/change_password_form.dart";
 import "core/motion/skeleton.dart";
 import "core/theme/app_colors.dart";
 import "core/updates/app_update.dart";
+import "core/watch/watch_auth.dart";
 import "core/watch/watch_bridge.dart";
 import "core/watch/watch_handoff.dart";
+import "core/watch/watch_sync_capability.dart";
+import "core/utils/weight_logging_prefs.dart";
 import "core/updates/app_update_sheet.dart";
 import "core/theme/palette_scope.dart";
 import "data/providers/client_providers.dart";
@@ -141,6 +145,7 @@ class _RootGateState extends ConsumerState<_RootGate> {
   bool _updateDismissed = false;
   StreamSubscription<Uri>? _linkSub;
   StreamSubscription<AuthState>? _authSub;
+  String? _liveLogUserId;
   bool _setPassword = false;
   StaffMfaStatus? _staffMfa;
   bool _staffMfaBusy = false;
@@ -192,20 +197,25 @@ class _RootGateState extends ConsumerState<_RootGate> {
     // the matching intent-filter/CFBundleURLTypes entries.
     if (!kIsWeb) _initDeepLinks();
     WatchBridge.listenForWatchEvents();
+    WeightLoggingStore.instance.addListener(() {
+      unawaited(_syncWatchAuth(ref));
+    });
     try {
       _authSub = SupabaseService.client.auth.onAuthStateChange.listen((data) {
         if (data.event == AuthChangeEvent.passwordRecovery && mounted) {
           setState(() => _setPassword = true);
         }
         final session = data.session;
-        if (session != null && session.accessToken.isNotEmpty) {
-          unawaited(WatchBridge.authorizeWatch(
-            clientId: session.user.id,
-            accessToken: session.accessToken,
-          ));
-        } else if (data.event == AuthChangeEvent.signedOut) {
+        final userId = session?.user.id;
+        if (data.event == AuthChangeEvent.signedOut || userId != _liveLogUserId) {
+          LiveLogOutbox.onAccountChanged();
+          _liveLogUserId = userId;
+        }
+        if (data.event == AuthChangeEvent.signedOut || session == null) {
           WatchHandoff.instance.clear();
           unawaited(WatchBridge.clearWatchSession());
+        } else if (session.accessToken.isNotEmpty) {
+          unawaited(_syncWatchAuth(ref));
         }
       });
     } catch (_) {
@@ -426,6 +436,50 @@ class _RootGateState extends ConsumerState<_RootGate> {
   }
 }
 
+Future<void> _syncWatchAuth(WidgetRef ref) async {
+  Session? session;
+  try {
+    session = SupabaseService.client.auth.currentSession;
+  } catch (_) {
+    return;
+  }
+  final action = watchAuthAction(
+    hasSession: session != null && session.accessToken.isNotEmpty,
+    signedOut: session == null,
+    clientConfirmed: ref.read(clientSignedInProvider) == true,
+    staffConfirmed: ref.read(trainerAuthProvider) != null,
+    sessionUserId: session?.user.id ?? "",
+    confirmedClientId: ref.read(clientInfoProvider).id,
+  );
+  if (action == WatchAuthAction.wait) return;
+  if (action == WatchAuthAction.clear) {
+    WatchHandoff.instance.clear();
+    await WatchBridge.clearWatchSession();
+    return;
+  }
+  await WeightLoggingStore.instance.load();
+  final prefs = WeightLoggingStore.instance.prefs;
+  final startedUser = session!.user.id;
+  final startedToken = session.accessToken;
+  if (!await WatchBridge.isWatchAvailable()) return;
+  final still = SupabaseService.client.auth.currentSession;
+  if (still == null || still.user.id != startedUser || still.accessToken != startedToken) return;
+  if (!await WatchSyncCapability.reprobe()) return;
+  final afterProbe = SupabaseService.client.auth.currentSession;
+  if (afterProbe == null || afterProbe.user.id != startedUser) return;
+  await WatchBridge.authorizeWatch(
+    clientId: startedUser,
+    accessToken: afterProbe.accessToken,
+    prefs: {
+      "unit": prefs.unit == WeightUnit.kg ? "kg" : "lbs",
+      "barbell": prefs.barbell == BarbellLogMode.addedToBar ? "addedToBar" : "totalIncludingBar",
+      "dumbbell": prefs.dumbbell == DumbbellLogMode.perDumbbell ? "perDumbbell" : "totalWeight",
+      "barWeightLb": prefs.barWeightLb,
+      "ezBarWeightLb": prefs.ezBarWeightLb,
+    },
+  );
+}
+
 class _RootContent extends ConsumerWidget {
   const _RootContent();
 
@@ -440,13 +494,18 @@ class _RootContent extends ConsumerWidget {
     // synchronously inside the signIn/signOut call, before the next build,
     // so the stale screen never renders even for a frame.
     ref.listen<String?>(trainerAuthProvider, (prev, next) {
+      unawaited(_syncWatchAuth(ref));
       if (prev != next) {
         ref.read(trainerModeProvider.notifier).reset();
         if (kIsWeb && next != null) openPendingProfile(ref, client: false);
       }
       if (kIsWeb) syncPortalAddress(ref, settingPassword: false);
     });
+    ref.listen(clientInfoProvider, (prev, next) {
+      unawaited(_syncWatchAuth(ref));
+    });
     ref.listen(clientSignedInProvider, (prev, next) {
+      unawaited(_syncWatchAuth(ref));
       if (!kIsWeb) return;
       if (next == true && prev != true) openPendingProfile(ref, client: true);
       syncPortalAddress(ref, settingPassword: false);

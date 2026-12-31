@@ -1,0 +1,29 @@
+{
+  "own_set" : {
+    "body" : {
+      "p_at" : "2026-12-30T23:12:52.168Z",
+      "p_attempt" : "att-contract-swift",
+      "p_cleared" : false,
+      "p_date" : "2026-12-30",
+      "p_day" : "day-contract-swift",
+      "p_exercise" : "Bench Press",
+      "p_field" : "weight",
+      "p_program" : "prog-1",
+      "p_set" : 1,
+      "p_text" : null,
+      "p_value" : 145
+    },
+    "path" : "\/rpc\/watch_upsert_own_set"
+  },
+  "start" : {
+    "body" : {
+      "p_attempt_id" : "att-contract-swift",
+      "p_client" : "10000000-0000-0000-0000-000000000004",
+      "p_date" : "2026-12-30",
+      "p_day" : "day-contract-swift",
+      "p_program" : "prog-1",
+      "p_started_at" : "2026-12-30T23:12:52Z"
+    },
+    "path" : "\/rpc\/watch_start_attempt"
+  }
+}

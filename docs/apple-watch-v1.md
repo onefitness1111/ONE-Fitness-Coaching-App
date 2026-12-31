@@ -100,9 +100,35 @@ A full-screen tile never appears while rest, a timed exercise, or a boxing round
 27. Start the Boxing day. Confirm 15 rounds, 150-second rounds, and 90-second breaks.
 28. Log a weighted set on the watch, finish, and confirm the phone history shows the same canonical pounds. Start the new program on the watch. Confirm Barbell bent-over row recalls 8 x 450 lb and Barbell flat bench press recalls the earlier bench weights. Confirm a later log on the same day still wins over that older program.
 
+## Audit rollout
+
+1. Merge only after owner review. Merging does not apply `supabase/unapplied/watch-sync/apply.sql`.
+2. Until that file is applied, ordinary phone and coach saves keep calling `upsert_live_set` and `append_workout_log`. The phone does not probe the new functions during ordinary live logging. Watch sharing stays off until `watch_sync_capability` succeeds, and that answer is cached. Two workouts on the same day can still share a live row, and a second finish still replaces the whole log with the same id.
+3. After the owner applies the migration on staging, confirm an old app can still save a set and a workout, then apply live only with approval. A coach log started before the watch attempt, or a watch attempt started before the coach log, is copied onto the shared attempt so both sides end on the same sets.
+4. Rollback is `supabase/unapplied/watch-sync/rollback.sql`. It drops only the additive watch tables and functions. It does not delete or rewrite legacy `live_set_logs` or `client_records` rows.
+5. Sign-out leaves unsynced workouts on the watch, bound to that client id. They are not shown or uploaded for another account. The same client can sync them after signing back in.
+5a. The phone sends a watch token only after the account is confirmed as that signed-in client. A default or still-loading role does not send a token. A confirmed coach or owner clears the watch. Once a real client role loads, that client is authorized.
+6. The watch token is the phone access token. When it expires, local workouts stay until the phone reconnects. The refresh token is never copied.
+7. App Store privacy: declare account-linked Fitness and User ID, used for app functionality, not tracking. Workout sets are sent to the existing account backend. Heart rate and energy stay on the watch and in Apple Health. They are not uploaded in the workout log. The iPhone tree has no PrivacyInfo.xcprivacy; the watch manifest no longer declares Health as collected data.
+8. Saved weights stay canonical total pounds and display in the user's lb or kg unit. Added-to-bar and per-dumbbell settings change entry only. Confirming an unchanged edit keeps the stored pounds.
+9. Carry-over prefers an exact set match first. Only when that set was never completed does the closest earlier completed set fill the suggestion. Phone and watch use the same rule.
+10. `start_live_day` still inserts the day-start marker. After the staged migration it conflicts on the legacy partial unique index, because the old unique constraint is gone.
+
+## Physical-device checklist
+
+- Expired token, sign-out while the watch is disconnected, and account switch.
+- Airplane mode, force-close, and reopen with a pending set and a pending finish.
+- Two same-day workouts, a cleared field, unilateral sides, and a 15 x 150 second boxing day with 90 second breaks.
+- Pounds, kilograms, added-to-bar, and per-dumbbell entry. Confirming an unchanged edit must keep the stored pounds. A 450 lb row must still display and edit.
+- Phone and watch handoff, VoiceOver, Reduce Motion, wrist-down timers, GPS-only, and cellular.
+
+## Accepted owner decision
+
+No booking is required. A coach who starts the workout with a client may see that client's live watch sets. `watch_coach_start_unlocks_sets()` stays true. The coach who ran that session can still finish the shared log after the client finishes first, including during the two-hour delayed-finish window.
+
 ## Open decisions
 
 1. Watch App ID team: `TYLF59NMJR`, matching the iPhone App ID.
-2. HealthKit on iPhone: keep the current read-only Health strings, or add a later iPhone write path for mirrored workouts.
+2. HealthKit on iPhone: the phone already has HealthKit and the existing read strings. Starting a workout on a paired watch calls `startWatchApp`. A phone with no paired watch never makes that call. The first paired start may show the existing Health permission. The phone still does not write Health samples.
 3. Unilateral sides: keep V1 local side tracking, or approve a later migration that stores each side on the server.
 4. watchOS floor: keep watchOS 10, or raise to watchOS 11 / 26 to match current devices only.

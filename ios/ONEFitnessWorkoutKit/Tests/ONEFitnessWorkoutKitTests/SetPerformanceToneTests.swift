@@ -1,0 +1,23 @@
+import XCTest
+@testable import ONEFitnessWorkoutKit
+
+final class SetPerformanceToneTests: XCTestCase {
+    func testWeightBandsAroundAThirtyFivePoundSuggestion() {
+        XCTAssertEqual(SetPerformanceColor.weightTone(enteredLbs: 15, suggestedLbs: 35, confirmed: true), .red)
+        XCTAssertEqual(SetPerformanceColor.weightTone(enteredLbs: 16, suggestedLbs: 35, confirmed: true), .yellow)
+        XCTAssertEqual(SetPerformanceColor.weightTone(enteredLbs: 34, suggestedLbs: 35, confirmed: true), .yellow)
+        XCTAssertEqual(SetPerformanceColor.weightTone(enteredLbs: 35, suggestedLbs: 35, confirmed: true), .green)
+        XCTAssertEqual(SetPerformanceColor.weightTone(enteredLbs: 40, suggestedLbs: 35, confirmed: true), .doubleGreen)
+    }
+
+    func testUnconfirmedWeightStaysUncolored() {
+        XCTAssertEqual(SetPerformanceColor.weightTone(enteredLbs: 40, suggestedLbs: 35, confirmed: false), .none)
+    }
+
+    func testRepsUseTheSuggestionWithoutARedBand() {
+        XCTAssertEqual(SetPerformanceColor.repsTone(entered: 9, suggested: 10, confirmed: true), .yellow)
+        XCTAssertEqual(SetPerformanceColor.repsTone(entered: 10, suggested: 10, confirmed: true), .green)
+        XCTAssertEqual(SetPerformanceColor.repsTone(entered: 12, suggested: 10, confirmed: true), .doubleGreen)
+        XCTAssertEqual(SetPerformanceColor.repsTone(entered: 12, suggested: 10, confirmed: false), .none)
+    }
+}

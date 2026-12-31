@@ -25,7 +25,7 @@ void main() {
       dayId: "day",
       attemptId: "attempt",
     );
-    await WatchBridge.finishWorkout(attemptId: "attempt");
+    await WatchBridge.finishWorkout(attemptId: "attempt", clientId: "client");
     await WatchBridge.clearWatchSession();
     expect(await WatchBridge.isWatchAvailable(), isFalse);
   });

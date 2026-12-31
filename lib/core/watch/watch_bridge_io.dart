@@ -15,12 +15,14 @@ class WatchBridge {
   static Future<void> authorizeWatch({
     required String clientId,
     required String accessToken,
+    Map<String, Object?>? prefs,
   }) async {
     if (!_ios) return;
     try {
       await _channel.invokeMethod<void>("authorizeWatch", {
         "clientId": clientId,
         "accessToken": accessToken,
+        if (prefs != null) "prefs": prefs,
       });
     } catch (_) {}
   }
@@ -32,10 +34,10 @@ class WatchBridge {
     } catch (_) {}
   }
 
-  static Future<void> finishWorkout({required String attemptId}) async {
+  static Future<void> finishWorkout({required String attemptId, required String clientId}) async {
     if (!_ios) return;
     try {
-      await _channel.invokeMethod<void>("finishWorkout", {"attemptId": attemptId});
+      await _channel.invokeMethod<void>("finishWorkout", {"attemptId": attemptId, "clientId": clientId});
     } catch (_) {}
   }
 
@@ -63,6 +65,7 @@ class WatchBridge {
     required String programId,
     required String dayId,
     required String attemptId,
+    String activityType = "strength",
   }) async {
     if (!_ios) return;
     try {
@@ -71,6 +74,7 @@ class WatchBridge {
         "programId": programId,
         "dayId": dayId,
         "attemptId": attemptId,
+        "activityType": activityType,
       });
     } catch (_) {}
   }

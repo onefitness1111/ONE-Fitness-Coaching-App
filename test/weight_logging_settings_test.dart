@@ -460,7 +460,8 @@ void main() {
     await tester.pump();
     expect(find.text("Add (lbs)"), findsOneWidget);
     expect(find.text("Last Wt (lbs)"), findsOneWidget);
-    expect(find.text("50×10"), findsOneWidget);
+    // Set 2 was never completed, so it carries the closest earlier set.
+    expect(find.text("50×10"), findsNWidgets(2));
     expect(find.text("30×10"), findsNothing);
 
     await tester.enterText(find.byType(TextField).first, "30");
@@ -477,7 +478,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text("50×10"), findsOneWidget);
+    expect(find.text("50×10"), findsNWidgets(2));
 
     saved = null;
     await tester.enterText(find.byType(TextField).at(3), "30");

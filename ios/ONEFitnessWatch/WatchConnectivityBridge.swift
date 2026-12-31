@@ -14,7 +14,11 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
 
     func sendFinish(attemptId: String) {
         guard WCSession.default.activationState == .activated else { return }
-        let payload: [String: Any] = ["type": "finish", "attemptId": attemptId]
+        let payload: [String: Any] = [
+            "type": "finish",
+            "attemptId": attemptId,
+            "clientId": store?.clientId ?? "",
+        ]
         try? WCSession.default.updateApplicationContext(payload)
         if WCSession.default.isReachable {
             WCSession.default.sendMessage(payload, replyHandler: nil, errorHandler: nil)
@@ -55,6 +59,17 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
         handle(userInfo)
     }
 
+    nonisolated private static func prefs(from raw: Any?) -> WeightLoggingPrefs? {
+        guard let dict = raw as? [String: Any] else { return nil }
+        return WeightLoggingPrefs(
+            unit: (dict["unit"] as? String) == "kg" ? .kg : .lbs,
+            barbell: (dict["barbell"] as? String) == "addedToBar" ? .addedToBar : .totalIncludingBar,
+            dumbbell: (dict["dumbbell"] as? String) == "perDumbbell" ? .perDumbbell : .totalWeight,
+            barWeightLb: (dict["barWeightLb"] as? NSNumber)?.doubleValue ?? 45,
+            ezBarWeightLb: (dict["ezBarWeightLb"] as? NSNumber)?.doubleValue ?? 20
+        )
+    }
+
     nonisolated private func handle(_ message: [String: Any]) {
         let type = message["type"] as? String ?? ""
         Task { @MainActor in
@@ -62,22 +77,31 @@ final class WatchConnectivityBridge: NSObject, WCSessionDelegate {
             if type == "auth" {
                 store.applyAuth(
                     clientId: message["clientId"] as? String ?? "",
-                    accessToken: message["accessToken"] as? String ?? ""
+                    accessToken: message["accessToken"] as? String ?? "",
+                    prefs: Self.prefs(from: message["prefs"])
                 )
             } else if type == "signOut" {
                 store.clearSession()
             } else if type == "finish" {
-                store.applyRemoteFinish(attemptId: message["attemptId"] as? String ?? "")
+                store.applyRemoteFinish(
+                    attemptId: message["attemptId"] as? String ?? "",
+                    senderClientId: message["clientId"] as? String ?? ""
+                )
             } else if type == "start" {
                 store.applyRemoteStart(
                     programId: message["programId"] as? String ?? "",
                     dayId: message["dayId"] as? String ?? "",
-                    attemptId: message["attemptId"] as? String ?? UUID().uuidString
+                    attemptId: message["attemptId"] as? String ?? UUID().uuidString,
+                    senderClientId: message["clientId"] as? String ?? ""
                 )
             } else if type == "programs",
+                      WatchSyncCoordinator.acceptMessage(
+                        senderClientId: message["clientId"] as? String ?? "",
+                        currentClientId: store.clientId
+                      ),
                       let data = message["programs"] as? Data,
                       let programs = try? JSONDecoder().decode([SavedProgram].self, from: data) {
-                store.programs = programs
+                store.applyPrograms(programs)
             }
         }
     }

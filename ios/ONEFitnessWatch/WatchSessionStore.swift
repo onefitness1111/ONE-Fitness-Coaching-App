@@ -1,16 +1,93 @@
 import Foundation
+import HealthKit
+import Network
 import SwiftUI
 import WatchKit
 
+final class StoreHealthRecorder: WatchHealthRecording {
+    var recordedAttemptIds: [String] { [] }
+
+    func start(attemptId: String, activity: WatchActivityKind) {
+        HealthWorkoutController.shared.start(
+            attemptId: attemptId,
+            activityType: activity == .boxing ? .boxing : .traditionalStrengthTraining
+        )
+    }
+
+    func end(attemptId: String) {
+        HealthWorkoutController.shared.end(attemptId: attemptId)
+    }
+
+    func recover() {
+        HealthWorkoutController.shared.recoverActiveWorkoutSession()
+    }
+
+    func discard(attemptId: String) {
+        HealthWorkoutController.shared.discard(attemptId: attemptId)
+    }
+}
+
+final class UserDefaultsStorage: WatchStorage {
+    func data(forKey key: String) -> Data? { UserDefaults.standard.data(forKey: key) }
+    func set(_ data: Data?, forKey key: String) {
+        if let data { UserDefaults.standard.set(data, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+    }
+    func string(forKey key: String) -> String? { UserDefaults.standard.string(forKey: key) }
+    func set(_ value: String?, forKey key: String) {
+        if let value { UserDefaults.standard.set(value, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
+    }
+    func remove(forKey key: String) { UserDefaults.standard.removeObject(forKey: key) }
+}
+
 @MainActor
 final class WatchSessionStore: ObservableObject {
-    @Published var engine = SessionEngine()
-    @Published var programs: [SavedProgram] = []
-    @Published var history: [WorkoutLogEntry] = []
-    @Published var signedIn = false
-    @Published var clientId = ""
-    @Published var syncStatus: SyncStatus = .savedLocally
+    /// One place for SwiftUI updates after a store or runtime mutation.
+    func changed() {
+        objectWillChange.send()
+    }
+
+    static weak var sharedForLaunch: WatchSessionStore?
+    let runtime: WatchRuntime
+    var engine: SessionEngine {
+        get { runtime.engine }
+        set { runtime.engine = newValue }
+    }
+    var programs: [SavedProgram] {
+        get { runtime.programs }
+        set { runtime.programs = newValue }
+    }
+    var history: [WorkoutLogEntry] {
+        get { runtime.history }
+        set { runtime.history = newValue }
+    }
+    var signedIn: Bool {
+        get { runtime.signedIn }
+        set { runtime.signedIn = newValue }
+    }
+    var clientId: String {
+        get { runtime.clientId }
+        set { runtime.clientId = newValue }
+    }
+    var syncStatus: SyncStatus {
+        get { runtime.syncStatus }
+        set { runtime.syncStatus = newValue }
+    }
+    var statusMessage: String? {
+        get { runtime.statusMessage }
+        set { runtime.statusMessage = newValue }
+    }
+    var handoffFromPhone: Bool {
+        get { runtime.handoffFromPhone }
+        set { runtime.handoffFromPhone = newValue }
+    }
+    var exerciseTimerSeconds: Int? { runtime.exerciseTimerSeconds }
+    var exerciseTimerRunning: Bool { runtime.exerciseTimerRunning }
+    var boxingRound: Int { runtime.boxing?.round ?? 1 }
+    var boxingSecondsLeft: Int? { runtime.boxing?.secondsLeft }
+    var boxingPhase: String { runtime.boxing?.phase ?? "idle" }
+    var boxingTimerRunning: Bool { runtime.boxing?.running ?? false }
     @Published var heartRate: Int?
+    @Published var averageHeartRate: Int?
     @Published var calories: Int?
     @Published var showMetrics = false
     @Published var editingField: String?
@@ -20,19 +97,32 @@ final class WatchSessionStore: ObservableObject {
     @Published var testAccountData = false
     @Published var fixtureFirstName = ""
     @Published var chooseDay = false
-    @Published var statusMessage: String?
+    @Published var confirmLeaveWorkout = false
     @Published var showHelp = false
     @Published var tips = TipDirector()
-    @Published var exerciseTimerSeconds: Int?
-    @Published var exerciseTimerRunning = false
-    @Published var boxingRound = 1
-    @Published var boxingSecondsLeft: Int?
-    @Published var boxingPhase: String = "idle"
-    @Published var boxingTimerRunning = false
     @Published var offline = false
-    @Published var handoffFromPhone = false
-    private var pendingStart: (String, String, String)?
+    @Published var showRejectedChanges = false
+    private var sync: WatchSyncCoordinator { runtime.sync }
     private var livePoll: Timer?
+    private var vault: AccountVault { runtime.vault }
+    private var authGeneration: Int { runtime.generation }
+    private var pathMonitor: NWPathMonitor?
+    var logSetHint: String?
+
+    init(
+        storage: WatchStorage = UserDefaultsStorage(),
+        backend: WatchBackend = BackendClient.shared,
+        health: WatchHealthRecording = StoreHealthRecorder(),
+        token: @escaping () -> String? = { KeychainStore.read(account: "access") }
+    ) {
+        runtime = WatchRuntime(
+            storage: storage,
+            backend: backend,
+            health: health,
+            token: token,
+            capabilityOn: { BackendClient.shared.migrationApplied }
+        )
+    }
 
     private var timer: Timer?
     private let snapshotKey = "onefitness.watch.session.v1"
@@ -47,7 +137,20 @@ final class WatchSessionStore: ObservableObject {
         engine.phase == .active || engine.phase == .paused || engine.phase == .finishing
     }
 
+    var showsWorkoutBackButton: Bool {
+        engine.phase == .active && !confirmLeaveWorkout
+    }
+
+    func handleWatchAppStart(_ configuration: HKWorkoutConfiguration) {
+        HealthWorkoutController.shared.start(
+            attemptId: engine.attempt?.id ?? "",
+            activityType: configuration.activityType
+        )
+    }
+
     func bootstrap() {
+        Self.sharedForLaunch = self
+        sync.vault = vault
         applyLaunchArguments()
         restoreTips()
         if screenshotScene == nil {
@@ -56,6 +159,8 @@ final class WatchSessionStore: ObservableObject {
         WatchConnectivityBridge.shared.store = self
         WatchConnectivityBridge.shared.activate()
         HealthWorkoutController.shared.store = self
+        HealthWorkoutController.shared.recoverActiveWorkoutSession()
+        startPathMonitor()
         if testAccountData {
             loadFixture()
             applyScreenshotScene()
@@ -118,33 +223,25 @@ final class WatchSessionStore: ObservableObject {
     }
 
     func startNextWorkout() {
-        guard let program = programs.first(where: { $0.status == "active" }) ?? programs.first,
-              let day = nextDay(in: program) else {
+        guard let program = CycleLogic.activeProgram(in: programs),
+              let day = CycleLogic.nextCommittedDay(program: program, logs: history) else {
             statusMessage = "No workout day is ready."
+            changed()
             return
         }
         start(program: program, day: day)
     }
 
     func start(program: SavedProgram, day: ProgramDay) {
-        let attempt = WorkoutAttempt(
-            id: UUID().uuidString,
-            clientId: clientId,
-            programId: program.id,
-            dayId: day.id
-        )
-        boxingRound = 1
-        boxingSecondsLeft = day.boxing?.roundSeconds
-        boxingPhase = "idle"
-        boxingTimerRunning = false
-        engine.start(program: program, day: day, attempt: attempt, history: history, clientId: clientId)
-        handoffFromPhone = false
-        persist()
+        guard program.status == "active" else {
+            statusMessage = "That program is not active."
+            return
+        }
+        runtime.start(program: program, day: day)
         WatchConnectivityBridge.shared.sendSession()
         startLivePoll()
-        HealthWorkoutController.shared.start()
         haptic(.click)
-        objectWillChange.send()
+        changed()
         refreshTips()
     }
 
@@ -152,110 +249,196 @@ final class WatchSessionStore: ObservableObject {
         engine.resumeExisting()
         persist()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func logSet() {
+        commitCrownPreview()
+        if engine.currentExercise.map(WorkoutRules.logKind) == .timed {
+            if exerciseTimerRunning {
+                stopExerciseTimer(writeElapsed: parseSeconds(engine.currentDraft().time) == nil)
+            }
+            let prescribed = WorkoutRules.parseRestSeconds(engine.currentExercise?.time) ?? 40
+            let draftSeconds = parseSeconds(engine.currentDraft().time)
+            guard let elapsed = TimedSetClock.loggedSeconds(
+                prescribed: prescribed,
+                remaining: exerciseTimerSeconds,
+                draftSeconds: draftSeconds,
+                timerRunning: false,
+                timerStarted: exerciseTimerSeconds != nil
+            ) else {
+                logSetHint = "Start the timer, stop it, or edit the time, then tap Log Set."
+                haptic(.retry)
+                changed()
+                return
+            }
+            engine.editTime(WorkoutRules.formatRestClock(elapsed))
+        }
         if engine.logSet() {
+            editingField = nil
+            runtime.clearExerciseTimer()
+            logSetHint = nil
             haptic(.success)
             persist()
             flushOutbox()
             WatchConnectivityBridge.shared.sendSession()
-            objectWillChange.send()
+            changed()
             refreshTips()
             startLivePoll()
         } else {
+            logSetHint = unavailableLogReason()
             haptic(.retry)
+            changed()
         }
     }
 
     func undo() {
+        editingField = nil
         engine.undoLastSet()
         persist()
         flushOutbox()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func skipRest() {
         engine.skipRest()
         persist()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func requestFinish() {
         engine.requestFinish()
-        objectWillChange.send()
+        changed()
+    }
+
+    var hasLoggedSet: Bool {
+        if (runtime.boxing?.finishedRounds ?? 0) > 0 { return true }
+        return engine.logged.values.contains { sets in
+            sets.values.contains { $0.completed || $0.firstSideReps != nil }
+        }
+    }
+
+    func requestLeaveWorkout() {
+        guard engine.phase == .active else { return }
+        if hasLoggedSet {
+            confirmLeaveWorkout = true
+            changed()
+            return
+        }
+        Task { await abandonEmptyWorkout() }
+    }
+
+    func cancelLeaveWorkout() {
+        confirmLeaveWorkout = false
+        changed()
+    }
+
+    func confirmLeaveLoggedWorkout() {
+        confirmLeaveWorkout = false
+        Task { await finishLoggedWorkoutForChooseDay() }
+    }
+
+    /// No set has been logged. End the open attempt the same way discard does,
+    /// so the phone and coach live view do not keep an empty workout.
+    private func abandonEmptyWorkout() async {
+        let attemptId = engine.attempt?.id ?? ""
+        livePoll?.invalidate()
+        livePoll = nil
+        editingField = nil
+        showMetrics = false
+        await runtime.discardWorkout()
+        if !attemptId.isEmpty {
+            WatchConnectivityBridge.shared.sendFinish(attemptId: attemptId)
+        }
+        WatchConnectivityBridge.shared.sendSession()
+        chooseDay = true
+        haptic(.click)
+        changed()
+        refreshTips()
+    }
+
+    /// Logged sets stay on the existing finish path. After that save, Choose Day
+    /// can open because the finished session is no longer active.
+    private func finishLoggedWorkoutForChooseDay() async {
+        let incomplete = !engine.prescribedSetsComplete()
+        guard await runtime.finishAfterReconcile(early: incomplete, heartRate: heartRate, calories: calories) != nil else {
+            changed()
+            return
+        }
+        let report = await runtime.flush()
+        for id in report.sentFinishes {
+            WatchConnectivityBridge.shared.sendFinish(attemptId: id)
+        }
+        runtime.leaveSummary()
+        showMetrics = false
+        persist()
+        WatchConnectivityBridge.shared.sendSession()
+        chooseDay = true
+        haptic(.success)
+        changed()
+        refreshTips()
     }
 
     func leaveSummary() {
-        engine = SessionEngine()
+        // The finish stays in the account outbox. The engine can leave summary.
+        runtime.leaveSummary()
         showMetrics = false
         persist()
-        objectWillChange.send()
+        changed()
+        flushOutbox()
     }
 
     func cancelFinish() {
         engine.cancelFinish()
-        objectWillChange.send()
+        changed()
     }
 
     func pause() {
         engine.pause()
+        runtime.pauseTimers()
         HealthWorkoutController.shared.pause()
         persist()
         haptic(.click)
+        changed()
     }
 
     func resumeFromPause() {
         engine.resume()
+        runtime.resumeTimers()
         HealthWorkoutController.shared.resume()
         persist()
         haptic(.click)
+        changed()
     }
 
     func confirmFinish(early: Bool) {
-        if let entry = engine.finish(early: early, heartRate: heartRate, calories: calories) {
-            history.removeAll { $0.id == entry.id }
-            history.insert(entry, at: 0)
-            persistPrograms()
-            HealthWorkoutController.shared.end(attemptId: engine.attempt?.id ?? "")
-            persist()
-            WatchConnectivityBridge.shared.sendFinish(attemptId: entry.id)
-            saveFinishedWorkout(entry)
-            haptic(.success)
-        }
+        Task { await finishAfterReconcile(early: early) }
     }
 
-    private func saveFinishedWorkout(_ entry: WorkoutLogEntry) {
-        guard !sampleData, !testAccountData else { return }
-        guard let token = KeychainStore.read(account: "access"), !clientId.isEmpty else {
-            syncStatus = .pendingSync
-            return
-        }
-        Task {
-            do {
-                try await BackendClient.shared.appendWorkoutLog(
-                    clientId: clientId,
-                    entry: entry,
-                    accessToken: token
-                )
-                syncStatus = .synced
-            } catch {
-                syncStatus = .pendingSync
-            }
+    private func finishAfterReconcile(early: Bool) async {
+        if await runtime.finishAfterReconcile(early: early, heartRate: heartRate, calories: calories) != nil {
+            flushOutbox()
+            haptic(.success)
+            changed()
         }
     }
 
     func beginEdit(_ field: String) {
+        commitCrownPreview()
         editingField = field
         let draft = engine.currentDraft()
         switch field {
         case "reps":
             crownValue = Double(draft.reps ?? engine.placeholderReps() ?? 0)
         case "weight":
-            crownValue = draft.weightLbs ?? engine.placeholderWeightLbs() ?? 0
+            let canonical = draft.weightLbs ?? engine.placeholderWeightLbs() ?? 0
+            crownValue = WorkoutRules.canonicalLbsToEntered(
+                totalLbs: canonical,
+                prefs: engine.prefs,
+                kind: currentLoadKind()
+            )
         case "time":
             crownValue = Double(parseSeconds(draft.time) ?? 0)
         case "distance":
@@ -281,9 +464,10 @@ final class WatchSessionStore: ObservableObject {
             )
             engine.editWeightLbs(canonical)
         case "time":
+            if exerciseTimerRunning { stopExerciseTimer(writeElapsed: false) }
             engine.editTime(WorkoutRules.formatRestClock(Int(crownValue.rounded())))
         case "distance":
-            engine.editDistance(String(format: "%.0f m", crownValue))
+            engine.editDistance(distanceText(crownValue))
         default:
             break
         }
@@ -299,16 +483,20 @@ final class WatchSessionStore: ObservableObject {
 
     func recall(_ field: String) {
         if engine.recall(field: field) {
+            editingField = nil
             haptic(.click)
             persist()
+            changed()
         }
     }
 
     func swipe(_ delta: Int) {
+        editingField = nil
         engine.swipeBy(delta)
         persist()
         haptic(.click)
         refreshTips()
+        changed()
     }
 
     func tick() {
@@ -317,62 +505,53 @@ final class WatchSessionStore: ObservableObject {
             haptic(.notification)
             engine.skipRest()
         }
-        if exerciseTimerRunning, var left = exerciseTimerSeconds {
-            left -= 1
-            exerciseTimerSeconds = max(0, left)
-            if left <= 0 { exerciseTimerRunning = false }
-        }
-        tickBoxing()
-        objectWillChange.send()
+        runtime.tickExerciseTimer()
+        runtime.tickBoxing()
+        changed()
     }
 
     func skipBoxingPhase() {
-        boxingSecondsLeft = 1
-        tickBoxing()
+        runtime.skipBoxingPhase()
+        changed()
+    }
+
+    func logBoxingRounds() {
+        completeBoxingRound()
+    }
+
+    func finishBoxingDay() {
+        guard runtime.finishBoxingDay() else {
+            logSetHint = "Finish a round, then log it."
+            changed()
+            return
+        }
+        flushOutbox()
+        requestFinish()
+        changed()
+    }
+
+    func completeBoxingRound() {
+        runtime.completeBoxingRound()
+        haptic(.success)
+        changed()
     }
 
     func startBoxingTimer() {
-        guard let clock = engine.day?.boxing else { return }
-        boxingRound = 1
-        boxingPhase = "work"
-        boxingSecondsLeft = clock.roundSeconds
-        boxingTimerRunning = true
+        runtime.startBoxingTimer()
         haptic(.click)
-        objectWillChange.send()
-    }
-
-    private func tickBoxing() {
-        guard boxingTimerRunning, var left = boxingSecondsLeft, let clock = engine.day?.boxing else { return }
-        left -= 1
-        if left > 0 {
-            boxingSecondsLeft = left
-            return
-        }
-        if boxingPhase == "work" {
-            if boxingRound >= clock.totalRounds {
-                boxingSecondsLeft = 0
-                boxingTimerRunning = false
-                boxingPhase = "done"
-                haptic(.notification)
-                return
-            }
-            boxingPhase = "break"
-            boxingSecondsLeft = clock.breakSeconds
-            haptic(.notification)
-            return
-        }
-        boxingRound += 1
-        boxingPhase = "work"
-        boxingSecondsLeft = clock.roundSeconds
-        haptic(.click)
+        changed()
     }
 
     func startExerciseTimer() {
-        let prescribed = WorkoutRules.parseRestSeconds(engine.currentExercise?.time) ?? 40
-        exerciseTimerSeconds = prescribed
-        exerciseTimerRunning = true
+        runtime.startExerciseTimer()
         haptic(.click)
-        objectWillChange.send()
+        changed()
+    }
+
+    func stopExerciseTimer(writeElapsed: Bool = true) {
+        runtime.stopExerciseTimer(writeElapsed: writeElapsed)
+        haptic(.click)
+        changed()
     }
 
     func refreshTips() {
@@ -381,7 +560,7 @@ final class WatchSessionStore: ObservableObject {
             return
         }
         tips.consider(currentMoment())
-        objectWillChange.send()
+        changed()
     }
 
     func dismissTip() {
@@ -402,14 +581,14 @@ final class WatchSessionStore: ObservableObject {
         tips.skipAllTips()
         persistTips()
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func replayTip(_ tip: WatchTip) {
         showHelp = false
         tips.replay(tip)
         haptic(.click)
-        objectWillChange.send()
+        changed()
     }
 
     func resetTips() {
@@ -494,53 +673,65 @@ final class WatchSessionStore: ObservableObject {
         )
     }
 
-    func applyRemoteStart(programId: String, dayId: String, attemptId: String) {
-        guard let program = programs.first(where: { $0.id == programId }),
-              let day = program.programDays.first(where: { $0.id == dayId }) else {
-            pendingStart = (programId, dayId, attemptId)
-            return
+    private var previewReturnIndex: Int?
+
+    func previewSupersetPartner(_ preview: Bool) {
+        engine.setCrownPreview(preview)
+        changed()
+    }
+
+    func commitCrownPreview() {
+        previewReturnIndex = nil
+        engine.focusDisplayedExercise()
+    }
+
+    func applyRemoteStart(programId: String, dayId: String, attemptId: String, senderClientId: String) {
+        let known = programs.contains { program in
+            program.id == programId && program.programDays.contains { $0.id == dayId }
         }
-        if engine.attempt?.id == attemptId, engine.phase == .active || engine.phase == .paused { return }
-        let attempt = WorkoutAttempt(id: attemptId, clientId: clientId, programId: programId, dayId: dayId)
-        engine.start(program: program, day: day, attempt: attempt, history: history, clientId: clientId)
-        handoffFromPhone = true
-        persist()
+        if !known { refreshProgramsIfNeeded(force: true) }
+        runtime.applyRemoteStart(programId: programId, dayId: dayId, attemptId: attemptId, senderClientId: senderClientId)
         startLivePoll()
         Task { await pullLiveSets(jump: true) }
+        changed()
     }
 
-    func applyRemoteFinish(attemptId: String) {
-        guard engine.attempt?.id == attemptId else { return }
-        guard engine.phase == .active || engine.phase == .paused || engine.phase == .finishing else { return }
-        _ = engine.finish(early: true, heartRate: heartRate, calories: calories)
-        persist()
-        objectWillChange.send()
+    func applyRemoteFinish(attemptId: String, senderClientId: String = "") {
+        runtime.applyRemoteFinish(attemptId: attemptId, senderClientId: senderClientId, heartRate: heartRate, calories: calories)
+        flushOutbox()
+        changed()
     }
 
-    func applyAuth(clientId: String, accessToken: String) {
-        self.clientId = clientId
-        signedIn = true
+    func applyPrograms(_ programs: [SavedProgram], history: [WorkoutLogEntry] = []) {
+        runtime.applyPrograms(programs, history: history.isEmpty ? runtime.history : history)
+        changed()
+    }
+
+    func applyAuth(clientId: String, accessToken: String, prefs: WeightLoggingPrefs? = nil) {
+        guard WatchSyncCoordinator.acceptAuth(clientId: clientId, accessToken: accessToken, serverUserId: nil) else { return }
+        runtime.applyAuth(clientId: clientId, accessToken: accessToken, prefs: prefs)
         KeychainStore.save(accessToken, account: "access")
         KeychainStore.delete(account: "refresh")
+        let generation = runtime.generation
         Task {
             await refreshFromBackendIfPossible()
-            if let pending = pendingStart {
-                pendingStart = nil
-                applyRemoteStart(programId: pending.0, dayId: pending.1, attemptId: pending.2)
+            guard self.runtime.generation == generation, self.clientId == clientId else { return }
+            if let pending = sync.takePendingStart(clientId: clientId, generation: runtime.generation) {
+                applyRemoteStart(programId: pending.programId, dayId: pending.dayId, attemptId: pending.attemptId, senderClientId: pending.clientId)
             }
+            flushOutbox()
         }
+        changed()
     }
 
     func clearSession() {
+        // Unsynced work stays on disk under this account. It is not uploaded
+        // after sign-out, and another account cannot see it.
+        runtime.signOut()
         KeychainStore.delete(account: "access")
         KeychainStore.delete(account: "refresh")
-        signedIn = false
-        clientId = ""
-        programs = []
-        history = []
-        engine = SessionEngine()
-        persist()
-        objectWillChange.send()
+        livePoll?.invalidate()
+        changed()
     }
 
     func startLivePoll() {
@@ -555,89 +746,131 @@ final class WatchSessionStore: ObservableObject {
 
     func pullLiveSets(jump: Bool = false) async {
         guard !sampleData, !testAccountData else { return }
-        guard let token = KeychainStore.read(account: "access"),
-              let day = engine.day,
-              let program = engine.program,
-              !clientId.isEmpty else { return }
-        do {
-            let rows = try await BackendClient.shared.loadLiveSets(
-                clientId: clientId,
-                dayId: day.id,
-                programId: program.id,
-                date: engine.logDate,
-                accessToken: token
-            )
-            let editing = editingField
-            for row in rows {
-                if row["ended_at"] is String, engine.attempt != nil, engine.phase == .active {
-                    applyRemoteFinish(attemptId: engine.attempt?.id ?? "")
-                    return
-                }
-                let exerciseKey = row["exercise_name"] as? String ?? ""
-                let setNum = row["set_num"] as? Int ?? 0
-                guard setNum > 0 else { continue }
-                let exerciseId = engine.exercises.first(where: {
-                    $0.id == exerciseKey || $0.exerciseId == exerciseKey || $0.name == exerciseKey
-                })?.id ?? exerciseKey
-                if editing == nil || engine.setNum != setNum || engine.currentExercise?.id != exerciseId {
-                    if let reps = row["reps"] as? NSNumber, let at = Self.parseDate(row["reps_at"]) {
-                        engine.applyRemote(exerciseId: exerciseId, setNum: setNum, field: "reps", value: reps.doubleValue, at: at)
-                    }
-                    if let weight = row["weight"] as? NSNumber, let at = Self.parseDate(row["weight_at"]) {
-                        engine.applyRemote(exerciseId: exerciseId, setNum: setNum, field: "weight", value: weight.doubleValue, at: at)
-                    }
-                }
-            }
-            if jump { engine.jumpToFirstUnfinished() }
-            persist()
-            objectWillChange.send()
-        } catch {
-            syncStatus = engine.pendingOps.isEmpty ? syncStatus : .pendingSync
-        }
+        await runtime.pullLiveSets(jump: jump, editingField: editingField)
+        changed()
     }
 
     private static func parseDate(_ raw: Any?) -> Date? {
         guard let text = raw as? String else { return nil }
-        return ISO8601DateFormatter().date(from: text)
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 
     func refreshFromBackendIfPossible() async {
         guard !sampleData else { return }
         guard let token = KeychainStore.read(account: "access"), !clientId.isEmpty else { return }
+        let startedGeneration = authGeneration
+        let startedAccount = clientId
         do {
+            let serverId: String
+            do {
+                serverId = try await BackendClient.shared.verifiedUserId(accessToken: token)
+            } catch let failure as BackendFailure where failure.outcome == .unauthorized || failure.outcome == .forbidden {
+                guard self.authGeneration == startedGeneration, self.clientId == startedAccount else { return }
+                syncStatus = .actionRequired
+                statusMessage = "Reconnect iPhone"
+                return
+            } catch {
+                // Offline or a transient error keeps the local workout.
+                syncStatus = engine.pendingOps.isEmpty ? .savedLocally : .pendingSync
+                return
+            }
+            guard self.authGeneration == startedGeneration, self.clientId == startedAccount else { return }
+            let check = WatchSyncCoordinator.identityResult(
+                clientId: clientId,
+                accessToken: token,
+                serverUserId: serverId,
+                transportFailed: false,
+                authRejected: false
+            )
+            guard check == .accepted else {
+                guard self.authGeneration == startedGeneration, self.clientId == startedAccount else { return }
+                clearSession()
+                return
+            }
+            let generation = authGeneration
+            let account = clientId
             let payload = try await BackendClient.shared.loadClient(clientId: clientId, accessToken: token)
-            programs = payload.programs
-            history = payload.logs
-            persistPrograms()
-            syncStatus = .synced
+            guard self.authGeneration == generation, self.clientId == account else { return }
+            runtime.applyPrograms(payload.programs, history: payload.logs)
+            runtime.refreshStatus()
+            changed()
         } catch {
             syncStatus = engine.pendingOps.isEmpty ? .savedLocally : .pendingSync
         }
     }
 
     func flushOutbox() {
-        guard !engine.pendingOps.isEmpty else {
-            syncStatus = .savedLocally
-            return
+        let token = KeychainStore.read(account: "access")
+        let hasWork = !runtime.sync.queue.isEmpty || !engine.pendingOps.isEmpty
+        if signedIn, let token, !token.isEmpty, hasWork {
+            runtime.syncStatus = .pendingSync
+        } else {
+            runtime.refreshStatus()
         }
-        syncStatus = .pendingSync
         Task {
-            guard let token = KeychainStore.read(account: "access") else { return }
-            do {
-                try await BackendClient.shared.flush(ops: engine.pendingOps, accessToken: token)
-                engine.markSynced()
-                syncStatus = .synced
-                persist()
-            } catch {
-                syncStatus = .pendingSync
+            if let token, !token.isEmpty {
+                await BackendClient.shared.refreshCapability(accessToken: token, force: true)
             }
+            let started = WatchAccount(clientId: clientId, generation: runtime.generation, attemptId: engine.attempt?.id ?? "")
+            let report = await runtime.flush()
+            guard WatchSyncCoordinator.acceptFlushResult(
+                started: started,
+                current: WatchAccount(clientId: clientId, generation: runtime.generation, attemptId: engine.attempt?.id ?? "")
+            ) else { return }
+            for id in report.sentFinishes {
+                WatchConnectivityBridge.shared.sendFinish(attemptId: id)
+            }
+            changed()
         }
     }
 
-    private func nextDay(in program: SavedProgram) -> ProgramDay? {
-        let done = Set(history.filter { $0.programId == program.id }.map(\.dayId))
-        return program.programDays.first { !$0.suggested && !done.contains($0.id) }
-            ?? program.programDays.first { !$0.suggested }
+    func retryRejectedChanges() {
+        runtime.retryDeadLetters()
+        showRejectedChanges = false
+        flushOutbox()
+        changed()
+    }
+
+    func dismissRejectedChanges() {
+        runtime.dismissDeadLetters()
+        showRejectedChanges = false
+        changed()
+    }
+
+    private func startPathMonitor() {
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            Task { @MainActor in
+                guard let self else { return }
+                self.offline = path.status != .satisfied
+                if path.status == .satisfied {
+                    self.flushOutbox()
+                }
+            }
+        }
+        monitor.start(queue: DispatchQueue(label: "onefitness.watch.path"))
+        pathMonitor = monitor
+    }
+
+    private func unavailableLogReason() -> String {
+        guard let exercise = engine.displayedExercise ?? engine.currentExercise else {
+            return "Choose an exercise first."
+        }
+        let kind = WorkoutRules.logKind(exercise)
+        switch kind {
+        case .strength:
+            return "Enter reps and weight, then log the set."
+        case .bodyweight:
+            return "Enter reps, then log the set."
+        case .timed:
+            return "Enter a time, then log the set."
+        case .distance:
+            return "Enter a distance, then log the set."
+        case .boxing:
+            return "Finish a round, then log it."
+        }
     }
 
     private func currentLoadKind() -> LoadKind {
@@ -656,41 +889,33 @@ final class WatchSessionStore: ObservableObject {
         }
     }
 
+    private func scoped(_ base: String) -> String {
+        let id = clientId.isEmpty ? (UserDefaults.standard.string(forKey: "onefitness.watch.client") ?? "") : clientId
+        return id.isEmpty ? base : "\(base).\(id)"
+    }
+
     private func persist() {
-        syncStatus = engine.syncStatus
-        if let data = try? JSONEncoder().encode(engine.snapshot()) {
-            UserDefaults.standard.set(data, forKey: snapshotKey)
-        }
+        runtime.persist()
     }
 
     private func persistPrograms() {
-        if let data = try? JSONEncoder().encode(programs) {
-            UserDefaults.standard.set(data, forKey: programKey)
-        }
-        if let data = try? JSONEncoder().encode(history) {
-            UserDefaults.standard.set(data, forKey: programKey + ".history")
-        }
+        runtime.persistPrograms()
     }
 
     private func restoreLocal() {
-        if let data = UserDefaults.standard.data(forKey: programKey),
-           let saved = try? JSONDecoder().decode([SavedProgram].self, from: data) {
-            programs = saved
+        // Signed out: do not show or upload another account's cached workout.
+        runtime.restoreLocal()
+        if !runtime.sync.queue.isEmpty || !engine.pendingOps.isEmpty {
+            runtime.syncStatus = .pendingSync
+            flushOutbox()
         }
-        if let data = UserDefaults.standard.data(forKey: programKey + ".history"),
-           let saved = try? JSONDecoder().decode([WorkoutLogEntry].self, from: data) {
-            history = saved
-        }
-        if let data = UserDefaults.standard.data(forKey: snapshotKey),
-           let snap = try? JSONDecoder().decode(SessionSnapshot.self, from: data),
-           snap.phase != .idle, snap.phase != .summary {
-            engine.restore(snap)
-            signedIn = true
-            clientId = snap.clientId
-        }
-        if KeychainStore.read(account: "access") != nil {
-            signedIn = true
-        }
+    }
+
+    private func stillCurrent(startedGeneration: Int, startedClient: String, startedAttempt: String) -> Bool {
+        WatchSyncCoordinator.acceptAsyncResult(
+            started: WatchAccount(clientId: startedClient, generation: startedGeneration, attemptId: startedAttempt),
+            current: WatchAccount(clientId: clientId, generation: authGeneration, attemptId: engine.attempt?.id ?? "")
+        )
     }
 
     private func applyLaunchArguments() {
@@ -711,6 +936,7 @@ final class WatchSessionStore: ObservableObject {
         guard let scene = screenshotScene else { return }
         engine = SessionEngine()
         chooseDay = false
+        confirmLeaveWorkout = false
         showHelp = false
         showMetrics = false
         editingField = nil
@@ -732,13 +958,34 @@ final class WatchSessionStore: ObservableObject {
         case "exercise":
             start(program: program, day: day)
             beginEdit("weight")
+        case "long-name":
+            start(program: program, day: day)
+            engine.editReps(10)
+            engine.editWeightLbs(40)
+        case "leave-confirm":
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
+            if engine.currentDraft().weightLbs == nil {
+                engine.editWeightLbs(engine.placeholderWeightLbs() ?? 45)
+            }
+            _ = engine.logSet()
+            engine.skipRest()
+            confirmLeaveWorkout = true
         case "edit-weight":
             start(program: program, day: day)
             beginEdit("weight")
             crownValue = engine.placeholderWeightLbs() ?? 0
-        case "superset":
+        case "superset", "superset-preview":
             start(program: program, day: day)
             if let index = day.exercises.firstIndex(where: { WorkoutRules.supersetPosition(exercises: day.exercises, index: day.exercises.firstIndex(of: $0) ?? 0) != nil }) {
+                engine.swipeToExercise(index)
+            }
+            if scene == "superset-preview" {
+                previewSupersetPartner(true)
+            }
+        case "timed":
+            start(program: program, day: day)
+            if let index = day.exercises.firstIndex(where: { WorkoutRules.logKind($0) == .timed }) {
                 engine.swipeToExercise(index)
             }
         case "unilateral-first":
@@ -863,11 +1110,14 @@ final class WatchSessionStore: ObservableObject {
         case "boxing":
             if let boxingDay = program.programDays.first(where: { $0.boxing != nil }) {
                 start(program: program, day: boxingDay)
-                boxingSecondsLeft = boxingDay.boxing?.roundSeconds
-                boxingPhase = "idle"
             } else {
                 start(program: program, day: day)
             }
+        case "rejected":
+            start(program: program, day: day)
+            runtime.syncStatus = .heldChanges
+            runtime.statusMessage = "Couldn't save"
+            showRejectedChanges = true
         case "help":
             showHelp = true
         case "icons":
@@ -875,7 +1125,7 @@ final class WatchSessionStore: ObservableObject {
         default:
             break
         }
-        objectWillChange.send()
+        changed()
     }
 
     private func startUnilateral(program: SavedProgram) {
@@ -918,15 +1168,35 @@ final class WatchSessionStore: ObservableObject {
     }
 
     var crownStep: Double {
-        guard editingField == "weight" else { return 1 }
-        if engine.prefs.unit == .kg { return 2.5 }
-        let kind = currentLoadKind()
-        if kind.isDumbbell, crownValue <= 20 { return 2.5 }
-        return 5
+        WorkoutRules.crownStep(
+            field: editingField ?? "",
+            prefs: engine.prefs,
+            kind: currentLoadKind(),
+            entered: crownValue
+        )
+    }
+
+    var crownRange: ClosedRange<Double> {
+        WorkoutRules.crownRange(field: editingField ?? "reps", prefs: engine.prefs)
     }
 
     private func parseSeconds(_ raw: String?) -> Int? {
         WorkoutRules.parseRestSeconds(raw)
+    }
+
+    private func distanceText(_ value: Double) -> String {
+        let prescribed = engine.displayedExercise?.distance ?? engine.currentExercise?.distance ?? ""
+        let unit = prescribed.drop(while: { $0.isNumber || $0 == "." || $0 == " " })
+        let suffix = unit.isEmpty ? "m" : String(unit)
+        return String(format: "%.0f %@", value, suffix)
+    }
+
+    private var lastProgramRefresh = Date.distantPast
+
+    func refreshProgramsIfNeeded(force: Bool = false) {
+        if !force, Date().timeIntervalSince(lastProgramRefresh) < 30 { return }
+        lastProgramRefresh = Date()
+        Task { await refreshFromBackendIfPossible() }
     }
 
     private func parseDistance(_ raw: String?) -> Double? {
