@@ -39,6 +39,15 @@ public final class SessionEngine: @unchecked Sendable {
     public private(set) var healthKitSavedAttemptIds: Set<String> = []
     public private(set) var finishedEntry: WorkoutLogEntry?
     public private(set) var crownPreviewPartner: Bool = false
+    /// True while a logged set is open for Re-Log Set. Rest keeps running underneath.
+    public private(set) var reviewingLoggedSet: Bool = false
+    /// True while the screen is on a set behind the live set.
+    public private(set) var awayFromLive: Bool = false
+    public private(set) var lastLoggedExerciseIndex: Int?
+    public private(set) var lastLoggedSetNum: Int?
+    private var liveExerciseIndex: Int = 0
+    private var liveSetNum: Int = 1
+    private var liveSide: Side = .first
     public var prefs: WeightLoggingPrefs = WeightLoggingPrefs()
     public var clientId: String = ""
     public var logDate: String = WorkoutRules.ymd()
@@ -118,6 +127,10 @@ public final class SessionEngine: @unchecked Sendable {
         self.syncStatus = .savedLocally
         self.remoteStamps = [:]
         self.localStamps = [:]
+        self.reviewingLoggedSet = false
+        self.awayFromLive = false
+        self.lastLoggedExerciseIndex = nil
+        self.lastLoggedSetNum = nil
         self.exerciseIndex = WorkoutRules.firstUnfinishedExerciseIndex(exercises: day.exercises, logged: logged)
         openCurrentExerciseAtNextUnfinishedSet()
     }
@@ -162,6 +175,13 @@ public final class SessionEngine: @unchecked Sendable {
         phase = snapshot.phase == .idle ? .active : snapshot.phase
         logDate = snapshot.logDate
         prefs = snapshot.prefs
+        reviewingLoggedSet = snapshot.reviewingLoggedSet ?? false
+        awayFromLive = snapshot.awayFromLive ?? reviewingLoggedSet
+        lastLoggedExerciseIndex = snapshot.lastLoggedExerciseIndex
+        lastLoggedSetNum = snapshot.lastLoggedSetNum
+        liveExerciseIndex = snapshot.liveExerciseIndex ?? exerciseIndex
+        liveSetNum = snapshot.liveSetNum ?? setNum
+        liveSide = snapshot.liveSide ?? side
         syncStatus = pendingOps.isEmpty ? .savedLocally : .pendingSync
     }
 
@@ -193,12 +213,22 @@ public final class SessionEngine: @unchecked Sendable {
             healthKitSavedAttemptIds: Array(healthKitSavedAttemptIds),
             phase: phase,
             logDate: logDate,
-            prefs: prefs
+            prefs: prefs,
+            reviewingLoggedSet: reviewingLoggedSet,
+            awayFromLive: awayFromLive,
+            lastLoggedExerciseIndex: lastLoggedExerciseIndex,
+            lastLoggedSetNum: lastLoggedSetNum,
+            liveExerciseIndex: liveExerciseIndex,
+            liveSetNum: liveSetNum,
+            liveSide: liveSide
         )
     }
 
     public func swipeToExercise(_ index: Int) {
         guard exercises.indices.contains(index) else { return }
+        discardUnsavedPastEdits()
+        reviewingLoggedSet = false
+        awayFromLive = false
         exerciseIndex = index
         crownPreviewPartner = false
         openCurrentExerciseAtNextUnfinishedSet()
@@ -206,8 +236,59 @@ public final class SessionEngine: @unchecked Sendable {
         // Rest continues if it was already running.
     }
 
+    /// Horizontal swipe. Vertical stays metrics.
+    /// Back steps one set at a time, including into the previous exercise's last set.
+    /// Forward from a past set steps one set at a time back toward the live set.
+    /// Forward from the live set still moves to the next exercise.
     public func swipeBy(_ delta: Int) {
-        swipeToExercise(exerciseIndex + delta)
+        guard phase == .active, delta != 0 else { return }
+        crownPreviewPartner = false
+        if awayFromLive {
+            discardUnsavedPastEdits()
+            movePast(by: delta)
+            return
+        }
+        if delta < 0 {
+            guard let target = adjacentSet(from: SetCursor(exerciseIndex: exerciseIndex, setNum: setNum), delta: -1) else { return }
+            liveExerciseIndex = exerciseIndex
+            liveSetNum = setNum
+            liveSide = side
+            showPastSet(target)
+            return
+        }
+        swipeToExercise(exerciseIndex + 1)
+    }
+
+    public var currentSetIsCompleted: Bool {
+        guard let exercise = currentExercise else { return false }
+        return logged[exercise.id]?[setNum]?.completed == true
+    }
+
+    /// True when the open logged set's draft no longer matches what was saved.
+    /// Re-Log Set is offered only in that case.
+    public var reviewValuesDifferFromLogged: Bool {
+        guard reviewingLoggedSet, let exercise = currentExercise,
+              let set = logged[exercise.id]?[setNum] else { return false }
+        let draft = currentDraft()
+        if exercise.isUnilateral {
+            let loggedReps = side == .other ? set.otherSideReps : (set.firstSideReps ?? set.completedReps)
+            let loggedWeight = side == .other ? set.otherSideWeight : (set.firstSideWeight ?? set.completedWeight)
+            let loggedTime = side == .other ? (set.otherSideTime ?? set.completedTime) : (set.firstSideTime ?? set.completedTime)
+            return draft.reps != loggedReps
+                || draft.weightLbs != loggedWeight
+                || draft.time != loggedTime
+                || draft.distance != set.completedDistance
+        }
+        return draft.reps != set.completedReps
+            || draft.weightLbs != set.completedWeight
+            || draft.time != set.completedTime
+            || draft.distance != set.completedDistance
+    }
+
+    /// Rest stays visible only on the live screen. A past set covers it
+    /// without stopping the countdown.
+    public var showsRestScreen: Bool {
+        !awayFromLive && (restRunning || (restRemaining ?? 0) > 0)
     }
 
     public func setCrownPreview(_ preview: Bool) {
@@ -224,11 +305,16 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public func openCompletedSet(_ number: Int) {
-        guard let exercise = currentExercise else { return }
+        guard phase == .active, let exercise = currentExercise else { return }
         guard number >= 1 && number <= exercise.prescribedSets else { return }
-        setNum = number
-        side = .first
-        seedDraftFromLoggedIfNeeded()
+        guard logged[exercise.id]?[number]?.completed == true else { return }
+        discardUnsavedPastEdits()
+        if !awayFromLive {
+            liveExerciseIndex = exerciseIndex
+            liveSetNum = setNum
+            liveSide = side
+        }
+        showPastSet(SetCursor(exerciseIndex: exerciseIndex, setNum: number))
     }
 
     public func editReps(_ value: Int?) {
@@ -340,6 +426,9 @@ public final class SessionEngine: @unchecked Sendable {
     public func logSet(now: Date = Date()) -> Bool {
         focusDisplayedExercise()
         guard phase == .active, let exercise = currentExercise, let attempt else { return false }
+        if currentSetIsCompleted {
+            return relogCurrentSet(now: now)
+        }
         var draft = currentDraft()
         // Confirm typed values only. Placeholders stay placeholders.
         let kind = WorkoutRules.logKind(exercise)
@@ -384,8 +473,175 @@ public final class SessionEngine: @unchecked Sendable {
         stampLoggedFields(&set, previous: previous, now: now)
         store(exerciseId: exercise.id, set: set)
         enqueue(exercise: exercise, set: set, previous: previous, attempt: attempt, now: now)
+        lastLoggedExerciseIndex = exerciseIndex
+        lastLoggedSetNum = setNum
         advanceAfterLoggedSet(exercise: exercise)
         return true
+    }
+
+    /// Updates the logged set already on screen. Same set record, no new rest.
+    @discardableResult
+    private func relogCurrentSet(now: Date) -> Bool {
+        guard phase == .active, let exercise = currentExercise, let attempt else { return false }
+        // Unchanged values stay logged. Do not write the set or enqueue an edit.
+        if reviewingLoggedSet && !reviewValuesDifferFromLogged { return false }
+        var draft = currentDraft()
+        let kind = WorkoutRules.logKind(exercise)
+        guard WorkoutRules.setIsValidCompletion(
+            kind: kind,
+            reps: draft.reps,
+            weight: draft.weightLbs,
+            time: draft.time,
+            distance: draft.distance,
+            roundsCompleted: kind == .boxing ? draft.reps : nil
+        ) else {
+            return false
+        }
+        draft.confirmed = true
+        drafts[draftKey(exercise.id, setNum, exercise.isUnilateral ? side : nil)] = draft
+        let previous = logged[exercise.id]?[setNum]
+        var set = previous ?? LoggedSet(setNum: setNum, targetReps: exercise.reps)
+        set.setNum = setNum
+        if exercise.isUnilateral {
+            if side == .first {
+                set.firstSideReps = draft.reps
+                set.firstSideWeight = draft.weightLbs
+                set.firstSideTime = draft.time
+                set.completed = true
+                store(exerciseId: exercise.id, set: set)
+                side = .other
+                seedReviewDraft(exercise: exercise, setNum: setNum)
+                return true
+            }
+            set.otherSideReps = draft.reps
+            set.otherSideWeight = draft.weightLbs
+            set.otherSideTime = draft.time
+            set.completedReps = draft.reps
+            set.completedWeight = draft.weightLbs ?? set.firstSideWeight
+            set.completedTime = draft.time ?? set.firstSideTime
+            set.completedDistance = draft.distance
+            set.completed = true
+            set.setLoggedAt = WatchTimestamp.string(from: now)
+        } else {
+            set.completedReps = draft.reps
+            set.completedWeight = draft.weightLbs
+            set.completedTime = draft.time
+            set.completedDistance = draft.distance
+            set.completed = true
+            set.setLoggedAt = WatchTimestamp.string(from: now)
+            if kind == .boxing {
+                set.completedReps = draft.reps ?? previous?.completedReps ?? 1
+            }
+        }
+        lastUndo = UndoSnapshot(
+            exerciseId: exercise.id,
+            setNum: setNum,
+            previous: previous,
+            drafts: drafts,
+            exerciseIndex: exerciseIndex,
+            currentSet: setNum,
+            side: side
+        )
+        stampLoggedFields(&set, previous: previous, now: now)
+        store(exerciseId: exercise.id, set: set)
+        enqueue(exercise: exercise, set: set, previous: previous, attempt: attempt, now: now)
+        if reviewingLoggedSet {
+            endReview()
+        }
+        return true
+    }
+
+    private struct SetCursor: Equatable {
+        var exerciseIndex: Int
+        var setNum: Int
+    }
+
+    private func setSequence() -> [SetCursor] {
+        var trail: [SetCursor] = []
+        for (index, exercise) in exercises.enumerated() {
+            let count = exercise.prescribedSets
+            guard count > 0 else { continue }
+            for number in 1...count {
+                trail.append(SetCursor(exerciseIndex: index, setNum: number))
+            }
+        }
+        return trail
+    }
+
+    private func adjacentSet(from cursor: SetCursor, delta: Int) -> SetCursor? {
+        let trail = setSequence()
+        guard let index = trail.firstIndex(of: cursor) else { return nil }
+        let next = index + delta
+        guard trail.indices.contains(next) else { return nil }
+        return trail[next]
+    }
+
+    private func showPastSet(_ cursor: SetCursor) {
+        guard exercises.indices.contains(cursor.exerciseIndex) else { return }
+        let exercise = exercises[cursor.exerciseIndex]
+        guard cursor.setNum >= 1, cursor.setNum <= exercise.prescribedSets else { return }
+        awayFromLive = true
+        crownPreviewPartner = false
+        exerciseIndex = cursor.exerciseIndex
+        setNum = cursor.setNum
+        side = .first
+        if logged[exercise.id]?[cursor.setNum]?.completed == true {
+            reviewingLoggedSet = true
+            seedReviewDraft(exercise: exercise, setNum: cursor.setNum)
+        } else {
+            reviewingLoggedSet = false
+            seedDraftFromLoggedIfNeeded()
+        }
+    }
+
+    private func movePast(by delta: Int) {
+        let current = SetCursor(exerciseIndex: exerciseIndex, setNum: setNum)
+        guard let target = adjacentSet(from: current, delta: delta) else { return }
+        let live = SetCursor(exerciseIndex: liveExerciseIndex, setNum: liveSetNum)
+        if target == live {
+            endReview()
+            return
+        }
+        showPastSet(target)
+    }
+
+    /// Leaving a past set without Re-Log Set drops crown edits. The logged
+    /// record and the outbox stay unchanged.
+    private func discardUnsavedPastEdits() {
+        guard awayFromLive, let exercise = currentExercise else { return }
+        if exercise.isUnilateral {
+            drafts[draftKey(exercise.id, setNum, .first)] = nil
+            drafts[draftKey(exercise.id, setNum, .other)] = nil
+        } else {
+            drafts[draftKey(exercise.id, setNum, nil)] = nil
+        }
+        if logged[exercise.id]?[setNum]?.completed == true {
+            seedReviewDraft(exercise: exercise, setNum: setNum)
+        }
+    }
+
+    private func seedReviewDraft(exercise: ExercisePrescription, setNum: Int) {
+        guard let set = logged[exercise.id]?[setNum] else { return }
+        let key = draftKey(exercise.id, setNum, exercise.isUnilateral ? side : nil)
+        drafts[key] = SetDraft(
+            reps: side == .other ? set.otherSideReps : (set.firstSideReps ?? set.completedReps),
+            weightLbs: side == .other ? set.otherSideWeight : (set.firstSideWeight ?? set.completedWeight),
+            time: side == .other ? (set.otherSideTime ?? set.completedTime) : (set.firstSideTime ?? set.completedTime),
+            distance: set.completedDistance,
+            confirmed: true
+        )
+    }
+
+    private func endReview() {
+        reviewingLoggedSet = false
+        awayFromLive = false
+        exerciseIndex = liveExerciseIndex
+        setNum = liveSetNum
+        side = liveSide
+        crownPreviewPartner = false
+        if !currentSetIsCompleted {
+            seedDraftFromLoggedIfNeeded()
+        }
     }
 
     public func undoLastSet(now: Date = Date()) {
@@ -600,6 +856,9 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public func jumpToFirstUnfinished() {
+        discardUnsavedPastEdits()
+        reviewingLoggedSet = false
+        awayFromLive = false
         exerciseIndex = WorkoutRules.firstUnfinishedExerciseIndex(exercises: exercises, logged: logged)
         openCurrentExerciseAtNextUnfinishedSet()
     }
@@ -874,6 +1133,8 @@ public final class SessionEngine: @unchecked Sendable {
         store(exerciseId: exercise.id, set: set)
         enqueue(exercise: exercise, set: set, previous: lastUndo?.previous, attempt: attempt, now: now)
         if set.completed {
+            lastLoggedExerciseIndex = exerciseIndex
+            lastLoggedSetNum = setNum
             advanceAfterLoggedSet(exercise: exercise)
         }
         return true
@@ -1151,6 +1412,13 @@ public struct SessionSnapshot: Codable, Sendable {
     public var phase: WorkoutPhase
     public var logDate: String
     public var prefs: WeightLoggingPrefs
+    public var reviewingLoggedSet: Bool? = nil
+    public var awayFromLive: Bool? = nil
+    public var lastLoggedExerciseIndex: Int? = nil
+    public var lastLoggedSetNum: Int? = nil
+    public var liveExerciseIndex: Int? = nil
+    public var liveSetNum: Int? = nil
+    public var liveSide: Side? = nil
 
     public func loggedSets() -> [String: [Int: LoggedSet]] {
         var out: [String: [Int: LoggedSet]] = [:]

@@ -20,6 +20,7 @@ struct TipOverlay: View {
             }
         }
         .ignoresSafeArea()
+        .modifier(WorkoutOverlaySwipe())
     }
 
     private func tipCard(compact: Bool) -> some View {
@@ -154,11 +155,15 @@ struct WorkoutTipPlacement<Content: View>: View {
             let bottomReserve = max(54, geo.size.height * 0.24)
             VStack(spacing: 0) {
                 Color.clear.frame(height: topReserve)
+                    .allowsHitTesting(false)
                 Spacer(minLength: 2)
+                    .allowsHitTesting(false)
                 content()
                     .frame(maxWidth: .infinity)
                 Spacer(minLength: 2)
+                    .allowsHitTesting(false)
                 Color.clear.frame(height: bottomReserve)
+                    .allowsHitTesting(false)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -173,6 +178,26 @@ struct CenteredHintOverlay: View {
         WorkoutTipPlacement {
             HintBanner(tip: tip)
         }
+        // Clear bands pass the swipe through to rest or the live set.
+        // A swipe that starts on the banner is forwarded by the modifier.
+        .modifier(WorkoutOverlaySwipe())
+    }
+}
+
+/// Hint and tip cards sit above the workout, so the overlay has to forward
+/// the horizontal swipe. Vertical movement stays with metrics.
+private struct WorkoutOverlaySwipe: ViewModifier {
+    @EnvironmentObject var store: WatchSessionStore
+
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                    if value.translation.width < -30 { store.swipe(1) }
+                    if value.translation.width > 30 { store.swipe(-1) }
+                }
+        )
     }
 }
 

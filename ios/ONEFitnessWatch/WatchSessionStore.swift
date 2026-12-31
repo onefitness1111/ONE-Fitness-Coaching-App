@@ -260,6 +260,10 @@ final class WatchSessionStore: ObservableObject {
 
     func logSet() {
         commitCrownPreview()
+        // A logged set with the same values stays quiet. No edit is sent.
+        if engine.reviewingLoggedSet && !engine.reviewValuesDifferFromLogged {
+            return
+        }
         if engine.currentExercise.map(WorkoutRules.logKind) == .timed {
             if exerciseTimerRunning {
                 stopExerciseTimer(writeElapsed: parseSeconds(engine.currentDraft().time) == nil)
@@ -496,13 +500,26 @@ final class WatchSessionStore: ObservableObject {
         }
     }
 
+    private var lastSwipeAt = Date.distantPast
+
     func swipe(_ delta: Int) {
         editingField = nil
+        // Rest is a pause on the live set. A left swipe there should not
+        // skip ahead to the next exercise.
+        if engine.showsRestScreen && delta > 0 { return }
+        // Overlay and the screen underneath can both see the same drag.
+        let now = Date()
+        if now.timeIntervalSince(lastSwipeAt) < 0.35 { return }
+        lastSwipeAt = now
         engine.swipeBy(delta)
         persist()
         haptic(.click)
         refreshTips()
         changed()
+    }
+
+    func persistAfterReview() {
+        persist()
     }
 
     func tick() {
@@ -1092,6 +1109,14 @@ final class WatchSessionStore: ObservableObject {
             fillDraftFromPlaceholders()
             _ = engine.logSet()
             tips.replay(.restAlert)
+        case "relog":
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
+            _ = engine.logSet()
+            engine.swipeBy(-1)
+            if let reps = engine.currentDraft().reps {
+                engine.editReps(reps + 2)
+            }
         case "tip-superset":
             start(program: program, day: day)
             if let index = day.exercises.indices.first(where: { WorkoutRules.supersetPosition(exercises: day.exercises, index: $0) != nil }) {
