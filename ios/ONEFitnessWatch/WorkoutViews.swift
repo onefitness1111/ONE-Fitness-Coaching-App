@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct WorkoutPager: View {
     @EnvironmentObject var store: WatchSessionStore
@@ -13,6 +14,8 @@ struct WorkoutPager: View {
         }
         .tabViewStyle(.verticalPage)
         .scrollIndicators(.hidden)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea(edges: .bottom)
     }
 }
 
@@ -32,25 +35,54 @@ struct ExerciseView: View {
         let exercise = engine.displayedExercise
         return GeometryReader { geo in
             let gap = WatchScale.gap(in: geo.size)
-            let pageHeight = geo.size.height + geo.safeAreaInsets.bottom
-            ScrollView {
+            let timed = exercise.map(WorkoutRules.logKind) == .timed
+            let logHeight = WatchScale.primaryHeight * 0.6
+            let numeral = timed
+                ? min(36, max(24, geo.size.height * 0.14))
+                : min(56, max(34, geo.size.height * 0.20))
+            // Full-screen page reports the status-row inset. A page still
+            // inside the safe area reports 0, and must not add that inset again.
+            let topPad = max(40, geo.size.height * 0.185)
+            let bottomPad = max(geo.safeAreaInsets.bottom, 4)
+            let titleWidth = geo.size.width - WatchScale.sidePad(in: geo.size) * 2
+            let titleLines = ExerciseTitleSplit.lines(
+                name: displayTitle(engine: engine, exercise: exercise),
+                equipment: exercise?.equipment ?? [],
+                fitsOneLine: titleFits(displayTitle(engine: engine, exercise: exercise), width: titleWidth)
+            )
+            // A two-line title makes the header taller, so the value block
+            // needs a smaller upward shift to keep the two gaps equal.
+            let valueShift = (titleLines.second == nil ? -7 : 2) * geo.size.height / 215
+            VStack(spacing: 0) {
                 VStack(spacing: 0) {
-                    VStack(spacing: gap) {
-                        Spacer(minLength: 0)
-                        infoBlock(engine: engine, exercise: exercise)
+                    VStack(spacing: 0) {
+                        infoBlock(
+                            engine: engine,
+                            exercise: exercise,
+                            titleWidth: titleWidth
+                        )
                         if engine.displayedExercise.map(WorkoutRules.logKind) == .boxing
                             || engine.day?.boxing != nil {
+                            Spacer(minLength: gap)
                             timedAndBoxingControls(available: geo.size)
                         } else {
-                            valuesRow(engine: engine)
-                                .padding(.bottom, max(4, gap))
-                            if engine.displayedExercise.map(WorkoutRules.logKind) == .timed {
+                            // Center the value block in the space between the
+                            // progress bar and Log Set so those two gaps match.
+                            VStack(spacing: 0) {
+                                Spacer(minLength: gap)
+                                valuesRow(engine: engine, numeral: numeral)
+                                    .offset(y: valueShift)
+                                Spacer(minLength: gap)
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            if timed {
                                 timedAndBoxingControls(available: geo.size)
+                                    .padding(.bottom, 4)
                             }
                             if engine.prescribedSetsComplete() && store.editingField == nil {
-                                WatchPrimaryButton(title: "Finish Workout") { store.requestFinish() }
+                                WatchPrimaryButton(title: "Finish Workout", height: logHeight) { store.requestFinish() }
                             } else {
-                                WatchPrimaryButton(title: "Log Set") { store.logSet() }
+                                WatchPrimaryButton(title: "Log Set", height: logHeight) { store.logSet() }
                                     .accessibilityLabel(logSetLabel(engine))
                             }
                             if let hint = store.logSetHint {
@@ -58,23 +90,31 @@ struct ExerciseView: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(WatchTheme.mute)
                                     .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.8)
+                                    .padding(.top, 4)
                             }
                         }
                     }
                     .padding(.horizontal, WatchScale.sidePad(in: geo.size))
-                    .padding(.top, max(geo.safeAreaInsets.top, gap))
-                    .padding(.bottom, WatchScale.bottomPad(in: geo.size))
-                    .frame(width: geo.size.width, height: pageHeight, alignment: .bottom)
+                    .padding(.top, topPad)
+                    .padding(.bottom, bottomPad)
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
                     if showsBelowFold {
-                        belowFold
-                            .padding(.top, WatchScale.py(12))
-                            .padding(.bottom, WatchScale.bottomPad(in: geo.size))
-                            .frame(width: geo.size.width)
+                        ScrollView {
+                            belowFold
+                                .padding(.top, WatchScale.py(12))
+                                .padding(.bottom, WatchScale.bottomPad(in: geo.size))
+                                .frame(width: geo.size.width)
+                        }
+                        .scrollIndicators(.hidden)
                     }
                 }
             }
-            .scrollIndicators(.hidden)
+            .ignoresSafeArea(edges: .top)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .ignoresSafeArea()
         .focusable(true)
         .digitalCrownRotation(
             $store.crownValue,
@@ -99,17 +139,22 @@ struct ExerciseView: View {
         )
     }
 
-    private func infoBlock(engine: SessionEngine, exercise: ExercisePrescription?) -> some View {
-        VStack(spacing: WatchScale.gap > 5 ? 3 : 2) {
+    private func infoBlock(engine: SessionEngine, exercise: ExercisePrescription?, titleWidth: CGFloat) -> some View {
+        let title = displayTitle(engine: engine, exercise: exercise)
+        let lines = ExerciseTitleSplit.lines(
+            name: title,
+            equipment: exercise?.equipment ?? [],
+            fitsOneLine: titleFits(title, width: titleWidth)
+        )
+        return VStack(spacing: WatchScale.gap > 5 ? 3 : 2) {
             chipRow(engine: engine)
-            Text(displayTitle(engine: engine, exercise: exercise))
-                .font(.system(size: WatchScale.title, weight: .bold))
-                .tracking(-0.3)
-                .foregroundStyle(WatchTheme.txt)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 0) {
+                titleLine(lines.first)
+                if let second = lines.second {
+                    titleLine(second)
+                }
+            }
+            .frame(maxWidth: .infinity)
             HStack(spacing: 4) {
                 if let icon = EquipmentMap.primaryIcon(
                     equipment: exercise?.equipment ?? [],
@@ -183,10 +228,33 @@ struct ExerciseView: View {
     }
 
     private func displayTitle(engine: SessionEngine, exercise: ExercisePrescription?) -> String {
+        if store.screenshotScene == "long-name" {
+            return "Dumbbell incline bench press"
+        }
         if engine.day?.boxing != nil {
             return engine.day?.title ?? "Boxing"
         }
         return exercise?.name ?? ""
+    }
+
+    private func titleLine(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: WatchScale.title, weight: .bold))
+            .tracking(-0.3)
+            .foregroundStyle(WatchTheme.txt)
+            .multilineTextAlignment(.center)
+            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func titleFits(_ text: String, width: CGFloat) -> Bool {
+        let font = UIFont.systemFont(ofSize: WatchScale.title, weight: .bold)
+        let measured = (text as NSString).size(withAttributes: [
+            .font: font,
+            .kern: -0.3,
+        ]).width
+        return measured <= width
     }
 
     private func completedCount(_ engine: SessionEngine) -> Int {
@@ -194,29 +262,29 @@ struct ExerciseView: View {
         return (1...max(exercise.prescribedSets, 1)).filter { engine.logged[exercise.id]?[$0]?.completed == true }.count
     }
 
-    private func valuesRow(engine: SessionEngine) -> some View {
+    private func valuesRow(engine: SessionEngine, numeral: CGFloat) -> some View {
         let kind = engine.displayedExercise.map(WorkoutRules.logKind) ?? .strength
         return HStack(spacing: 0) {
             switch kind {
             case .strength, .bodyweight:
-                valueColumn(field: "reps", unit: "REPS", text: repsText(engine), confirmed: repsConfirmed(engine))
+                valueColumn(field: "reps", unit: "REPS", text: repsText(engine), confirmed: repsConfirmed(engine), numeral: numeral)
                 if kind == .strength {
                     divider
-                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine))
+                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine), numeral: numeral)
                 }
             case .timed, .boxing:
-                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.displayedExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil)
+                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.displayedExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
                 if let distance = engine.displayedExercise?.distance, !distance.isEmpty {
                     divider
-                    valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? distance, confirmed: engine.currentDraft().distance != nil)
+                    valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? distance, confirmed: engine.currentDraft().distance != nil, numeral: numeral)
                 }
             case .distance:
-                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.currentExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil)
+                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.currentExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
                 divider
-                valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? engine.currentExercise?.distance ?? "—", confirmed: engine.currentDraft().distance != nil)
+                valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? engine.currentExercise?.distance ?? "—", confirmed: engine.currentDraft().distance != nil, numeral: numeral)
             }
         }
-        .frame(height: (engine.displayedExercise.map(WorkoutRules.logKind) == .timed ? min(WatchScale.numeral, 28) : WatchScale.numeral) + 18)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var divider: some View {
@@ -225,19 +293,27 @@ struct ExerciseView: View {
             .frame(width: 1, height: WatchScale.py(42))
     }
 
-    private func valueColumn(field: String, unit: String, text: String, confirmed: Bool) -> some View {
+    private func valueColumn(field: String, unit: String, text: String, confirmed: Bool, numeral: CGFloat = WatchScale.numeral) -> some View {
         let focused = store.editingField == field
         return Button {
             store.beginEdit(field)
         } label: {
             VStack(spacing: 1) {
                 Text(text)
-                    .font(.system(size: WatchScale.numeral, weight: .bold))
+                    .font(.system(size: numeral, weight: .bold))
                     .monospacedDigit()
                     .tracking(-1.4)
-                    .foregroundStyle(confirmed ? WatchTheme.txt : WatchTheme.mute)
-                    .minimumScaleFactor(0.5)
+                    .foregroundStyle(numeralColor(field: field, confirmed: confirmed))
+                    .minimumScaleFactor(0.45)
                     .lineLimit(1)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .overlay {
+                        if let outline = outlineColor(field: field, confirmed: confirmed) {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .stroke(outline, lineWidth: 1.5)
+                        }
+                    }
                 Text(unit)
                     .font(.system(size: 10, weight: .semibold))
                     .tracking(1.4)
@@ -293,6 +369,76 @@ struct ExerciseView: View {
             return WorkoutRules.weightInputLabel(prefs: engine.prefs, kind: kind).uppercased()
         }
         return WorkoutRules.displayUnitLabel(unit: engine.prefs.unit).uppercased()
+    }
+
+    private func performanceTone(field: String, confirmed: Bool) -> SetPerformanceTone {
+        let engine = store.engine
+        switch field {
+        case "reps":
+            return SetPerformanceColor.repsTone(
+                entered: engine.currentDraft().reps,
+                suggested: suggestedReps(engine),
+                confirmed: confirmed
+            )
+        case "weight":
+            return SetPerformanceColor.weightTone(
+                enteredLbs: engine.currentDraft().weightLbs,
+                suggestedLbs: suggestedWeightLbs(engine),
+                confirmed: confirmed
+            )
+        default:
+            return .none
+        }
+    }
+
+    private func numeralColor(field: String, confirmed: Bool) -> Color {
+        guard confirmed else { return Color.white.opacity(0.32) }
+        return performanceTone(field: field, confirmed: confirmed) == .doubleGreen
+            ? Color(red: 78 / 255, green: 201 / 255, blue: 122 / 255)
+            : WatchTheme.txt
+    }
+
+    private func outlineColor(field: String, confirmed: Bool) -> Color? {
+        switch performanceTone(field: field, confirmed: confirmed) {
+        case .none: return nil
+        case .red: return Color(red: 224 / 255, green: 85 / 255, blue: 85 / 255)
+        case .yellow: return Color(red: 217 / 255, green: 165 / 255, blue: 49 / 255)
+        case .green, .doubleGreen: return Color(red: 78 / 255, green: 201 / 255, blue: 122 / 255)
+        }
+    }
+
+    private func suggestedReps(_ engine: SessionEngine) -> Int? {
+        guard let exercise = engine.displayedExercise ?? engine.currentExercise else { return nil }
+        let number = engine.currentDraftSetNum
+        if number <= 1 {
+            return WorkoutRules.previousPerformance(
+                logs: store.history,
+                exercise: exercise,
+                setNum: 1,
+                dayId: engine.day?.id
+            )?.reps ?? (exercise.reps > 0 ? exercise.reps : nil)
+        }
+        return engine.logged[exercise.id]?[number - 1]?.completedReps ?? (exercise.reps > 0 ? exercise.reps : nil)
+    }
+
+    private func suggestedWeightLbs(_ engine: SessionEngine) -> Double? {
+        guard let exercise = engine.displayedExercise ?? engine.currentExercise else { return nil }
+        let setNum = engine.currentDraftSetNum
+        if setNum <= 1 {
+            if let last = WorkoutRules.previousPerformance(
+                logs: store.history,
+                exercise: exercise,
+                setNum: 1,
+                dayId: engine.day?.id
+            )?.weight, last > 0 {
+                return last
+            }
+            return WorkoutRules.parseTargetWeight(exercise.weight)
+        }
+        if let previous = engine.logged[exercise.id]?[setNum - 1]?.completedWeight, previous > 0 {
+            return previous
+        }
+        return WorkoutRules.parseTargetWeight(exercise.weight)
     }
 
     private func repsConfirmed(_ engine: SessionEngine) -> Bool {
@@ -371,9 +517,9 @@ struct ExerciseView: View {
                     .font(.system(size: 22, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(WatchTheme.txt)
-                WatchGhostButton(title: "Stop") { store.stopExerciseTimer() }
+                WatchGhostButton(title: "Stop", height: WatchScale.ghostHeight / 2) { store.stopExerciseTimer() }
             } else {
-                WatchGhostButton(title: "Start timer") { store.startExerciseTimer() }
+                WatchGhostButton(title: "Start timer", height: WatchScale.ghostHeight / 2) { store.startExerciseTimer() }
             }
         }
         if kind == .boxing || store.engine.day?.boxing != nil {
@@ -579,6 +725,7 @@ struct MetricsView: View {
         }
         .padding(.horizontal, WatchScale.sidePad)
         .padding(.bottom, WatchScale.bottomPad)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func metric(_ value: String, unit: String) -> some View {
@@ -618,6 +765,32 @@ struct PauseView: View {
                 .contentShape(Rectangle())
         }
         .padding(.horizontal, 10)
+    }
+}
+
+struct LeaveWorkoutConfirmView: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Leave workout?")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(WatchTheme.txt)
+                .multilineTextAlignment(.center)
+            Text("Logged sets stay saved.")
+                .font(.system(size: 12))
+                .foregroundStyle(WatchTheme.mute)
+                .multilineTextAlignment(.center)
+            WatchPrimaryButton(title: "Leave") { store.confirmLeaveLoggedWorkout() }
+            Button("Keep going") { store.cancelLeaveWorkout() }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(WatchTheme.mute)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -684,5 +857,6 @@ struct SummaryView: View {
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

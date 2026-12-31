@@ -97,6 +97,7 @@ final class WatchSessionStore: ObservableObject {
     @Published var testAccountData = false
     @Published var fixtureFirstName = ""
     @Published var chooseDay = false
+    @Published var confirmLeaveWorkout = false
     @Published var showHelp = false
     @Published var tips = TipDirector()
     @Published var offline = false
@@ -134,6 +135,10 @@ final class WatchSessionStore: ObservableObject {
 
     var showingWorkout: Bool {
         engine.phase == .active || engine.phase == .paused || engine.phase == .finishing
+    }
+
+    var showsWorkoutBackButton: Bool {
+        engine.phase == .active && !confirmLeaveWorkout
     }
 
     func handleWatchAppStart(_ configuration: HKWorkoutConfiguration) {
@@ -306,6 +311,74 @@ final class WatchSessionStore: ObservableObject {
     func requestFinish() {
         engine.requestFinish()
         changed()
+    }
+
+    var hasLoggedSet: Bool {
+        if (runtime.boxing?.finishedRounds ?? 0) > 0 { return true }
+        return engine.logged.values.contains { sets in
+            sets.values.contains { $0.completed || $0.firstSideReps != nil }
+        }
+    }
+
+    func requestLeaveWorkout() {
+        guard engine.phase == .active else { return }
+        if hasLoggedSet {
+            confirmLeaveWorkout = true
+            changed()
+            return
+        }
+        Task { await abandonEmptyWorkout() }
+    }
+
+    func cancelLeaveWorkout() {
+        confirmLeaveWorkout = false
+        changed()
+    }
+
+    func confirmLeaveLoggedWorkout() {
+        confirmLeaveWorkout = false
+        Task { await finishLoggedWorkoutForChooseDay() }
+    }
+
+    /// No set has been logged. End the open attempt the same way discard does,
+    /// so the phone and coach live view do not keep an empty workout.
+    private func abandonEmptyWorkout() async {
+        let attemptId = engine.attempt?.id ?? ""
+        livePoll?.invalidate()
+        livePoll = nil
+        editingField = nil
+        showMetrics = false
+        await runtime.discardWorkout()
+        if !attemptId.isEmpty {
+            WatchConnectivityBridge.shared.sendFinish(attemptId: attemptId)
+        }
+        WatchConnectivityBridge.shared.sendSession()
+        chooseDay = true
+        haptic(.click)
+        changed()
+        refreshTips()
+    }
+
+    /// Logged sets stay on the existing finish path. After that save, Choose Day
+    /// can open because the finished session is no longer active.
+    private func finishLoggedWorkoutForChooseDay() async {
+        let incomplete = !engine.prescribedSetsComplete()
+        guard await runtime.finishAfterReconcile(early: incomplete, heartRate: heartRate, calories: calories) != nil else {
+            changed()
+            return
+        }
+        let report = await runtime.flush()
+        for id in report.sentFinishes {
+            WatchConnectivityBridge.shared.sendFinish(attemptId: id)
+        }
+        runtime.leaveSummary()
+        showMetrics = false
+        persist()
+        WatchConnectivityBridge.shared.sendSession()
+        chooseDay = true
+        haptic(.success)
+        changed()
+        refreshTips()
     }
 
     func leaveSummary() {
@@ -863,6 +936,7 @@ final class WatchSessionStore: ObservableObject {
         guard let scene = screenshotScene else { return }
         engine = SessionEngine()
         chooseDay = false
+        confirmLeaveWorkout = false
         showHelp = false
         showMetrics = false
         editingField = nil
@@ -884,6 +958,19 @@ final class WatchSessionStore: ObservableObject {
         case "exercise":
             start(program: program, day: day)
             beginEdit("weight")
+        case "long-name":
+            start(program: program, day: day)
+            engine.editReps(10)
+            engine.editWeightLbs(40)
+        case "leave-confirm":
+            start(program: program, day: day)
+            fillDraftFromPlaceholders()
+            if engine.currentDraft().weightLbs == nil {
+                engine.editWeightLbs(engine.placeholderWeightLbs() ?? 45)
+            }
+            _ = engine.logSet()
+            engine.skipRest()
+            confirmLeaveWorkout = true
         case "edit-weight":
             start(program: program, day: day)
             beginEdit("weight")
