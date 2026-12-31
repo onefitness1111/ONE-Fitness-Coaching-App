@@ -25,7 +25,10 @@ import "../../../core/utils/unavailability.dart";
 import "../../../core/utils/schedule_day_fill.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/domain_labels.dart";
+import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_entry_load.dart";
+import "../../../core/widgets/sessions_load_notice.dart";
 import "../../../core/utils/package_expiry.dart";
 import "../../../core/widgets/expired_package_notice.dart";
 import "../../../core/widgets/package_end_date_line.dart";
@@ -580,6 +583,9 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
     final match = held.where((p) => p.id == _pickPlanId);
     if (match.isEmpty) return "This uses the plan that covers ${sessionTypeLabel(pick.sessionType)}.";
     final plan = match.first;
+    if (plan.kind == PlanKind.package && !packageCountsReady(info)) {
+      return "This comes off your package, ${plan.name}.";
+    }
     final left = sessionsLeftToBook(info, plan, bookings);
     final kind = plan.kind == PlanKind.membership ? "membership" : "package";
     return "This comes off your $kind, ${plan.name} ($left left to book).";
@@ -1015,7 +1021,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
       final plan = ref.read(membershipPlansProvider.notifier).byId(_pickPlanId);
       if (plan != null) {
         final remaining = sessionsLeftToBook(info, plan, ref.read(clientBookingsProvider));
-        if (remaining == 1 || remaining == 2) {
+        if ((plan.kind != PlanKind.package || packageCountsReady(info)) && (remaining == 1 || remaining == 2)) {
           SupabaseService.clientNotify("low-sessions", {"remaining": remaining});
         }
       }
@@ -1331,7 +1337,7 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
             _NoPlanGate(
               onGoMemberships: widget.onGoMemberships,
               expired: latestExpiredPackage(info, ref.watch(membershipPlansProvider)),
-              ownedPlanName: ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId)?.name,
+              ownedPlanName: membershipBoard(info, ref.watch(membershipPlansProvider), bookings).primary?.plan.name,
               assessmentNeeded: assessmentGateCheck(
                     info: info,
                     bookings: bookings,
@@ -1534,14 +1540,27 @@ class _UpcomingSessionsGrid extends StatelessWidget {
 /// One line per held plan — a client with a membership and a package needs
 /// to see both balances, since each session type may draw on a different
 /// one. The banner takes the colour of the lowest balance.
-class _MembershipBanner extends StatelessWidget {
+class _MembershipBanner extends ConsumerWidget {
   const _MembershipBanner({required this.info, required this.plans, required this.bookings});
   final dynamic info;
   final List<MembershipPlan> plans;
   final List<Booking> bookings;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (info is ClientInfo && plans.any((plan) => plan.kind == PlanKind.package) && !packageCountsReady(info as ClientInfo)) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: SessionsLoadNotice(
+          onRetry: () async {
+            final fresh = await SupabaseService.reloadClientSessions(info as ClientInfo);
+            if (fresh != null) {
+              ref.read(clientInfoProvider.notifier).update((_) => fresh);
+            }
+          },
+        ),
+      );
+    }
     final lines = [
       for (final plan in plans)
         (

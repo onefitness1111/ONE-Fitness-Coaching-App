@@ -3,6 +3,7 @@ import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/package_expiry.dart";
+import "../../../core/utils/plan_snapshot.dart";
 import "../../../core/widgets/package_end_date_picker.dart";
 import "../../../data/models/client_info.dart";
 import "../../../data/models/client_plan.dart";
@@ -67,8 +68,8 @@ class _PlanExpiryRowState extends State<PlanExpiryRow> {
           ),
         ];
       }
-      await SupabaseService.updateClientPlans(widget.info.id, next);
-      widget.onChanged(next);
+      final stored = await SupabaseService.updateClientPlans(widget.info.id, next, expected: widget.info.plans, expectedJson: widget.info.plansJson);
+      widget.onChanged(await SupabaseService.plansAfterCommittedSave(widget.info.id, stored));
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -81,8 +82,17 @@ class _PlanExpiryRowState extends State<PlanExpiryRow> {
         );
       }
     } catch (e) {
+      final conflict = e.toString().contains("plans were just updated") || e.toString().contains("Plans changed");
+      if (conflict) {
+        try {
+          final fresh = await SupabaseService.loadClientById(widget.info.id);
+          if (fresh != null) widget.onChanged(fresh.plans);
+        } catch (_) {}
+      }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't save the expiration date — try again.")));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(conflict ? plansConflictMessage : "Couldn't save the expiration date — try again."),
+        ));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

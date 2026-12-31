@@ -5,8 +5,13 @@ import "../../../core/theme/app_colors.dart";
 import "../../../core/theme/text_scale.dart";
 import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/freeze_utils.dart";
+import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_entry_load.dart";
 import "../../../core/utils/package_expiry.dart";
+import "../../../core/utils/shown_entry_state.dart";
+import "../../../core/widgets/sessions_load_notice.dart";
+import "../../../core/supabase/supabase_service.dart";
 import "../../../core/widgets/expired_package_notice.dart";
 import "../../../core/widgets/package_end_date_line.dart";
 import "../../../core/utils/session_low.dart";
@@ -34,7 +39,8 @@ class SessionsRemainingBadge extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final card = _card(context, ref);
-    final endsAt = info.membershipCancelsAt;
+    final shown = membershipBoard(info, ref.watch(membershipPlansProvider), bookings).primary;
+    final endsAt = shownEntryCancelsAt(info, shown?.plan, entry: shown?.entry);
     if (!showEndNotice || endsAt == null || card is SizedBox) return card;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -44,8 +50,8 @@ class SessionsRemainingBadge extends ConsumerWidget {
           margin: const EdgeInsets.only(top: 8),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
           decoration: BoxDecoration(
-            color: const Color(0x1AC97F7F),
-            border: Border.all(color: const Color(0xFFA8632F)),
+            color: AppColors.warning.withValues(alpha: 0.12),
+            border: Border.all(color: AppColors.warning),
             borderRadius: BorderRadius.circular(8),
           ),
           child: Text(
@@ -64,11 +70,11 @@ class SessionsRemainingBadge extends ConsumerWidget {
     // package takes the lead spot rather than the card vanishing.
     final held = heldAccessPlans(info, ref.watch(membershipPlansProvider));
     final slot = ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
-    // The slot can still name a package whose end date has passed. Showing
-    // that balance here, while Booking says there is no plan, told clients
-    // to buy access they already used up. Only a plan booking can still
-    // draw on is shown as remaining.
-    final plan = held.where((p) => p.id == info.membershipPlanId).firstOrNull ?? (held.isEmpty ? null : held.first);
+    final board = membershipBoard(info, ref.watch(membershipPlansProvider), bookings);
+    // plans[].primary is the displayed membership. membership_plan_id can
+    // stay on the billed plan after a switch, and an older app still shows
+    // that slot. This card follows the purchase marked primary.
+    final plan = board.primary?.plan ?? held.where((p) => p.id == info.membershipPlanId).firstOrNull ?? (held.isEmpty ? null : held.first);
     if (plan == null) {
       final expired = latestExpiredPackage(info, ref.watch(membershipPlansProvider));
       if (expired != null) {
@@ -79,9 +85,20 @@ class SessionsRemainingBadge extends ConsumerWidget {
     }
     final others = held.where((p) => p.id != plan.id).toList();
 
-    if (info.membershipPaused) {
+    if (plan.kind == PlanKind.package && !packageCountsReady(info)) {
+      return SessionsLoadNotice(
+        onRetry: () async {
+          final fresh = await SupabaseService.reloadClientSessions(info);
+          if (fresh != null) {
+            ref.read(clientInfoProvider.notifier).update((_) => fresh);
+          }
+        },
+      );
+    }
+
+    if (shownEntryFrozen(info, plan)) {
       return AppCard(
-        borderColor: const Color(0xFFA8632F),
+        borderColor: AppColors.warning,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -152,9 +169,10 @@ class SessionsRemainingBadge extends ConsumerWidget {
       );
     }
 
-    final used = sessionsUsedThisPeriod(info, plan, bookings);
-    final booked = sessionsTowardBookingLimit(info, plan, bookings);
-    final max = effectiveMaxSessions(info, plan);
+    final primary = board.primary != null && board.primary!.plan.id == plan.id ? board.primary : null;
+    final used = primary?.used ?? sessionsUsedThisPeriod(info, plan, bookings);
+    final booked = primary?.occupying ?? sessionsTowardBookingLimit(info, plan, bookings);
+    final max = primary?.allowance ?? effectiveMaxSessions(info, plan);
     // Right after a freeze: the sessions held from it, until the billing day.
     final freezeHold = heldSessionsLeft(info, plan, bookings);
     final remaining = (max - used).clamp(0, max);
@@ -289,6 +307,16 @@ class SessionsRemainingBadge extends ConsumerWidget {
             padding: const EdgeInsets.only(top: 6),
             child: Builder(builder: (context) {
               final m = effectiveMaxSessions(info, p);
+              if (p.kind == PlanKind.package && !packageCountsReady(info)) {
+                return SessionsLoadNotice(
+                  onRetry: () async {
+                    final fresh = await SupabaseService.reloadClientSessions(info);
+                    if (fresh != null) {
+                      ref.read(clientInfoProvider.notifier).update((_) => fresh);
+                    }
+                  },
+                );
+              }
               final left = sessionsRemainingBalance(info, p, bookings);
               final refill = p.kind == PlanKind.membership && left == 0 && m > 0
                   ? membershipZeroLine(nextRefillLabel(

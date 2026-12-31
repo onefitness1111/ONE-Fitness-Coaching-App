@@ -28,7 +28,7 @@ function assertPlain(text) {
 
 test("client and owner wording never says AI, generated, or automatic", () => {
   for (const text of CLIENT_FACING_TEXT) assertPlain(text);
-  const sql = readFileSync(new URL("../../migrations/20261211120000_session_low_and_package_end.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../migrations/20261230220000_session_low_and_package_end.sql", import.meta.url), "utf8");
   const dart = readFileSync(new URL("../../../lib/core/utils/session_low.dart", import.meta.url), "utf8");
   for (const fragment of [
     "is used up. Renew now to keep booking.",
@@ -143,10 +143,14 @@ test("coaches are not texted and no saved trainer id is read", () => {
   const coach = code.slice(code.indexOf("const { data: coachIds"));
   assert.equal(coach.includes("smsClientIfOptedIn"), false);
   assert.equal(coach.includes("sendSms"), false);
-  const sql = readFileSync(new URL("../../migrations/20261211120000_session_low_and_package_end.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../../migrations/20261230220000_session_low_and_package_end.sql", import.meta.url), "utf8");
   const sqlCode = sql.split("\n").filter((line) => !line.trim().startsWith("--")).join("\n");
   assert.equal(sqlCode.includes("primary_trainer_id"), false);
-  assert.equal(sqlCode.includes("stripe"), false);
+  assert.equal(/\bstripe\b/i.test(sqlCode), false);
+  assert.match(sql, /revoke all on function public\.scan_session_alerts\(\) from public, anon, authenticated/);
+  assert.doesNotMatch(sql, /create or replace function public\.client_plan_allowance/);
+  assert.doesNotMatch(sql, /create or replace function public\.sessions_consumed/);
+  assert.doesNotMatch(sql, /create or replace function public\.enrollment_session_allowance/);
 });
 
 test("each notice has one branded email template", () => {

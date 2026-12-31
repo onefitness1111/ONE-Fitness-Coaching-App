@@ -13,6 +13,9 @@ import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/flag_utils.dart";
 import "../../../core/utils/membership_rollover.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_entry_load.dart";
+import "../../../core/utils/shown_entry_state.dart";
+import "../../../core/widgets/sessions_load_notice.dart";
 import "../../../core/utils/package_expiry.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/program_utils.dart";
@@ -344,13 +347,26 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                 ? () async {
                     final catalog = ref.read(membershipPlansProvider);
                     final next = withPrimaryMembership(info, catalog, bookings, membership.key);
-                    await SupabaseService.updateClientPlans(info.id, next);
+                    final stored = await SupabaseService.updateClientPlans(info.id, next, expected: info.plans, expectedJson: info.plansJson);
                     final marked = next.where((entry) => entry.primary).toList();
                     final planId = marked.isEmpty ? info.membershipPlanId : marked.first.planId;
                     if (planId != null && planId != info.membershipPlanId) {
                       await SupabaseService.updateClientRow(info.id, membershipPlanId: planId);
                     }
-                    update((c) => c.copyWith(plans: next, membershipPlanId: planId));
+                    // The database may move primary again if the chosen
+                    // entry has no sessions left. Read the row back. A
+                    // failed reload keeps the JSON the save returned.
+                    ClientInfo? fresh;
+                    try {
+                      fresh = await SupabaseService.loadClientById(info.id);
+                    } catch (_) {}
+                    if (fresh != null) {
+                      final loaded = fresh;
+                      update((_) => loaded);
+                    } else {
+                      final kept = await SupabaseService.plansAfterCommittedSave(info.id, stored);
+                      update((c) => c.copyWith(plans: kept, plansJson: stored, membershipPlanId: planId));
+                    }
                     if (mounted) setState(() => _openMembershipKey = null);
                   }
                 : null,
@@ -664,13 +680,13 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                             ),
                           if (ref.watch(trainerAuthProvider) == "owner" && plan != null && plan.kind == PlanKind.package)
                             PackageEndNote(clientId: info.id, planId: plan.id),
-                          if (ref.watch(trainerAuthProvider) == "owner" && plan != null && plan.kind == PlanKind.membership && !info.membershipPaused)
+                          if (ref.watch(trainerAuthProvider) == "owner" && plan != null && plan.kind == PlanKind.membership && !shownEntryFrozen(info, plan))
                             MembershipZeroNote(info: info, plan: plan, bookings: bookings),
-                          if (info.membershipCancelsAt != null)
+                          if (shownEntryCancelsAt(info, plan, entry: board.primary?.entry) != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
                               child: Text(
-                                "Cancelled · access ends ${niceDate(info.membershipCancelsAt!)}",
+                                "Cancelled · access ends ${niceDate(shownEntryCancelsAt(info, plan, entry: board.primary?.entry)!)}",
                                 style: TextStyle(
                                   fontSize: 11,
                                   color: AppColors.errorText,
@@ -686,7 +702,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                                 style: TextStyle(fontSize: 11, color: AppColors.warning, fontWeight: FontWeight.w700),
                               ),
                             ),
-                          if (info.membershipPaused)
+                          if (shownEntryFrozen(info, plan))
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
                               child: Text(
@@ -698,7 +714,7 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                                 ),
                               ),
                             )
-                          else if (freezeScheduled(info))
+                          else if (shownEntryFreezeScheduled(info, plan))
                             Padding(
                               padding: const EdgeInsets.only(top: 3),
                               child: Text(
@@ -921,51 +937,22 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
                     child: PlanExpiryRow(
                       info: info,
                       plan: plan,
-                      sessionsLeft: plan.kind == PlanKind.package
+                      sessionsLeft: plan.kind == PlanKind.package && packageCountsReady(info)
                           ? sessionsRemainingBalance(info, plan, bookings)
                           : null,
                       onChanged: (plans) => update((c) => c.copyWith(plans: plans)),
                     ),
                   ),
-                if (plan != null && plan.kind == PlanKind.package && ref.watch(coachCanProvider(CoachPermission.editPlans))) ...[
+                if (plan != null && plan.kind == PlanKind.package && !packageCountsReady(info))
                   Padding(
                     padding: const EdgeInsets.only(top: 14),
-                    child: Container(
-                      padding: const EdgeInsets.only(top: 12),
-                      decoration: BoxDecoration(
-                        border: Border(top: BorderSide(color: AppColors.line)),
-                      ),
-                      child: _SessionOverrideRow(
-                        info: info,
-                        plan: plan,
-                        bookings: bookings,
-                        showChangeNote: ref.watch(trainerAuthProvider) == "owner",
-                        onSave: (total, month, clear) async {
-                          final next = withPlanAllowance(
-                            info.plans,
-                            planId: plan.id,
-                            today: isoToday(),
-                            touchSessions: true,
-                            clearSessions: clear,
-                            maxSessionsOverride: total,
-                            maxSessionsOverrideMonth: month,
-                          );
-                          await SupabaseService.updateClientPlans(info.id, next);
-                          if (info.sessionCountOverride != null) {
-                            await SupabaseService.updateClientRow(
-                              info.id,
-                              clearSessionCountOverride: true,
-                            );
-                          }
-                          update((c) => c.copyWith(
-                                plans: next,
-                                clearSessionCountOverride: true,
-                              ));
-                        },
-                      ),
+                    child: SessionsLoadNotice(
+                      onRetry: () async {
+                        final fresh = await SupabaseService.reloadClientSessions(info);
+                        if (fresh != null) update((_) => fresh);
+                      },
                     ),
                   ),
-                ],
                 if (ref.watch(coachCanProvider(CoachPermission.editPlans)))
                   PlanAllowances(
                     info: info,
@@ -1502,7 +1489,11 @@ class _ProfileTabState extends ConsumerState<ProfileTab> {
     setState(() => _cancelBusy = true);
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final res = await SupabaseService.adminCancelMembership(clientId: info.id, mode: mode, entryId: entryKey);
+      final res = await SupabaseService.adminCancelMembership(
+        clientId: info.id,
+        mode: mode,
+        entryId: membershipCancelWireKey(info.plans, entryKey),
+      );
       if (!mounted) return;
       setState(() => _cancelBusy = false);
       final cancelsAt = res["cancelsAt"] as String?;
@@ -1816,11 +1807,15 @@ class _SessionOverrideRow extends StatefulWidget {
     required this.plan,
     required this.bookings,
     required this.onSave,
+    required this.used,
+    required this.allowance,
     this.showChangeNote = false,
   });
   final ClientInfo info;
   final MembershipPlan plan;
   final List<Booking> bookings;
+  final int used;
+  final int allowance;
 
   /// (total, month, clear) — clear:true means "remove the override entirely".
   final Future<void> Function(int? total, String? month, bool clear) onSave;
@@ -1834,14 +1829,13 @@ class _SessionOverrideRowState extends State<_SessionOverrideRow> {
   late final TextEditingController _draft;
   bool _busy = false;
 
-  int get _used =>
-      sessionsUsedThisPeriod(widget.info, widget.plan, widget.bookings);
+  int get _used => widget.used;
   int get _defaultRemaining =>
       ((widget.plan.maxSessions ?? 0) - _used).clamp(0, 1 << 30);
   bool get _hasOverride =>
       sessionOverrideIsSet(widget.info, widget.plan, membershipOverrideStamp(widget.info, widget.plan));
   int? get _currentRemaining => _hasOverride
-      ? (effectiveMaxSessions(widget.info, widget.plan) - _used).clamp(
+      ? (widget.allowance - _used).clamp(
           0,
           1 << 30,
         )
@@ -1872,7 +1866,7 @@ class _SessionOverrideRowState extends State<_SessionOverrideRow> {
         final month = widget.plan.kind == PlanKind.membership
             ? membershipOverrideStamp(widget.info, widget.plan)
             : null;
-        await widget.onSave(_used + desiredRemaining, month, false);
+        await widget.onSave(desiredRemaining, month, false);
       }
     } finally {
       if (mounted) setState(() => _busy = false);

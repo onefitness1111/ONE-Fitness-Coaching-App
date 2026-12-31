@@ -24,6 +24,7 @@ import "../../../core/web/portal_layout.dart";
 import "../../../core/web/portal_sidebar.dart";
 import "../../../core/utils/booking_utils.dart";
 import "../../../core/utils/date_utils.dart";
+import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/membership_utils.dart";
 import "../../../core/utils/merge_token_utils.dart" show outstandingWaivers;
 import "../../../core/widgets/widgets.dart";
@@ -623,9 +624,8 @@ class _ClientShellState extends ConsumerState<ClientShell> {
     // run on the frame they land, instead of only on the empty first frame.
     ref.watch(waiversProvider);
     _queueBadgeCelebration(info.id, earnedBadges);
-    final plan = ref
-        .watch(membershipPlansProvider.notifier)
-        .byId(info.membershipPlanId);
+    final plan = membershipBoard(info, ref.watch(membershipPlansProvider), bookings).primary?.plan ??
+        ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
     final pendingBooking = ref.watch(pendingBookingTargetProvider);
     final pendingDay = ref.watch(pendingDayDetailDateProvider);
     void go(String key) {

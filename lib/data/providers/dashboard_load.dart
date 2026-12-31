@@ -143,7 +143,7 @@ const staffDetailRecordColumns =
 /// Columns [SupabaseService] turns into a [Booking]. Nothing else on the row
 /// is shown, and a bare `select()` pulls columns the screen never reads.
 const bookingSelectColumns =
-    "id, client_id, trainer_id, date, slot_min, session_type, discipline, attendance_status, client_started_at, location, is_physical_assessment, overridden_by, overridden_at, override_reason, plan_id, duration_min, counts_toward_pay, cancelled_at";
+    "id, client_id, trainer_id, date, slot_min, session_type, discipline, attendance_status, client_started_at, location, is_physical_assessment, overridden_by, overridden_at, override_reason, plan_id, duration_min, counts_toward_pay, cancelled_at, created_at";
 
 const messageSelectColumns =
     "id, client_id, who, body, created_at, trainer_id, read_by_coach, channel, group_name, routed_to";

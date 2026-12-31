@@ -7,6 +7,7 @@ import "date_utils.dart";
 import "membership_billing_period.dart";
 import "membership_entries.dart";
 import "membership_rollover.dart";
+import "package_entry_load.dart";
 
 /// Session-accounting helpers ported from src/lib/helpers.js and
 /// src/data/membershipPlans.js — trimmed to what the client dashboard needs.
@@ -258,6 +259,28 @@ Iterable<Booking> _planBookings(ClientInfo info, MembershipPlan plan, List<Booki
       b.status != "cancelled" &&
       b.planId == plan.id &&
       !b.planId!.startsWith("single:"));
+  if (plan.kind == PlanKind.package && !packageCountsReady(info)) {
+    return const [];
+  }
+  if (plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.loaded) {
+    final open = <({ClientPlanEnrollment entry, int index})>[
+      for (var i = 0; i < info.plans.length; i++)
+        if (info.plans[i].planId == plan.id && info.plans[i].status == "active")
+          (entry: info.plans[i], index: i),
+    ];
+    return mine.where((b) {
+      final stored = info.packageEntryByBooking[b.id];
+      if (stored == null) return false;
+      for (final row in open) {
+        if (membershipEntryKey(row.entry, row.index) == stored) return true;
+      }
+      final parts = stored.split(":");
+      if (parts.length >= 3 && parts.first == "legacy") {
+        return open.where((row) => row.entry.startDate == parts[2]).length == 1;
+      }
+      return false;
+    });
+  }
   if (plan.kind == PlanKind.membership) {
     final today = isoTodayPacific();
     // After a freeze, sessions held from it are used from its end day until

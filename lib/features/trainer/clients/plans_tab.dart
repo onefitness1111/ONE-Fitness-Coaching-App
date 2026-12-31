@@ -12,6 +12,7 @@ import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/utils/ai_visibility.dart";
 import "../../../core/utils/date_utils.dart";
+import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/notification_triggers.dart";
 import "../../../core/utils/water_liters.dart";
 import "../../../core/utils/write_failure.dart";
@@ -1513,7 +1514,10 @@ class _CurrentProgramPageState extends ConsumerState<_CurrentProgramPage> {
         : suggestedMeterLabel(committed: committedN, suggested: suggestedN);
     final who = visibleProgramAttribution(named?.coachName, status: named?.status ?? "", isOwner: isOwner);
     final info = ref.watch(trainerRosterProvider).where((c) => c.id == widget.clientId).firstOrNull;
-    final plan = info == null ? null : ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
+    final plan = info == null
+        ? null
+        : (membershipBoard(info, ref.watch(membershipPlansProvider), const []).primary?.plan ??
+            ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId));
     final stated = record.intake["personalTraining"]?.answers["daysPerWeek"]?.toString();
     final supported = resolveCommittedDays(stated: stated, kind: plan?.kind.name, maxSessions: plan?.maxSessions);
 

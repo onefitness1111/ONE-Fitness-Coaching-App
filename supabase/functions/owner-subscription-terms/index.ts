@@ -36,7 +36,7 @@ function dayToTs(day: string): number {
   return Math.floor(new Date(day + "T12:00:00Z").getTime() / 1000);
 }
 
-serve(async (req) => {
+export async function handleOwnerSubscriptionTerms(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   try {
     const { clientId, action, renewalPriceCents, renewalDate, endsOn, clearEnd } = await req.json();
@@ -133,8 +133,12 @@ serve(async (req) => {
             listPriceCents: planPriceCents,
           });
           if (applied.updated) {
-            const { error: planErr } = await admin.from("clients").update({ plans: applied.plans }).eq("profile_id", clientId);
-            if (planErr) console.error("owner-subscription-terms: could not store the agreed price:", planErr.message);
+            const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+            try {
+              await replacePlansLocked(admin, clientId, fresh?.plans ?? [], applied.plans, null);
+            } catch (planErr) {
+              console.error("owner-subscription-terms: could not store the agreed price:", planErr instanceof Error ? planErr.message : String(planErr));
+            }
           }
         }
       }
@@ -155,4 +159,6 @@ serve(async (req) => {
     console.error("owner-subscription-terms failed:", message);
     return json({ error: message }, 400);
   }
-});
+}
+
+if (import.meta.main) serve(handleOwnerSubscriptionTerms);

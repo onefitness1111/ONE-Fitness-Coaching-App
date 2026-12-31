@@ -6,6 +6,7 @@ import "../payments/cash_purchase.dart";
 import "date_utils.dart";
 import "membership_billing_period.dart";
 import "membership_rollover.dart";
+import "package_entry_load.dart";
 
 /// One purchase the client still holds. Two purchases of the same plan are
 /// two of these, each with its own sessions.
@@ -19,6 +20,7 @@ class HeldMembership {
     required this.used,
     required this.occupying,
     required this.bookingIds,
+    this.countsKnown = true,
   });
 
   /// [ClientPlanEnrollment.entryId], or a key derived from the fields an
@@ -41,6 +43,10 @@ class HeldMembership {
   /// Bookings currently counted on this membership.
   final List<String> bookingIds;
 
+  /// False when the package assignment read failed or stopped early.
+  /// Callers must not treat [left] as a real zero in that case.
+  final bool countsKnown;
+
   int get left => allowance <= 0 ? 0 : (allowance - used).clamp(0, allowance);
 
   int get leftToBook => allowance <= 0 ? 0 : (allowance - occupying).clamp(0, allowance);
@@ -60,14 +66,48 @@ class MembershipBoard {
       ];
 }
 
-/// Stable key for an entry. Rows saved before entry ids existed keep a key
-/// built from the plan, the start date, and the payment, which older apps
-/// already round-trip. The index keeps two such rows apart if those match.
+/// Canonical purchase key. Must match `package_entry_match_key` in SQL:
+/// the entry id, otherwise `legacy:plan:start:index` with the start date
+/// cut to 10 characters. Payment id is not part of the key.
 String membershipEntryKey(ClientPlanEnrollment entry, int index) {
+  final id = entry.entryId?.trim() ?? "";
+  if (id.isNotEmpty) return id;
+  final start = entry.startDate.length >= 10 ? entry.startDate.substring(0, 10) : entry.startDate;
+  return "legacy:${entry.planId}:$start:$index";
+}
+
+/// Side-table id stored in `purchase_identities` for a row with no entry id.
+/// Must match `purchase_fingerprint` and `sync_purchase_identities`.
+String purchaseIdentityId(String clientId, ClientPlanEnrollment entry, int index) {
+  final id = entry.entryId?.trim() ?? "";
+  if (id.isNotEmpty) return id;
+  final start = entry.startDate.length >= 10 ? entry.startDate.substring(0, 10) : entry.startDate;
+  final payment = (entry.paymentIntentId ?? "").trim().isNotEmpty
+      ? entry.paymentIntentId!.trim()
+      : (entry.cashReceiptKey ?? "").trim().isNotEmpty
+          ? entry.cashReceiptKey!.trim()
+          : (entry.subscriptionId ?? "").trim();
+  return "sid:$clientId:${entry.planId}|$start|$payment|$index";
+}
+
+/// Key the deployed cancel functions already resolve. Legacy rows include
+/// the payment id, which those functions still require.
+String membershipCancelKey(ClientPlanEnrollment entry, int index) {
   final id = entry.entryId?.trim() ?? "";
   if (id.isNotEmpty) return id;
   final payment = entry.paymentIntentId ?? entry.cashReceiptKey ?? "";
   return "legacy:${entry.planId}:${entry.startDate}:$payment:$index";
+}
+
+/// Turn a board key into the cancel key both old and new functions accept.
+String? membershipCancelWireKey(List<ClientPlanEnrollment> plans, String? boardKey) {
+  if (boardKey == null || boardKey.isEmpty) return boardKey;
+  for (var i = 0; i < plans.length; i++) {
+    if (membershipEntryKey(plans[i], i) == boardKey || membershipCancelKey(plans[i], i) == boardKey) {
+      return membershipCancelKey(plans[i], i);
+    }
+  }
+  return boardKey;
 }
 
 bool _accessPlan(MembershipPlan? plan) => plan != null && !isProgramKind(plan.kind);
@@ -130,15 +170,17 @@ MembershipBoard membershipBoard(
 
   HeldMembership view(({ClientPlanEnrollment entry, MembershipPlan plan, String key, int index}) row) {
     final count = counts[row.key]!;
+    final countsKnown = row.plan.kind != PlanKind.package || packageCountsReady(info);
     return HeldMembership(
       key: row.key,
       entry: row.entry,
       plan: row.plan,
       primary: row.key == primaryRow.key,
       allowance: count.allowance,
-      used: count.used,
-      occupying: count.occupying,
-      bookingIds: count.ids.toList(),
+      used: countsKnown ? count.used : 0,
+      occupying: countsKnown ? count.occupying : 0,
+      bookingIds: countsKnown ? count.ids.toList() : const [],
+      countsKnown: countsKnown,
     );
   }
 
@@ -205,6 +247,21 @@ Map<String, _Count> _assignBookings({
       });
       if (!inPeriod) continue;
     }
+    final stored = group.first.plan.kind == PlanKind.package
+        ? info.packageEntryByBooking[booking.id]
+        : null;
+    if (group.first.plan.kind == PlanKind.package && !packageCountsReady(info)) {
+      continue;
+    }
+    if (group.first.plan.kind == PlanKind.package && info.packageEntryLoad == PackageEntryLoad.loaded) {
+      final matched = stored == null ? null : _packageCountKey(group, stored);
+      if (matched == null) continue;
+      final count = counts[matched]!;
+      count.ids.add(booking.id);
+      count.occupying += 1;
+      if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
+      continue;
+    }
     final sticky = claimed[booking.id];
     final key = sticky ?? _pickKey(group, counts, primaryKey, booking.date);
     final count = counts[key];
@@ -214,6 +271,24 @@ Map<String, _Count> _assignBookings({
     if (booking.attendanceStatus == "checked-in" || booking.attendanceStatus == "no-show") count.used += 1;
   }
   return counts;
+}
+
+/// Match the canonical purchase key. If an earlier row was removed and the
+/// index moved, match the one open purchase with the same plan and start.
+String? _packageCountKey(
+  List<({ClientPlanEnrollment entry, MembershipPlan plan, String key, int index})> group,
+  String stored,
+) {
+  for (final row in group) {
+    if (row.key == stored) return row.key;
+  }
+  final parts = stored.split(":");
+  if (parts.length >= 3 && parts.first == "legacy") {
+    final start = parts[2];
+    final same = group.where((row) => row.entry.startDate == start).toList();
+    if (same.length == 1) return same.first.key;
+  }
+  return null;
 }
 
 String _pickKey(
@@ -226,6 +301,8 @@ String _pickKey(
     final start = row.entry.startDate;
     return start.isEmpty || start.compareTo(date) <= 0;
   }
+
+  // Package ownership comes from package_booking_entries when that map is loaded.
 
   bool room(String key) {
     final count = counts[key]!;
@@ -277,7 +354,7 @@ int _allowance(ClientInfo info, MembershipPlan plan, ClientPlanEnrollment entry)
 
 /// True when any active membership still has a session the client may book.
 bool anyMembershipHasSessions(MembershipBoard board) =>
-    board.all.any((membership) => membership.leftToBook > 0);
+    board.all.any((membership) => !membership.countsKnown || membership.leftToBook > 0);
 
 /// Move [key] to the top. Sessions already counted stay on the membership
 /// they were counted against.
@@ -290,16 +367,12 @@ List<ClientPlanEnrollment> withPrimaryMembership(
   final board = membershipBoard(info, catalog, bookings);
   final chosen = board.all.where((membership) => membership.key == key).toList();
   if (chosen.isEmpty || chosen.first.primary) return info.plans;
-  final attributed = {for (final membership in board.all) membership.key: membership.bookingIds};
   return [
     for (var i = 0; i < info.plans.length; i++)
       if (membershipEntryKey(info.plans[i], i) == key)
-        info.plans[i].copyWith(primary: true, bookedIds: attributed[key] ?? const [])
+        info.plans[i].copyWith(primary: true)
       else if (_openOn(info.plans[i], isoToday()) && _accessPlan(catalog.where((plan) => plan.id == info.plans[i].planId).firstOrNull))
-        info.plans[i].copyWith(
-          primary: false,
-          bookedIds: attributed[membershipEntryKey(info.plans[i], i)] ?? info.plans[i].bookedIds,
-        )
+        info.plans[i].copyWith(primary: false)
       else
         info.plans[i],
   ];

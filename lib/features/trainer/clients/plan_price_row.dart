@@ -2,6 +2,7 @@ import "package:flutter/material.dart";
 import "../../../core/payments/membership_price.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/utils/plan_snapshot.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/client_info.dart";
 import "../../../data/models/client_plan.dart";
@@ -48,8 +49,8 @@ class _PlanPriceRowState extends State<PlanPriceRow> {
           else
             e,
       ];
-      await SupabaseService.updateClientPlans(widget.info.id, next);
-      widget.onChanged(next);
+      final stored = await SupabaseService.updateClientPlans(widget.info.id, next, expected: widget.info.plans, expectedJson: widget.info.plansJson);
+      widget.onChanged(await SupabaseService.plansAfterCommittedSave(widget.info.id, stored));
       if (mounted) {
         final shown = resolveMembershipPrice(
           listPriceCents: widget.plan.priceCents,
@@ -67,9 +68,18 @@ class _PlanPriceRowState extends State<PlanPriceRow> {
           ),
         );
       }
-    } catch (_) {
+    } catch (error) {
+      final conflict = error.toString().contains("plans were just updated") || error.toString().contains("Plans changed");
+      if (conflict) {
+        try {
+          final fresh = await SupabaseService.loadClientById(widget.info.id);
+          if (fresh != null) widget.onChanged(fresh.plans);
+        } catch (_) {}
+      }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text("Couldn't save the price — try again.")));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(conflict ? plansConflictMessage : "Couldn't save the price — try again."),
+        ));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

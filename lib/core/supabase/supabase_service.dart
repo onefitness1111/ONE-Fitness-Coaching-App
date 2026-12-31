@@ -22,6 +22,8 @@ import "../programs/program_edit.dart";
 import "../calendar/calendar_sync_hooks.dart";
 import "../utils/challenge_utils.dart";
 import "../utils/date_utils.dart";
+import "../utils/package_entry_load.dart";
+import "../utils/plan_snapshot.dart";
 import "../utils/chat_channels.dart";
 import "../utils/merge_token_utils.dart";
 import "../utils/open_spots.dart";
@@ -851,7 +853,17 @@ class SupabaseService {
         .maybeSingle();
     final clientRow = Map<String, dynamic>.from(c ?? const {});
     if (c != null) await _attachBilling([clientRow]);
-    return _clientInfoFromRow(profile, clientRow);
+    final info = _clientInfoFromRow(profile, clientRow);
+    final loaded = await _packageEntriesFor(id);
+    return info.copyWith(packageEntryByBooking: loaded.entries, packageEntryLoad: loaded.state);
+  }
+
+  /// Reload one client and keep the last complete session count if this
+  /// read fails.
+  static Future<ClientInfo?> reloadClientSessions(ClientInfo previous) async {
+    final fresh = await loadClientById(previous.id);
+    if (fresh == null) return null;
+    return keepLastGoodPackageEntries(previous, fresh);
   }
 
   static Future<List<ClientInfo>> loadRoster() async {
@@ -895,7 +907,8 @@ class SupabaseService {
         if (p["role"] == "client" && p["id"] is String) p["id"] as String,
     ];
     if (ids.isEmpty) return [];
-    return rosterFromParts(directory, await fetchClientRows(ids));
+    final roster = rosterFromParts(directory, await fetchClientRows(ids));
+    return _attachPackageEntries(roster);
   }
 
   static Future<List<Trainer>> loadTrainers({bool includePay = true}) async {
@@ -2670,6 +2683,9 @@ class SupabaseService {
       billingPeriodInvoiceId: p["billingPeriodInvoiceId"] as String?,
       sessionsRemainingAtExpiry: _asInt(p["sessionsRemainingAtExpiry"]),
       maxSessionsOverrideBeforeExpiry: _asInt(p["maxSessionsOverrideBeforeExpiry"]),
+      startedAt: p["startedAt"] as String?,
+      legacyPlanCount: p["legacyPlanCount"] == true,
+      sourceJson: Map<String, dynamic>.from(p),
     );
 
   /// Every entry of a `clients.plans` value, skipping anything malformed.
@@ -5842,6 +5858,7 @@ class SupabaseService {
     /// Set when the client is renewing a package they already hold. The
     /// server reads the saved renewal offer and uses one idempotency key per package.
     String? renewalEnrollmentStart,
+    String? renewalEntryKey,
     /// Owner only: charge the full price on the first bill of a monthly
     /// membership instead of the prorated amount. Only sent when true, and
     /// the server refuses it from anyone but the owner.
@@ -5855,6 +5872,7 @@ class SupabaseService {
         if (priceOverrideCents != null) "priceOverrideCents": priceOverrideCents,
         if (accessExpiresAt != null) "accessExpiresAt": accessExpiresAt,
         if (renewalEnrollmentStart != null) "renewalEnrollmentStart": renewalEnrollmentStart,
+        if (renewalEntryKey != null && renewalEntryKey.isNotEmpty) "renewalEntryKey": renewalEntryKey,
         if (fullFirstCharge) "fullFirstCharge": true,
       });
 
@@ -5876,12 +5894,22 @@ class SupabaseService {
   /// Used-up and low-session cards for the signed-in client.
   static Future<List<Map<String, dynamic>>> loadSessionLowNotices() async {
     try {
-      final rows = await client
-          .from("client_notices")
-          .select("kind, plan_id, enrollment_start, title, body")
-          .inFilter("kind", ["package_used_up", "membership_used_up", "sessions_low"])
-          .isFilter("dismissed_at", null);
-      return rows.map((r) => Map<String, dynamic>.from(r)).toList();
+      try {
+        final rows = await client
+            .from("client_notices")
+            .select("kind, plan_id, enrollment_start, entry_key, title, body")
+            .inFilter("kind", ["package_used_up", "membership_used_up", "sessions_low"])
+            .isFilter("dismissed_at", null);
+        return rows.map((r) => Map<String, dynamic>.from(r)).toList();
+      } catch (error) {
+        if (!error.toString().contains("entry_key")) rethrow;
+        final rows = await client
+            .from("client_notices")
+            .select("kind, plan_id, enrollment_start, title, body")
+            .inFilter("kind", ["package_used_up", "membership_used_up", "sessions_low"])
+            .isFilter("dismissed_at", null);
+        return rows.map((r) => Map<String, dynamic>.from(r)).toList();
+      }
     } catch (_) {
       return const [];
     }
@@ -5891,12 +5919,125 @@ class SupabaseService {
     required String planId,
     required String enrollmentStart,
     required String kind,
+    String? entryKey,
   }) =>
-      client.rpc("dismiss_session_notice", params: {
-        "p_plan": planId,
-        "p_start": enrollmentStart,
-        "p_kind": kind,
+      _dismissNotice(
+        "dismiss_session_notice",
+        planId: planId,
+        enrollmentStart: enrollmentStart,
+        kind: kind,
+        entryKey: entryKey,
+      );
+
+  static Future<List<ClientInfo>> attachPackageEntries(List<ClientInfo> roster) => _attachPackageEntries(roster);
+
+  static Future<List<ClientInfo>> _attachPackageEntries(List<ClientInfo> roster) async {
+    if (roster.isEmpty) return roster;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final loaded = await _packageEntryRows([for (final c in roster) c.id]);
+        return [
+          for (final info in roster)
+            keepLastGoodPackageEntries(
+              info,
+              info.copyWith(
+                packageEntryByBooking: loaded.byClient[info.id] ?? const {},
+                packageEntryLoad: loaded.state,
+              ),
+            ),
+        ];
+      } catch (error) {
+        final text = error.toString();
+        final absent = text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"));
+        if (absent) {
+          return [
+            for (final info in roster) info.copyWith(packageEntryLoad: PackageEntryLoad.absent),
+          ];
+        }
+        if (attempt < 2) await Future<void>.delayed(Duration(milliseconds: 200 * (attempt + 1)));
+      }
+    }
+    return [
+      for (final info in roster)
+        keepLastGoodPackageEntries(info, info.copyWith(packageEntryLoad: PackageEntryLoad.failed)),
+    ];
+  }
+
+  static Future<({Map<String, String> entries, PackageEntryLoad state})> _packageEntriesFor(String clientId) async {
+    for (var attempt = 0; attempt < 3; attempt++) {
+      try {
+        final loaded = await _packageEntryRows([clientId]);
+        return (entries: loaded.byClient[clientId] ?? const <String, String>{}, state: loaded.state);
+      } catch (error) {
+        final text = error.toString();
+        if (text.contains("package_booking_entries") && (text.contains("PGRST") || text.contains("does not exist") || text.contains("schema cache"))) {
+          return (entries: const <String, String>{}, state: PackageEntryLoad.absent);
+        }
+        if (attempt < 2) await Future<void>.delayed(Duration(milliseconds: 200 * (attempt + 1)));
+      }
+    }
+    return (entries: const <String, String>{}, state: PackageEntryLoad.failed);
+  }
+
+  /// Pages past the PostgREST row cap. A short page is the end. A row
+  /// missing a booking or key makes the load partial.
+  static Future<({Map<String, Map<String, String>> byClient, PackageEntryLoad state})> _packageEntryRows(
+    List<String> clientIds,
+  ) async {
+    final byClient = <String, Map<String, String>>{};
+    var partial = false;
+    for (var i = 0; i < clientIds.length; i += packageEntryClientBatch) {
+      final batch = clientIds.sublist(i, i + packageEntryClientBatch > clientIds.length ? clientIds.length : i + packageEntryClientBatch);
+      var from = 0;
+      while (true) {
+        final rows = await client
+            .from("package_booking_entries")
+            .select("client_id, booking_id, entry_key")
+            .inFilter("client_id", batch)
+            .order("booking_id")
+            .range(from, from + packageEntryPageSize - 1);
+        for (final row in rows) {
+          final clientId = row["client_id"]?.toString();
+          final bookingId = row["booking_id"]?.toString();
+          final key = row["entry_key"]?.toString();
+          if (clientId == null || bookingId == null || key == null || key.isEmpty) {
+            partial = true;
+            continue;
+          }
+          byClient.putIfAbsent(clientId, () => <String, String>{})[bookingId] = key;
+        }
+        if (!packageEntryPageIsFull(rows.length)) break;
+        from += packageEntryPageSize;
+      }
+    }
+    return (
+      byClient: byClient,
+      state: packageEntryLoadState(absent: false, failed: false, partial: partial),
+    );
+  }
+
+  /// Sets how many sessions are left on one purchase. The server adds back
+  /// the sessions already used on that purchase.
+  /// Returns false when the database function is not installed yet, so the
+  /// caller can use the previous plan save.
+  static Future<bool> setEntrySessionsRemaining({
+    required String clientId,
+    required String entryKey,
+    required int? remaining,
+  }) async {
+    try {
+      await client.rpc("set_entry_sessions_remaining", params: {
+        "p_client": clientId,
+        "p_entry_key": entryKey,
+        "p_remaining": remaining,
       });
+      return true;
+    } catch (error) {
+      final text = error.toString();
+      if (text.contains("PGRST202") || text.contains("Could not find the function")) return false;
+      rethrow;
+    }
+  }
 
   /// Pacific date and time a used-up package leaves the profile. Owner only.
   static Future<String?> packageEndLabel(String clientId, String planId) async {
@@ -5940,12 +6081,42 @@ class SupabaseService {
     required String planId,
     required String enrollmentStart,
     required String kind,
+    String? entryKey,
   }) =>
-      client.rpc("dismiss_package_renewal", params: {
-        "p_plan": planId,
-        "p_start": enrollmentStart,
-        "p_kind": kind,
-      });
+      _dismissNotice(
+        "dismiss_package_renewal",
+        planId: planId,
+        enrollmentStart: enrollmentStart,
+        kind: kind,
+        entryKey: entryKey,
+      );
+
+  /// The deployed dismiss functions take three arguments. After the
+  /// migration they also accept the purchase key. If that signature is
+  /// missing, including after a rollback, call the three-argument form.
+  static Future<void> _dismissNotice(
+    String fn, {
+    required String planId,
+    required String enrollmentStart,
+    required String kind,
+    String? entryKey,
+  }) async {
+    final base = {
+      "p_plan": planId,
+      "p_start": enrollmentStart,
+      "p_kind": kind,
+    };
+    if (entryKey != null && entryKey.isNotEmpty) {
+      try {
+        await client.rpc(fn, params: {...base, "p_entry_key": entryKey});
+        return;
+      } catch (error) {
+        final text = error.toString();
+        if (!text.contains("PGRST202") && !text.contains("Could not find the function")) rethrow;
+      }
+    }
+    await client.rpc(fn, params: base);
+  }
 
   /// One confirmation after the payment sheet succeeds. Safe to call twice.
   static Future<void> confirmPackageRenewal(String paymentIntentId) =>
@@ -7506,6 +7677,7 @@ class SupabaseService {
       birthday: c["birthday"] as String?,
       membershipPlanId: c["membership_plan_id"] as String?,
       plans: _safeMap(plansRaw.whereType<Map>(), enrollmentFromJson),
+      plansJson: List<dynamic>.from(plansRaw),
       membershipPaused: c["membership_paused"] as bool? ?? false,
       membershipPausedAt: c["membership_paused_at"] as String?,
       membershipFreezeEndsAt: c["membership_freeze_ends_at"] as String?,
@@ -7740,8 +7912,66 @@ class SupabaseService {
 
   /// Staff only (the database reverts it for anyone else): replaces the list
   /// of plans a client holds — used to change when access to one expires.
-  static Future<void> updateClientPlans(String clientId, List<ClientPlanEnrollment> plans) async {
-    await client.from("clients").update({"plans": plans.map((e) => e.toJson()).toList()}).eq("profile_id", clientId);
+  static Future<List<dynamic>> updateClientPlans(
+    String clientId,
+    List<ClientPlanEnrollment> plans, {
+    List<ClientPlanEnrollment>? expected,
+    List<dynamic>? expectedJson,
+  }) async {
+    final next = plans.map((e) => e.toJson()).toList();
+    final current = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
+    final raw = current?["plans"] ?? [];
+    final snapshot = expected == null
+        ? raw
+        : originalPlansSnapshot(expected: expected, expectedJson: expectedJson);
+    if (expected != null && !samePlansJson(raw, snapshot)) {
+      throw Exception(plansConflictMessage);
+    }
+    try {
+      await client.rpc("replace_client_plans_locked", params: {
+        "p_client": clientId,
+        "p_expected": raw,
+        "p_next": next,
+        "p_slot": null,
+      });
+    } catch (error) {
+      final text = error.toString();
+      if (text.contains("Plans changed") || text.contains("plans were just updated")) {
+        throw Exception(plansConflictMessage);
+      }
+      if (text.contains("PGRST202") || text.contains("Could not find the function")) {
+        final again = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
+        if (expected != null && !samePlansJson(again?["plans"] ?? [], snapshot)) {
+          throw Exception(plansConflictMessage);
+        }
+        await client.from("clients").update({"plans": next}).eq("profile_id", clientId);
+      } else {
+        rethrow;
+      }
+    }
+    // The primary-switch trigger can rewrite plans after the save. The next
+    // edit has to start from what the server actually stored. A failed
+    // reload does not undo the write, so the save still succeeds and the
+    // caller keeps the JSON that was written.
+    try {
+      final stored = await client.from("clients").select("plans").eq("profile_id", clientId).maybeSingle();
+      final storedPlans = stored?["plans"];
+      if (storedPlans is List) return List<dynamic>.from(storedPlans);
+    } catch (_) {}
+    return next;
+  }
+
+  /// Plans a screen keeps after [updateClientPlans]. A failed reload keeps
+  /// the JSON that save returned, with each row's stored keys attached.
+  static Future<List<ClientPlanEnrollment>> plansAfterCommittedSave(
+    String clientId,
+    List<dynamic> stored,
+  ) async {
+    try {
+      final fresh = await loadClientById(clientId);
+      if (fresh != null) return fresh.plans;
+    } catch (_) {}
+    return enrollmentsFromJson(stored);
   }
 
   /// Owner only. Sets every client currently on this membership back to the
@@ -7949,6 +8179,7 @@ class SupabaseService {
       planId: row["plan_id"] as String?,
       durationMin: _asInt(row["duration_min"]) ?? 60,
       countsTowardPay: row["counts_toward_pay"] as bool? ?? true,
+      createdAt: row["created_at"]?.toString(),
       status: row["cancelled_at"] != null ? "cancelled" : "confirmed",
     );
   }

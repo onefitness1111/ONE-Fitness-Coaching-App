@@ -6,8 +6,12 @@ import "../../../core/payments/bank_payment_copy.dart";
 import "../../../core/payments/payment_sheet_service.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
+import "../../../core/utils/package_entry_load.dart";
 import "../../../core/utils/package_renewal.dart";
-import "../../../core/widgets/app_buttons.dart";
+import "../../../core/motion/crisp_entrance.dart";
+import "../../../core/motion/smooth_collapse.dart";
+import "../../../core/motion/tactile_press.dart";
+import "../../../core/widgets/card_primary_button.dart";
 import "../../../core/widgets/app_card.dart";
 import "../../../core/widgets/billing_address_form.dart";
 import "../../../data/providers/client_providers.dart";
@@ -18,6 +22,7 @@ class _Notice {
     required this.kind,
     required this.planId,
     required this.enrollmentStart,
+    required this.entryKey,
     required this.title,
     required this.body,
   });
@@ -25,6 +30,7 @@ class _Notice {
   final String kind;
   final String planId;
   final String enrollmentStart;
+  final String entryKey;
   final String title;
   final String body;
 
@@ -62,6 +68,7 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
             kind: row["kind"]?.toString() ?? "",
             planId: row["plan_id"]?.toString() ?? "",
             enrollmentStart: row["enrollment_start"]?.toString() ?? "",
+            entryKey: row["entry_key"]?.toString() ?? "",
             title: row["title"]?.toString() ?? "",
             body: row["body"]?.toString() ?? "",
           ),
@@ -76,9 +83,19 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
         planId: notice.planId,
         enrollmentStart: notice.enrollmentStart,
         kind: notice.kind,
+        entryKey: notice.entryKey,
       );
       if (!mounted) return;
-      setState(() => _notices = _notices.where((n) => n.planId != notice.planId || n.kind != notice.kind).toList());
+      setState(() => _notices = _notices.where((n) => noticeSurvivesDismiss(
+            planId: n.planId,
+            enrollmentStart: n.enrollmentStart,
+            kind: n.kind,
+            entryKey: n.entryKey,
+            dismissedPlanId: notice.planId,
+            dismissedStart: notice.enrollmentStart,
+            dismissedKind: notice.kind,
+            dismissedEntryKey: notice.entryKey,
+          )).toList());
     } catch (_) {
       if (mounted) setState(() => _error = "Couldn't close that reminder.");
     } finally {
@@ -122,6 +139,7 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
     final (result, paymentId) = await PaymentSheetService.purchasePackageRenewal(
       planId: notice.planId,
       enrollmentStart: notice.enrollmentStart.length >= 10 ? notice.enrollmentStart.substring(0, 10) : notice.enrollmentStart,
+      entryKey: notice.entryKey,
       businessName: ref.read(platformSettingsProvider).businessName,
       billing: billing.address,
       useStoredBilling: billing.storedOnFile,
@@ -151,7 +169,16 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
     if (!mounted) return;
     setState(() {
       _busyId = null;
-      _notices = _notices.where((n) => n.planId != notice.planId || n.kind != notice.kind).toList();
+      _notices = _notices.where((n) => noticeSurvivesDismiss(
+            planId: n.planId,
+            enrollmentStart: n.enrollmentStart,
+            kind: n.kind,
+            entryKey: n.entryKey,
+            dismissedPlanId: notice.planId,
+            dismissedStart: notice.enrollmentStart,
+            dismissedKind: notice.kind,
+            dismissedEntryKey: notice.entryKey,
+          )).toList();
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(renewalConfirmedSentence(bankProcessing: result.bankProcessing, amount: renewalMoney(priceCents)))),
@@ -164,7 +191,10 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
     return Column(
       children: [
         for (final notice in _notices)
-          AppCard(
+          SmoothCollapse(
+            child: CrispEntrance(
+              child: TactilePress.card(
+                child: AppCard(
             borderColor: AppColors.goldDim,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -181,7 +211,7 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
                 ],
                 const SizedBox(height: 12),
                 if (notice.canBuy)
-                  BtnGold(
+                  CardPrimaryButton(
                     onPressed: _busyId == null ? () => _buy(notice) : null,
                     full: true,
                     child: Text(_busyId == notice.planId ? "Working…" : "Buy again"),
@@ -194,6 +224,9 @@ class _SessionLowCardState extends ConsumerState<SessionLowCard> {
                   ),
                 ),
               ],
+            ),
+                ),
+              ),
             ),
           ),
       ],

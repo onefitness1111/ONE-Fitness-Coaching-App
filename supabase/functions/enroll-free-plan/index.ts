@@ -103,11 +103,18 @@ serve(async (req) => {
     const isProgram = plan.kind === "program" || plan.kind === "nutritionProgram";
     const takesSlot = !beside && !isProgram && (plan.kind === "membership" || !existing?.membership_plan_id);
 
-    const { data: updated, error: updateErr } = await admin.from("clients").update({
-      plans: next.plans,
-      ...(takesSlot ? { membership_plan_id: planId } : {}),
-      ...(next.clearLegacy ? { session_count_override: null, session_count_override_month: null } : {}),
-    }).eq("profile_id", targetId).select("profile_id");
+    const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+    let updateErr = null;
+    try {
+      await replacePlansLocked(admin, targetId, enrollments, next.plans, takesSlot ? { membership_plan_id: planId } : null);
+      if (next.clearLegacy) {
+        const cleared = await admin.from("clients").update({ session_count_override: null, session_count_override_month: null }).eq("profile_id", targetId);
+        if (cleared.error) throw cleared.error;
+      }
+    } catch (e) {
+      updateErr = e;
+    }
+    const updated = updateErr ? null : [{ profile_id: targetId }];
     if (updateErr) throw updateErr;
     if (!updated || updated.length === 0) {
       throw new Error("Your account isn't fully set up yet — please contact your coach.");

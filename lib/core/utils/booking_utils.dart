@@ -16,6 +16,8 @@ import "merge_token_utils.dart";
 import "offered_catalog.dart";
 import "platform_settings.dart";
 import "freeze_utils.dart";
+import "package_entry_load.dart";
+import "shown_entry_state.dart";
 
 /// Booking/scheduling helpers ported from
 /// src/features/bookings/schedulingHelpers.js and src/lib/helpers.js —
@@ -485,7 +487,8 @@ BookingCheck canBookOffering(
   // and a freeze set for later does not block today. The server checks the
   // same window for every booking path (block_frozen_client_booking).
   final frozenUntil = frozenUntilOn(info, date);
-  if (frozenUntil != null) {
+  final bookingSlotMembership = plans.any((plan) => shownEntryIsSlotMembership(info, plan) && (sessionType == "large-group" || plan.allowedTypes.contains(sessionType)));
+  if (frozenUntil != null && bookingSlotMembership) {
     return BookingCheck(ok: false, reason: "paused", msg: frozenBookingMessage(frozenUntil));
   }
   if (info.bookingRestricted) {
@@ -496,6 +499,7 @@ BookingCheck canBookOffering(
   // cut-off only applies to the membership; packages are still drawn on
   // past that date below.
   final membershipEnded = info.membershipCancelsAt != null && date.compareTo(info.membershipCancelsAt!) > 0;
+  final countsUnknown = plans.any((plan) => plan.kind == PlanKind.package && !packageCountsReady(info));
 
   // Large Group classes (Hike, Outdoor HIIT) are included with any active
   // membership — not gated to whichever specific Semi-Private/One-on-One
@@ -514,9 +518,14 @@ BookingCheck canBookOffering(
   final bookable = board.all.where((membership) {
     if (!covering.any((plan) => plan.id == membership.plan.id)) return false;
     if (membership.plan.kind == PlanKind.membership && membershipEnded) return false;
+    if (!membership.countsKnown) return true;
     return membership.leftToBook > 0;
   }).toList();
   if (bookable.isNotEmpty) return BookingCheck(ok: true, planId: bookable.first.plan.id);
+  if (countsUnknown) {
+    final coveringPlan = covering.where((plan) => plan.kind != PlanKind.membership || !membershipEnded).firstOrNull;
+    if (coveringPlan != null) return BookingCheck(ok: true, planId: coveringPlan.id);
+  }
 
   var exhaustedMax = 0;
   MembershipPlan? exhausted;

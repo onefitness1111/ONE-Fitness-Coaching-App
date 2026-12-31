@@ -40,7 +40,7 @@ function dayBefore(isoDay: string): string {
   return `${prev.getUTCFullYear()}-${String(prev.getUTCMonth() + 1).padStart(2, "0")}-${String(prev.getUTCDate()).padStart(2, "0")}`;
 }
 
-serve(async (req) => {
+export async function handleRolloverMembershipSessions(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   try {
@@ -147,7 +147,13 @@ serve(async (req) => {
         return rolled.enrollment;
       });
       if (!changed) continue;
-      const { error } = await admin.from("clients").update({ plans: next }).eq("profile_id", client.profile_id);
+      const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+      let error = null;
+      try {
+        await replacePlansLocked(admin, client.profile_id, client.plans ?? [], next, null);
+      } catch (e) {
+        error = e;
+      }
       if (error) {
         console.error("rollover update failed", client.profile_id);
         throw new Error("Couldn't save rolled sessions.");
@@ -166,4 +172,6 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+if (import.meta.main) serve(handleRolloverMembershipSessions);

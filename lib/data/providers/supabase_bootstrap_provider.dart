@@ -1137,7 +1137,7 @@ Future<void> _openClient({
   if (generation != _loadGeneration) return;
   final homeRead = await _ifReady(homeRecordF);
   final profile = SupabaseService.provisionalProfile(role: "client");
-  final roster = SupabaseService.rosterFromParts([profile], clientRows);
+  final roster = await SupabaseService.attachPackageEntries(SupabaseService.rosterFromParts([profile], clientRows));
   final bookings = SupabaseService.bookingsFromRows(bookingRows);
   final plans = SupabaseService.plansFromRows(planRows);
   final records = homeRead != null && homeRead.succeeded
@@ -1254,7 +1254,7 @@ Future<void> _openStaff({
   final clientRows = rows[0];
   final trainerRows = rows[1];
   final withContacts = rows[2];
-  final roster = SupabaseService.rosterFromParts(withContacts, clientRows);
+  final roster = await SupabaseService.attachPackageEntries(SupabaseService.rosterFromParts(withContacts, clientRows));
   final trainers = SupabaseService.trainersFromParts(withContacts, trainerRows);
   final bookings = SupabaseService.bookingsFromRows(bookingRows);
   final plans = SupabaseService.plansFromRows(planRows);
@@ -1440,7 +1440,7 @@ Future<void> _clientBehind(
     if (generation != _loadGeneration) return;
     await SupabaseService.attachBilling(clientRows);
     if (generation != _loadGeneration) return;
-    final roster = SupabaseService.rosterFromParts([merged], clientRows);
+    final roster = await SupabaseService.attachPackageEntries(SupabaseService.rosterFromParts([merged], clientRows));
     hold.roster.setAll(roster);
     if (roster.isNotEmpty) hold.info.update((_) => roster.first);
     final coachIds = [
@@ -1486,7 +1486,7 @@ Future<void> _staffBehind(
     if (generation != _loadGeneration) return;
     await SupabaseService.attachBilling(clientRows);
     if (generation != _loadGeneration) return;
-    final nextRoster = SupabaseService.rosterFromParts(copies, clientRows);
+    final nextRoster = await SupabaseService.attachPackageEntries(SupabaseService.rosterFromParts(copies, clientRows));
     hold.roster.setAll(nextRoster);
     // The first paint already merged contacts. This refresh keeps pay that
     // loaded in between, then replaces the coach list. My Profile and the

@@ -26,7 +26,7 @@ function money(cents: number): string {
   return `$${(cents / 100).toFixed(2)}`;
 }
 
-serve(async (req) => {
+export async function handleConfirmPackageRenewal(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   try {
@@ -81,15 +81,23 @@ serve(async (req) => {
     const title = "Renewal confirmed";
     const body = `Your ${planName} renewal went through. ${money(amount)} was charged to the card on file.`;
 
-    const { error: noticeErr } = await admin.from("client_notices").insert({
+    const notice = {
       client_id: user.id,
       kind: "package_confirmed",
       plan_id: meta.plan_id || "",
       enrollment_start: meta.enrollment_start || null,
+      entry_key: meta.renewal_entry_key || "",
       title,
       body,
-    });
-    if (noticeErr && noticeErr.code !== "23505") console.error("renewal confirmation notice failed");
+    };
+    const { error: noticeErr } = await admin.from("client_notices").insert(notice);
+    if (noticeErr && /entry_key/i.test(noticeErr.message || "")) {
+      const { entry_key: _drop, ...legacyNotice } = notice;
+      const retry = await admin.from("client_notices").insert(legacyNotice);
+      if (retry.error && retry.error.code !== "23505") console.error("renewal confirmation notice failed");
+    } else if (noticeErr && noticeErr.code !== "23505") {
+      console.error("renewal confirmation notice failed");
+    }
 
     await notifyProfile(admin, user.id, title, body, false, {
       type: "package-confirmed",
@@ -117,4 +125,6 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+if (import.meta.main) serve(handleConfirmPackageRenewal);

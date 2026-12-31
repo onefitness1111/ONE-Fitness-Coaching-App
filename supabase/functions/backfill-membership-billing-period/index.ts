@@ -20,7 +20,7 @@ const CORS = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-serve(async (req) => {
+export async function handleBackfillMembershipBillingPeriod(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   try {
     const body = await req.json().catch(() => ({}));
@@ -95,8 +95,8 @@ serve(async (req) => {
         next.push(planned.enrollment);
       }
       if (!dryRun && changed) {
-        const { error: writeError } = await admin.from("clients").update({ plans: next }).eq("profile_id", client.profile_id);
-        if (writeError) throw writeError;
+        const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+        await replacePlansLocked(admin, client.profile_id, client.plans ?? [], next, null);
         written += 1;
       }
     }
@@ -113,4 +113,6 @@ serve(async (req) => {
     console.error("backfill-membership-billing-period failed:", message);
     return json({ ok: false, error: "The billing-period backfill could not be completed.", code: "backfill_failed" }, 400);
   }
-});
+}
+
+if (import.meta.main) serve(handleBackfillMembershipBillingPeriod);

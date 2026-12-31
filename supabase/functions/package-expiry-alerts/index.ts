@@ -23,7 +23,7 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
 };
 
-serve(async (req) => {
+export async function handlePackageExpiryAlerts(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   const url = Deno.env.get("SUPABASE_URL") ?? "";
@@ -73,7 +73,7 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-});
+}
 
 // deno-lint-ignore no-explicit-any
 async function sendClient(admin: any, row: any, business: string): Promise<boolean> {
@@ -161,3 +161,5 @@ async function sendOwners(admin: any, row: any, business: string): Promise<boole
     return false;
   }
 }
+
+if (import.meta.main) serve(handlePackageExpiryAlerts);

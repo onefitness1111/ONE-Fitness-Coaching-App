@@ -8,7 +8,9 @@ import "../../../core/navigation/local_back_stack.dart";
 import "../../../core/supabase/supabase_service.dart";
 import "../../../core/theme/app_colors.dart";
 import "../../../core/web/portal_layout.dart";
+import "../../../core/utils/membership_entries.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_entry_load.dart";
 import "../../../core/utils/photo_picker_utils.dart";
 import "../../../core/legal/sms_consent.dart";
 import "../../../core/legal/terms_screen.dart";
@@ -199,12 +201,11 @@ class _ProfileSettingsScreenState extends ConsumerState<ProfileSettingsScreen> {
 
     final info = ref.watch(clientInfoProvider);
     final bookings = ref.watch(clientBookingsProvider);
-    final plan = ref
-        .watch(membershipPlansProvider.notifier)
-        .byId(info.membershipPlanId);
-    final mStatus = plan != null
+    final plan = membershipBoard(info, ref.watch(membershipPlansProvider), bookings).primary?.plan ??
+        ref.watch(membershipPlansProvider.notifier).byId(info.membershipPlanId);
+    final mStatus = plan != null && (plan.kind != PlanKind.package || packageCountsReady(info))
         ? membershipStatusLabel(info, plan, bookings)
-        : null;
+        : (plan != null ? "Couldn't load your sessions" : null);
 
     final wide = portalIsWide(context);
     return SingleChildScrollView(

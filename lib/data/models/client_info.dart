@@ -41,6 +41,9 @@ class ClientInfo {
     this.emergencyContactPhone,
     this.bookingRestricted = false,
     this.bookingRestrictedReason,
+    this.packageEntryByBooking = const {},
+    this.packageEntryLoad = PackageEntryLoad.absent,
+    this.plansJson,
   });
 
   final String id;
@@ -175,6 +178,17 @@ class ClientInfo {
   final bool bookingRestricted;
   final String? bookingRestrictedReason;
 
+  /// Booking id to purchase key, from `package_booking_entries`.
+  /// Booking id to purchase key. Used only when [packageEntryLoad] is loaded.
+  final Map<String, String> packageEntryByBooking;
+
+  /// Whether the assignment table was absent, loaded, partial, or failed.
+  final PackageEntryLoad packageEntryLoad;
+
+  /// The plans document as loaded. A later save sends this back as the
+  /// snapshot the editor started from.
+  final List<dynamic>? plansJson;
+
   ClientInfo copyWith({
     String? name,
     String? email,
@@ -215,6 +229,9 @@ class ClientInfo {
     String? bookingRestrictedReason,
     bool clearBookingRestrictedReason = false,
     List<ClientPlanEnrollment>? plans,
+    Map<String, String>? packageEntryByBooking,
+    PackageEntryLoad? packageEntryLoad,
+    List<dynamic>? plansJson,
   }) =>
       ClientInfo(
         id: id,
@@ -253,8 +270,19 @@ class ClientInfo {
         bookingRestrictedReason: clearBookingRestrictedReason
             ? null
             : (bookingRestrictedReason ?? this.bookingRestrictedReason),
+        packageEntryByBooking: packageEntryByBooking ?? this.packageEntryByBooking,
+        packageEntryLoad: packageEntryLoad ?? this.packageEntryLoad,
+        plansJson: plansJson ??
+            (plans == null
+                ? this.plansJson
+                : plans.every((entry) => entry.sourceJson != null)
+                    ? [for (final entry in plans) Map<String, dynamic>.from(entry.sourceJson!)]
+                    : null),
       );
 }
+
+/// How the package assignment table was read for this client.
+enum PackageEntryLoad { absent, loaded, partial, failed }
 
 /// Stored in [ClientInfo.bookingLocation] when the client chose "Any
 /// location" — distinct from null, which means they never chose.

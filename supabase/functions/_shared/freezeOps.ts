@@ -140,11 +140,16 @@ export async function startFreeze(admin: Admin, stripe: Stripe, client: Row, fro
   const anchorDay = client.billing_anchor_day ?? stripeDay;
   const heldUntil = nextBillingOnOrAfter(to, anchorDay) ?? to;
   const plans = await holdsFor(admin, client, from, to, heldUntil);
+  const { replacePlansLocked } = await import("./lockedPlans.mjs");
+  try {
+    await replacePlansLocked(admin, client.profile_id, client.plans ?? [], plans, null);
+  } catch {
+    throw new Error("Couldn't save the freeze.");
+  }
   const { error } = await admin.from("clients").update({
     membership_paused: true,
     membership_paused_at: from,
     membership_freeze_ends_at: to,
-    plans,
   }).eq("profile_id", client.profile_id);
   if (error) throw new Error("Couldn't save the freeze.");
 }
@@ -173,10 +178,11 @@ export async function endFreeze(
 ): Promise<{ resumeFailures: number; cancelledScheduled: boolean }> {
   if (!client.membership_paused) {
     const cleared = clearFreezeHolds(client.plans).plans;
+    const { replacePlansLocked } = await import("./lockedPlans.mjs");
+    await replacePlansLocked(admin, client.profile_id, client.plans ?? [], cleared, null);
     const { error } = await admin.from("clients").update({
       membership_paused_at: null,
       membership_freeze_ends_at: null,
-      plans: cleared,
     }).eq("profile_id", client.profile_id);
     if (error) throw new Error("Couldn't cancel the scheduled freeze.");
     return { resumeFailures: 0, cancelledScheduled: true };
@@ -193,12 +199,13 @@ export async function endFreeze(
   const plans = moveFreezeHolds(client.plans, endDay, heldUntil).plans;
   const banked = (client.membership_paused_days || 0) + daysBetween(client.membership_paused_at, endDay);
 
+  const { replacePlansLocked } = await import("./lockedPlans.mjs");
+  await replacePlansLocked(admin, client.profile_id, client.plans ?? [], plans, null);
   const { error } = await admin.from("clients").update({
     membership_paused: false,
     membership_paused_at: null,
     membership_freeze_ends_at: null,
     membership_paused_days: banked,
-    plans,
   }).eq("profile_id", client.profile_id);
   if (error) throw new Error("Couldn't end the freeze.");
   return { resumeFailures, cancelledScheduled: false };

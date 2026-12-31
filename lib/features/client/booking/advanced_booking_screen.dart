@@ -16,6 +16,7 @@ import "../../../core/utils/date_utils.dart";
 import "../../../core/utils/onboarding_utils.dart";
 import "../../../core/utils/domain_labels.dart";
 import "../../../core/utils/membership_utils.dart";
+import "../../../core/utils/package_entry_load.dart";
 import "../../../core/utils/merge_token_utils.dart";
 import "../../../core/widgets/widgets.dart";
 import "../../../data/models/booking.dart";
@@ -167,6 +168,9 @@ class _AdvancedBookingScreenState extends ConsumerState<AdvancedBookingScreen> {
   /// the run and the "how far out" copy.
   int _remainingFor(ClientInfo info, List<MembershipPlan> plans, List<Booking> bookings) {
     final type = _sessionType;
+    if (plans.any((plan) => plan.kind == PlanKind.package) && !packageCountsReady(info)) {
+      return 1 << 20;
+    }
     var total = 0;
     for (final plan in plans) {
       if (type != null && type != "large-group" && !plan.allowedTypes.contains(type)) continue;

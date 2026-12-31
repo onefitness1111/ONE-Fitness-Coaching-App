@@ -16,7 +16,7 @@ const CORS_HEADERS = {
 
 const PAGE = 1000;
 
-serve(async (req) => {
+export async function handleApplyMembershipDefaults(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   try {
@@ -71,8 +71,14 @@ serve(async (req) => {
         patch.session_count_override = null;
         patch.session_count_override_month = null;
       }
-      const { error } = await admin.from("clients").update(patch).eq("profile_id", client.profile_id);
-      if (error) throw new Error("Couldn't update everyone on this membership.");
+      if (plansChanged) {
+        const { replacePlansLocked } = await import("../_shared/lockedPlans.mjs");
+        await replacePlansLocked(admin, client.profile_id, plans, next, null);
+      }
+      if (clearLegacy) {
+        const { error } = await admin.from("clients").update({ session_count_override: null, session_count_override_month: null }).eq("profile_id", client.profile_id);
+        if (error) throw new Error("Couldn't update everyone on this membership.");
+      }
     }
 
     return new Response(JSON.stringify({ ok: true, affected }), {
@@ -86,4 +92,6 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+if (import.meta.main) serve(handleApplyMembershipDefaults);

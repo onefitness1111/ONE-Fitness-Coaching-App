@@ -21,6 +21,7 @@ class Booking {
     this.planId,
     this.durationMin = 60,
     this.countsTowardPay = true,
+    this.createdAt,
   });
 
   final String id;
@@ -64,6 +65,10 @@ class Booking {
   /// False when the session was comped (a free add). It still shows on the
   /// schedule. It does not count toward that coach's pay.
   final bool countsTowardPay;
+
+  /// When the booking row was created. Compared with a purchase timestamp
+  /// so two purchases on the same day keep their own sessions.
+  final String? createdAt;
 
   int get endSlot => slot + durationMin;
 

@@ -23,6 +23,7 @@ import {
   effectivePackageMax,
   renewalDiscountCents,
   renewalIdempotencyKey,
+  renewalPurchaseIdempotencyKey,
   renewalOffer,
   renewalOfferFromSettings,
 } from "../_shared/packageRenewal.ts";
@@ -31,6 +32,7 @@ import { customPriceMetadata } from "../_shared/membershipPrice.mjs";
 import { stripeCouponDuration } from "../_shared/couponDuration.mjs";
 import { purchaseCredit } from "../_shared/accountCredit.mjs";
 import { isMonthlyPlan, planRenewalDay } from "../_shared/planPaymentType.mjs";
+import { membershipEntryKey, membershipEntryKeyMatches, resolvePurchaseForClient } from "../_shared/membershipEntries.mjs";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -52,11 +54,11 @@ function calculateFeeCents(subtotalCents: number, feeConfig: any): number {
   return pct + flat;
 }
 
-serve(async (req) => {
+export async function handleCreatePaymentIntent(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
 
   try {
-    const { planId, couponCode, targetClientId, paymentMethod, priceOverrideCents, accessExpiresAt, renewalEnrollmentStart, fullFirstCharge } = await req.json();
+    const { planId, couponCode, targetClientId, paymentMethod, priceOverrideCents, accessExpiresAt, renewalEnrollmentStart, renewalEntryKey, fullFirstCharge } = await req.json();
     if (!planId) throw new Error("planId is required");
 
     const authedClient = createClient(
@@ -180,6 +182,7 @@ serve(async (req) => {
     let renewalKey: string | null = null;
     let renewalOfferName: "discount" | "full" | null = null;
     let renewalConfig: ReturnType<typeof renewalOfferFromSettings> | null = null;
+    let heldKey = "";
     const renewalStart = typeof renewalEnrollmentStart === "string" ? renewalEnrollmentStart.slice(0, 10) : "";
     // A renewal is the package the client already holds, so a ghost package
     // still renews. A new purchase of a ghost plan is refused unless staff
@@ -194,18 +197,52 @@ serve(async (req) => {
       if (!isPackage || isSubscription) throw new Error("That renewal is for a session package.");
       if (!/^\d{4}-\d{2}-\d{2}$/.test(renewalStart)) throw new Error("That package was not found.");
       const heldPlans = Array.isArray(clientRow?.plans) ? clientRow.plans : [];
-      const held = heldPlans.find((e: { status?: string; planId?: string; startDate?: string }) =>
-        e?.status === "active" && e?.planId === planId && String(e?.startDate || "").slice(0, 10) === renewalStart
-      );
+      const wantedKey = typeof renewalEntryKey === "string" ? renewalEntryKey.trim() : "";
+      const sameStart = heldPlans
+        .map((e: { status?: string; planId?: string; startDate?: string }, index: number) => ({ e, index }))
+        .filter(({ e }) => e?.status === "active" && e?.planId === planId && String(e?.startDate || "").slice(0, 10) === renewalStart);
+      if (!wantedKey && sameStart.length !== 1) {
+        throw new Error("Update the app to renew that purchase.");
+      }
+      let heldIndex = wantedKey
+        ? heldPlans.findIndex((e: { status?: string; planId?: string; startDate?: string }, index: number) =>
+          e?.status === "active" && e?.planId === planId && String(e?.startDate || "").slice(0, 10) === renewalStart
+          && membershipEntryKeyMatches(e, index, wantedKey)
+        )
+        : sameStart[0].index;
+      if (wantedKey && heldIndex < 0) {
+        const named = await resolvePurchaseForClient(admin, buyerId, heldPlans, wantedKey);
+        if (named?.entry?.status === "active" && named.entry?.planId === planId && String(named.entry?.startDate || "").slice(0, 10) === renewalStart) {
+          heldIndex = named.index;
+        }
+      }
+      const held = heldIndex >= 0 ? heldPlans[heldIndex] : null;
       if (!held) throw new Error("That package is not on your account.");
+      heldKey = membershipEntryKey(held, heldIndex);
+      const sameStartCount = sameStart.length;
       assertPlanPurchasable(plan, { renewingHeldPlan: true });
 
-      const { count: usedCount } = await admin.from("bookings")
-        .select("id", { count: "exact", head: true })
-        .eq("client_id", buyerId)
-        .eq("plan_id", planId)
-        .in("attendance_status", ["checked-in", "no-show"])
-        .is("cancelled_at", null);
+      let usedCount = 0;
+      const counted = await admin.rpc("session_entry_counts", { p_client: buyerId });
+      if (!counted.error && Array.isArray(counted.data)) {
+        const row = counted.data.find((item: { entry_key?: string; plan_id?: string }) =>
+          item.plan_id === planId && (item.entry_key === heldKey || item.entry_key === wantedKey)
+        );
+        if (!row) throw new Error("That package is not on your account.");
+        usedCount = Number(row.used ?? 0);
+      } else if (counted.error && !/session_entry_counts|PGRST202|Could not find the function/i.test(counted.error.message || "")) {
+        throw new Error("Couldn't read the sessions on that package.");
+      } else if (sameStartCount !== 1) {
+        throw new Error("Update the app to renew that purchase.");
+      } else {
+        const legacy = await admin.from("bookings")
+          .select("id", { count: "exact", head: true })
+          .eq("client_id", buyerId)
+          .eq("plan_id", planId)
+          .in("attendance_status", ["checked-in", "no-show"])
+          .is("cancelled_at", null);
+        usedCount = legacy.count || 0;
+      }
       const todayMonth = new Intl.DateTimeFormat("en-CA", {
         timeZone: "America/Los_Angeles",
         year: "numeric",
@@ -218,13 +255,29 @@ serve(async (req) => {
       });
       const remaining = Math.max(0, maxSessions - (usedCount || 0));
 
-      const { data: alreadyPaid } = await admin.from("package_renewal_charges")
-        .select("payment_intent_id")
+      const paidResult = await admin.from("package_renewal_charges")
+        .select("payment_intent_id, entry_key")
         .eq("client_id", buyerId)
         .eq("plan_id", planId)
         .eq("enrollment_start", renewalStart)
-        .eq("status", "succeeded")
-        .maybeSingle();
+        .eq("status", "succeeded");
+      let paidRows = (paidResult.data || []) as { payment_intent_id?: string; entry_key?: string }[];
+      if (paidResult.error && /entry_key/i.test(paidResult.error.message || "")) {
+        const legacyPaid = await admin.from("package_renewal_charges")
+          .select("payment_intent_id")
+          .eq("client_id", buyerId)
+          .eq("plan_id", planId)
+          .eq("enrollment_start", renewalStart)
+          .eq("status", "succeeded");
+        if (legacyPaid.error) throw new Error("Couldn't read the renewal offer. Please try again.");
+        if (sameStartCount !== 1) throw new Error("Update the app to renew that purchase.");
+        paidRows = (legacyPaid.data || []) as { payment_intent_id?: string }[];
+      } else if (paidResult.error) {
+        throw new Error("Couldn't read the renewal offer. Please try again.");
+      }
+      const alreadyPaid = paidRows.find((row) => String(row.entry_key || "") === heldKey)
+        || (sameStartCount === 1 ? paidRows.find((row) => !row.entry_key) : null)
+        || null;
       if (alreadyPaid) {
         return new Response(JSON.stringify({
           alreadyRenewed: true,
@@ -234,21 +287,42 @@ serve(async (req) => {
         }), { headers: { ...CORS_HEADERS, "Content-Type": "application/json" } });
       }
 
-      const { data: discountNotice } = await admin.from("client_notices")
-        .select("forfeited")
+      const keyedNotices = await admin.from("client_notices")
+        .select("forfeited, entry_key")
         .eq("client_id", buyerId)
         .eq("kind", "package_discount")
         .eq("plan_id", planId)
-        .eq("enrollment_start", renewalStart)
-        .maybeSingle();
+        .eq("enrollment_start", renewalStart);
+      let discountNotices = keyedNotices.data as { forfeited?: boolean; entry_key?: string }[] | null;
+      let scoped = true;
+      if (keyedNotices.error) {
+        const missingKey = /entry_key/i.test(keyedNotices.error.message || "");
+        if (!missingKey) throw new Error("Couldn't read the renewal offer. Please try again.");
+        const legacyNotices = await admin.from("client_notices")
+          .select("forfeited")
+          .eq("client_id", buyerId)
+          .eq("kind", "package_discount")
+          .eq("plan_id", planId)
+          .eq("enrollment_start", renewalStart);
+        if (legacyNotices.error) throw new Error("Couldn't read the renewal offer. Please try again.");
+        discountNotices = legacyNotices.data;
+        scoped = false;
+      }
       // The percent is read here. A percent on the request is ignored.
       if (settingsErr) throw new Error("Couldn't read the renewal offer. Please try again.");
       renewalConfig = renewalOfferFromSettings(settingsRow?.data);
-      const offer = renewalOffer(remaining, maxSessions, priceCents, discountNotice?.forfeited === true, false, renewalConfig);
+      const discountForfeited = (discountNotices || []).some((notice) =>
+        notice.forfeited === true && (
+          !scoped
+          || String(notice.entry_key || "") === heldKey
+          || (String(notice.entry_key || "") === "" && sameStartCount === 1)
+        )
+      );
+      const offer = renewalOffer(remaining, maxSessions, priceCents, discountForfeited, false, renewalConfig);
       if (offer === "none") throw new Error("This package does not have a renewal offer right now.");
       if (offer === "discount") discountCents = renewalDiscountCents(priceCents, renewalConfig.percent);
       renewalOfferName = offer;
-      renewalKey = renewalIdempotencyKey(buyerId, planId, renewalStart, offer);
+      renewalKey = renewalPurchaseIdempotencyKey(buyerId, planId, renewalStart, heldKey, offer);
       const expectedAmount = purchaseCredit({
         balanceCents: Number(clientRow?.balance_cents ?? 0),
         goodsCents: Math.max(0, priceCents - discountCents),
@@ -289,7 +363,7 @@ serve(async (req) => {
             }
           }
           const attempt = Number(started.attempt || 1) + 1;
-          renewalKey = renewalIdempotencyKey(buyerId, planId, renewalStart, offer, attempt);
+          renewalKey = renewalPurchaseIdempotencyKey(buyerId, planId, renewalStart, heldKey, offer, attempt);
         }
       }
     } else if (rawCode) {
@@ -329,6 +403,7 @@ serve(async (req) => {
       ...(renewalOfferName ? {
         renewal_offer: renewalOfferName,
         enrollment_start: renewalStart,
+        renewal_entry_key: heldKey,
         renewal_key: renewalKey || "",
         ...(renewalOfferName === "discount" && renewalConfig ? { renewal_percent: String(renewalConfig.percent) } : {}),
       } : {}),
@@ -523,6 +598,7 @@ serve(async (req) => {
         client_id: buyerId,
         plan_id: planId,
         enrollment_start: renewalStart,
+        entry_key: heldKey,
         offer: renewalOfferName,
         payment_intent_id: intent.id,
         amount_cents: amountCents,
@@ -551,4 +627,6 @@ serve(async (req) => {
       headers: { ...CORS_HEADERS, "Content-Type": "application/json" },
     });
   }
-});
+}
+
+if (import.meta.main) serve(handleCreatePaymentIntent);
