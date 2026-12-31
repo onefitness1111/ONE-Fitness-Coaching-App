@@ -32,25 +32,29 @@ struct ExerciseView: View {
         let exercise = engine.displayedExercise
         return GeometryReader { geo in
             let gap = WatchScale.gap(in: geo.size)
-            let pageHeight = geo.size.height + geo.safeAreaInsets.bottom
+            // GeometryReader is already inside the safe area and still reports the insets.
+            // Adding those insets again drops the block into the lower half of the watch.
+            let timed = exercise.map(WorkoutRules.logKind) == .timed
+            let numeral = timed
+                ? min(WatchScale.numeral, geo.size.height < 160 ? 22 : 28)
+                : min(WatchScale.numeral + (geo.size.height >= 150 ? 8 : 4), geo.size.height * 0.28)
             ScrollView {
                 VStack(spacing: 0) {
-                    VStack(spacing: gap) {
-                        Spacer(minLength: 0)
+                    VStack(spacing: timed ? 2 : gap) {
                         infoBlock(engine: engine, exercise: exercise)
                         if engine.displayedExercise.map(WorkoutRules.logKind) == .boxing
                             || engine.day?.boxing != nil {
                             timedAndBoxingControls(available: geo.size)
                         } else {
-                            valuesRow(engine: engine)
-                                .padding(.bottom, max(4, gap))
+                            valuesRow(engine: engine, numeral: numeral)
                             if engine.displayedExercise.map(WorkoutRules.logKind) == .timed {
                                 timedAndBoxingControls(available: geo.size)
                             }
+                            Spacer(minLength: timed ? 2 : gap)
                             if engine.prescribedSetsComplete() && store.editingField == nil {
-                                WatchPrimaryButton(title: "Finish Workout") { store.requestFinish() }
+                                WatchPrimaryButton(title: "Finish Workout", height: timed && geo.size.height < 160 ? 34 : (timed ? 36 : WatchScale.primaryHeight)) { store.requestFinish() }
                             } else {
-                                WatchPrimaryButton(title: "Log Set") { store.logSet() }
+                                WatchPrimaryButton(title: "Log Set", height: timed && geo.size.height < 160 ? 34 : (timed ? 36 : WatchScale.primaryHeight)) { store.logSet() }
                                     .accessibilityLabel(logSetLabel(engine))
                             }
                             if let hint = store.logSetHint {
@@ -58,13 +62,15 @@ struct ExerciseView: View {
                                     .font(.system(size: 11))
                                     .foregroundStyle(WatchTheme.mute)
                                     .multilineTextAlignment(.center)
+                                    .lineLimit(2)
+                                    .minimumScaleFactor(0.8)
                             }
                         }
                     }
                     .padding(.horizontal, WatchScale.sidePad(in: geo.size))
-                    .padding(.top, max(geo.safeAreaInsets.top, gap))
-                    .padding(.bottom, WatchScale.bottomPad(in: geo.size))
-                    .frame(width: geo.size.width, height: pageHeight, alignment: .bottom)
+                    .padding(.top, timed ? 1 : gap)
+                    .padding(.bottom, timed ? (geo.size.height < 170 ? 10 : 8) : WatchScale.bottomPad(in: geo.size))
+                    .frame(width: geo.size.width, height: timed ? geo.size.height - geo.safeAreaInsets.bottom : geo.size.height, alignment: .top)
                     if showsBelowFold {
                         belowFold
                             .padding(.top, WatchScale.py(12))
@@ -75,6 +81,7 @@ struct ExerciseView: View {
             }
             .scrollIndicators(.hidden)
         }
+        .ignoresSafeArea(edges: .bottom)
         .focusable(true)
         .digitalCrownRotation(
             $store.crownValue,
@@ -194,29 +201,29 @@ struct ExerciseView: View {
         return (1...max(exercise.prescribedSets, 1)).filter { engine.logged[exercise.id]?[$0]?.completed == true }.count
     }
 
-    private func valuesRow(engine: SessionEngine) -> some View {
+    private func valuesRow(engine: SessionEngine, numeral: CGFloat) -> some View {
         let kind = engine.displayedExercise.map(WorkoutRules.logKind) ?? .strength
         return HStack(spacing: 0) {
             switch kind {
             case .strength, .bodyweight:
-                valueColumn(field: "reps", unit: "REPS", text: repsText(engine), confirmed: repsConfirmed(engine))
+                valueColumn(field: "reps", unit: "REPS", text: repsText(engine), confirmed: repsConfirmed(engine), numeral: numeral)
                 if kind == .strength {
                     divider
-                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine))
+                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine), numeral: numeral)
                 }
             case .timed, .boxing:
-                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.displayedExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil)
+                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.displayedExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
                 if let distance = engine.displayedExercise?.distance, !distance.isEmpty {
                     divider
-                    valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? distance, confirmed: engine.currentDraft().distance != nil)
+                    valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? distance, confirmed: engine.currentDraft().distance != nil, numeral: numeral)
                 }
             case .distance:
-                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.currentExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil)
+                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.currentExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
                 divider
-                valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? engine.currentExercise?.distance ?? "—", confirmed: engine.currentDraft().distance != nil)
+                valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? engine.currentExercise?.distance ?? "—", confirmed: engine.currentDraft().distance != nil, numeral: numeral)
             }
         }
-        .frame(height: (engine.displayedExercise.map(WorkoutRules.logKind) == .timed ? min(WatchScale.numeral, 28) : WatchScale.numeral) + 18)
+        .frame(height: numeral + (kind == .timed ? 12 : 18))
     }
 
     private var divider: some View {
@@ -225,14 +232,14 @@ struct ExerciseView: View {
             .frame(width: 1, height: WatchScale.py(42))
     }
 
-    private func valueColumn(field: String, unit: String, text: String, confirmed: Bool) -> some View {
+    private func valueColumn(field: String, unit: String, text: String, confirmed: Bool, numeral: CGFloat = WatchScale.numeral) -> some View {
         let focused = store.editingField == field
         return Button {
             store.beginEdit(field)
         } label: {
             VStack(spacing: 1) {
                 Text(text)
-                    .font(.system(size: WatchScale.numeral, weight: .bold))
+                    .font(.system(size: numeral, weight: .bold))
                     .monospacedDigit()
                     .tracking(-1.4)
                     .foregroundStyle(confirmed ? WatchTheme.txt : WatchTheme.mute)
@@ -371,9 +378,9 @@ struct ExerciseView: View {
                     .font(.system(size: 22, weight: .bold))
                     .monospacedDigit()
                     .foregroundStyle(WatchTheme.txt)
-                WatchGhostButton(title: "Stop") { store.stopExerciseTimer() }
+                WatchGhostButton(title: "Stop", height: 30) { store.stopExerciseTimer() }
             } else {
-                WatchGhostButton(title: "Start timer") { store.startExerciseTimer() }
+                WatchGhostButton(title: "Start timer", height: 30) { store.startExerciseTimer() }
             }
         }
         if kind == .boxing || store.engine.day?.boxing != nil {
@@ -579,6 +586,7 @@ struct MetricsView: View {
         }
         .padding(.horizontal, WatchScale.sidePad)
         .padding(.bottom, WatchScale.bottomPad)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     private func metric(_ value: String, unit: String) -> some View {
@@ -684,5 +692,6 @@ struct SummaryView: View {
         }
         .padding(.horizontal, 10)
         .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 }

@@ -29,6 +29,7 @@ struct HomeView: View {
             }
             .padding(.horizontal, 10)
             .padding(.bottom, 8)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
         .scrollIndicators(.hidden)
     }
@@ -76,6 +77,7 @@ struct ChooseDayView: View {
                     .foregroundStyle(WatchTheme.mute)
             }
             .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, alignment: .top)
         }
         .scrollIndicators(.hidden)
     }

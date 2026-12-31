@@ -138,6 +138,7 @@ struct WatchPrimaryButton: View {
 
 struct WatchGhostButton: View {
     let title: String
+    var height: CGFloat = WatchScale.ghostHeight
     let action: () -> Void
 
     var body: some View {
@@ -146,7 +147,7 @@ struct WatchGhostButton: View {
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(WatchTheme.txt)
                 .frame(maxWidth: .infinity)
-                .frame(height: WatchScale.ghostHeight)
+                .frame(height: height)
                 .background(WatchTheme.card)
                 .clipShape(Capsule())
         }
