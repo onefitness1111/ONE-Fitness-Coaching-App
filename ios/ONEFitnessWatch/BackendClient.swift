@@ -40,6 +40,22 @@ final class BackendClient: WatchBackend, @unchecked Sendable {
         )
     }
 
+    /// Read-only library fetch. Equipment lives on `data.equipmentIds`.
+    func loadExerciseLibrary(accessToken: String) async throws -> ExerciseLibrary {
+        var request = URLRequest(url: base.appendingPathComponent("rest/v1/exercises"))
+        request.setValue(publishableKey, forHTTPHeaderField: "apikey")
+        request.setValue("Bearer \(accessToken)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        var components = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            URLQueryItem(name: "select", value: "id,data"),
+        ]
+        request.url = components.url
+        let data = try await send(request)
+        let rows = try JSONSerialization.jsonObject(with: data) as? [[String: Any]] ?? []
+        return ExerciseLibrary.parse(rows: rows)
+    }
+
     func verifiedUserId(accessToken: String) async throws -> String {
         var request = URLRequest(url: base.appendingPathComponent("auth/v1/user"))
         request.setValue(publishableKey, forHTTPHeaderField: "apikey")

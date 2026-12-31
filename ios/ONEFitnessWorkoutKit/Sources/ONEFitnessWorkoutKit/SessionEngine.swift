@@ -141,6 +141,18 @@ public final class SessionEngine: @unchecked Sendable {
         if phase == .idle { phase = .active }
     }
 
+    /// Fill library equipment onto the open workout without resetting sets.
+    public func applyLibrary(_ library: ExerciseLibrary) {
+        if var current = day {
+            current = library.applying(to: current)
+            day = current
+        }
+        if var current = program {
+            current = library.applying(to: current)
+            program = current
+        }
+    }
+
     /// Keep the open attempt so the home screen can offer Resume Workout.
     public func parkForHome() {
         guard day != nil, attempt != nil else { return }
@@ -441,7 +453,8 @@ public final class SessionEngine: @unchecked Sendable {
             weight: draft.weightLbs,
             time: draft.time,
             distance: draft.distance,
-            roundsCompleted: kind == .boxing ? draft.reps : nil
+            roundsCompleted: kind == .boxing ? draft.reps : nil,
+            requiresWeight: WorkoutRules.requiresWeight(exercise)
         ) else {
             return false
         }
@@ -493,7 +506,8 @@ public final class SessionEngine: @unchecked Sendable {
             weight: draft.weightLbs,
             time: draft.time,
             distance: draft.distance,
-            roundsCompleted: kind == .boxing ? draft.reps : nil
+            roundsCompleted: kind == .boxing ? draft.reps : nil,
+            requiresWeight: WorkoutRules.requiresWeight(exercise)
         ) else {
             return false
         }
@@ -993,7 +1007,8 @@ public final class SessionEngine: @unchecked Sendable {
                 reps: set.completedReps,
                 weight: set.completedWeight,
                 time: set.completedTime,
-                distance: set.completedDistance
+                distance: set.completedDistance,
+                requiresWeight: WorkoutRules.requiresWeight(exercise)
             )
         }
         set.setLoggedAt = WatchTimestamp.string(from: at)
@@ -1085,7 +1100,8 @@ public final class SessionEngine: @unchecked Sendable {
             reps: draft.reps,
             weight: draft.weightLbs,
             time: draft.time,
-            distance: draft.distance
+            distance: draft.distance,
+            requiresWeight: WorkoutRules.requiresWeight(exercise)
         ) else {
             return false
         }

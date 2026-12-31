@@ -5,8 +5,11 @@ public let lbsPerKg = 2.2046226218
 public enum WorkoutRules {
     /// Classify a prescription. Boxing drills win, then timed, then distance.
     /// A loaded lift stays weighted even when the coach left the prescribed
-    /// weight blank. The iPhone grid still shows a weight box in that case.
+    /// weight blank. The watch uses Coach Chris's weight-box rule, not the
+    /// iPhone grid, which always shows weight.
     /// Only an unloaded rep movement is bodyweight.
+    /// Loaded timed or distance movements keep that kind so the timer and
+    /// distance stay on screen. The watch adds a weight box beside them.
     public static func logKind(_ exercise: ExercisePrescription) -> ExerciseLogKind {
         if exercise.boxingDrill || (exercise.rounds ?? 0) > 0 {
             return .boxing
@@ -23,23 +26,19 @@ public enum WorkoutRules {
         return .bodyweight
     }
 
-    /// True when the library equipment or the exercise name names a load.
-    /// A missing prescribed weight does not make a barbell lift bodyweight.
+    /// True when the watch should show a weight box.
+    /// Library equipment, a load word in the name, or "weighted" wins.
+    /// A missing prescribed weight does not make a loaded lift bodyweight.
     public static func isWeightedMovement(_ exercise: ExercisePrescription) -> Bool {
-        if parseTargetWeight(exercise.weight) != nil { return true }
-        let kind = loadKind(
-            equipment: exercise.equipment,
-            name: exercise.name,
-            laterality: exercise.laterality
-        )
-        if kind != .other { return true }
-        let equipment = exercise.equipment.map { $0.lowercased() }
-        let loadWords = ["barbell", "dumbbell", "dumbell", "machine", "cable", "kettlebell", "plate", "smith", "ez", "trap", "hex", "landmine"]
-        if equipment.contains(where: { item in loadWords.contains(where: { item.contains($0) }) }) {
-            return true
-        }
-        let name = exercise.name.lowercased()
-        return loadWords.contains { name.contains($0) }
+        WeightBoxRule.showsWeightBox(exercise)
+    }
+
+    /// Loaded timed or distance work still uses that log kind, and also
+    /// needs a canonical pound value before the set counts as complete.
+    public static func requiresWeight(_ exercise: ExercisePrescription) -> Bool {
+        let kind = logKind(exercise)
+        if kind == .boxing { return false }
+        return isWeightedMovement(exercise)
     }
 
     public static func setIsValidCompletion(
@@ -48,17 +47,19 @@ public enum WorkoutRules {
         weight: Double?,
         time: String?,
         distance: String?,
-        roundsCompleted: Int? = nil
+        roundsCompleted: Int? = nil,
+        requiresWeight: Bool = false
     ) -> Bool {
+        let weightReady = !requiresWeight || (weight ?? 0) > 0
         switch kind {
         case .strength:
             return (reps ?? 0) > 0 && (weight ?? 0) > 0
         case .bodyweight:
             return (reps ?? 0) > 0
         case .timed:
-            return hasPositiveMeasure(time) || (reps ?? 0) > 0
+            return (hasPositiveMeasure(time) || (reps ?? 0) > 0) && weightReady
         case .distance:
-            return hasPositiveMeasure(distance) || (reps ?? 0) > 0
+            return (hasPositiveMeasure(distance) || (reps ?? 0) > 0) && weightReady
         case .boxing:
             return (roundsCompleted ?? 0) > 0 || (reps ?? 0) > 0
         }

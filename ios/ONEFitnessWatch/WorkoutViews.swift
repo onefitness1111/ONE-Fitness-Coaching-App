@@ -366,25 +366,35 @@ struct ExerciseView: View {
     }
 
     private func valuesRow(engine: SessionEngine, numeral: CGFloat) -> some View {
-        let kind = engine.displayedExercise.map(WorkoutRules.logKind) ?? .strength
+        let exercise = engine.displayedExercise
+        let kind = exercise.map(WorkoutRules.logKind) ?? .strength
+        let showWeight = exercise.map(WorkoutRules.requiresWeight) ?? (kind == .strength)
         return HStack(spacing: 0) {
             switch kind {
             case .strength, .bodyweight:
                 valueColumn(field: "reps", unit: "REPS", text: repsText(engine), confirmed: repsConfirmed(engine), numeral: numeral)
-                if kind == .strength {
+                if showWeight {
                     divider
                     valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine), numeral: numeral)
                 }
             case .timed, .boxing:
-                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.displayedExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
-                if let distance = engine.displayedExercise?.distance, !distance.isEmpty {
+                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? exercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
+                if let distance = exercise?.distance, !distance.isEmpty {
                     divider
                     valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? distance, confirmed: engine.currentDraft().distance != nil, numeral: numeral)
+                }
+                if showWeight {
+                    divider
+                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine), numeral: numeral)
                 }
             case .distance:
                 valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.currentExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
                 divider
                 valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? engine.currentExercise?.distance ?? "—", confirmed: engine.currentDraft().distance != nil, numeral: numeral)
+                if showWeight {
+                    divider
+                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine), numeral: numeral)
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
