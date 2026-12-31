@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct WorkoutPager: View {
     @EnvironmentObject var store: WatchSessionStore
@@ -35,18 +36,31 @@ struct ExerciseView: View {
         return GeometryReader { geo in
             let gap = WatchScale.gap(in: geo.size)
             let timed = exercise.map(WorkoutRules.logKind) == .timed
-            let logHeight = WatchScale.primaryHeight / 2
+            let logHeight = WatchScale.primaryHeight * 0.6
             let numeral = timed
                 ? min(36, max(24, geo.size.height * 0.14))
                 : min(56, max(34, geo.size.height * 0.20))
             // Full-screen page reports the status-row inset. A page still
             // inside the safe area reports 0, and must not add that inset again.
-            let topPad = max(48, geo.size.height * 0.22)
+            let topPad = max(40, geo.size.height * 0.185)
             let bottomPad = max(geo.safeAreaInsets.bottom, 4)
+            let titleWidth = geo.size.width - WatchScale.sidePad(in: geo.size) * 2
+            let titleLines = ExerciseTitleSplit.lines(
+                name: displayTitle(engine: engine, exercise: exercise),
+                equipment: exercise?.equipment ?? [],
+                fitsOneLine: titleFits(displayTitle(engine: engine, exercise: exercise), width: titleWidth)
+            )
+            // A two-line title makes the header taller, so the value block
+            // needs a smaller upward shift to keep the two gaps equal.
+            let valueShift = (titleLines.second == nil ? -7 : -4.5) * geo.size.height / 215
             ScrollView {
                 VStack(spacing: 0) {
                     VStack(spacing: 0) {
-                        infoBlock(engine: engine, exercise: exercise)
+                        infoBlock(
+                            engine: engine,
+                            exercise: exercise,
+                            titleWidth: titleWidth
+                        )
                         if engine.displayedExercise.map(WorkoutRules.logKind) == .boxing
                             || engine.day?.boxing != nil {
                             Spacer(minLength: gap)
@@ -57,7 +71,7 @@ struct ExerciseView: View {
                             VStack(spacing: 0) {
                                 Spacer(minLength: gap)
                                 valuesRow(engine: engine, numeral: numeral)
-                                    .offset(y: -7 * geo.size.height / 215)
+                                    .offset(y: valueShift)
                                 Spacer(minLength: gap)
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -124,17 +138,22 @@ struct ExerciseView: View {
         )
     }
 
-    private func infoBlock(engine: SessionEngine, exercise: ExercisePrescription?) -> some View {
-        VStack(spacing: WatchScale.gap > 5 ? 3 : 2) {
+    private func infoBlock(engine: SessionEngine, exercise: ExercisePrescription?, titleWidth: CGFloat) -> some View {
+        let title = displayTitle(engine: engine, exercise: exercise)
+        let lines = ExerciseTitleSplit.lines(
+            name: title,
+            equipment: exercise?.equipment ?? [],
+            fitsOneLine: titleFits(title, width: titleWidth)
+        )
+        return VStack(spacing: WatchScale.gap > 5 ? 3 : 2) {
             chipRow(engine: engine)
-            Text(displayTitle(engine: engine, exercise: exercise))
-                .font(.system(size: WatchScale.title, weight: .bold))
-                .tracking(-0.3)
-                .foregroundStyle(WatchTheme.txt)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.8)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 0) {
+                titleLine(lines.first)
+                if let second = lines.second {
+                    titleLine(second)
+                }
+            }
+            .frame(maxWidth: .infinity)
             HStack(spacing: 4) {
                 if let icon = EquipmentMap.primaryIcon(
                     equipment: exercise?.equipment ?? [],
@@ -208,10 +227,33 @@ struct ExerciseView: View {
     }
 
     private func displayTitle(engine: SessionEngine, exercise: ExercisePrescription?) -> String {
+        if store.screenshotScene == "long-name" {
+            return "Dumbbell incline bench press"
+        }
         if engine.day?.boxing != nil {
             return engine.day?.title ?? "Boxing"
         }
         return exercise?.name ?? ""
+    }
+
+    private func titleLine(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: WatchScale.title, weight: .bold))
+            .tracking(-0.3)
+            .foregroundStyle(WatchTheme.txt)
+            .multilineTextAlignment(.center)
+            .lineLimit(1)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+    }
+
+    private func titleFits(_ text: String, width: CGFloat) -> Bool {
+        let font = UIFont.systemFont(ofSize: WatchScale.title, weight: .bold)
+        let measured = (text as NSString).size(withAttributes: [
+            .font: font,
+            .kern: -0.3,
+        ]).width
+        return measured <= width
     }
 
     private func completedCount(_ engine: SessionEngine) -> Int {

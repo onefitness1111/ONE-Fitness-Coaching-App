@@ -958,6 +958,8 @@ final class WatchSessionStore: ObservableObject {
         case "exercise":
             start(program: program, day: day)
             beginEdit("weight")
+        case "long-name":
+            start(program: program, day: day)
         case "leave-confirm":
             start(program: program, day: day)
             fillDraftFromPlaceholders()
