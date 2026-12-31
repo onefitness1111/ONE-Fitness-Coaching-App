@@ -146,6 +146,73 @@ final class RelogSetTests: XCTestCase {
         XCTAssertTrue(engine.restRunning)
     }
 
+    func testUnsavedPastEditIsDiscardedWhenLeavingTheSet() {
+        let engine = engine()
+        let now = Date(timeIntervalSince1970: 1_788_100_420)
+        log(engine, reps: 8, weight: 40, now: now)
+        engine.markSynced()
+        engine.swipeBy(-1)
+        engine.editReps(12)
+        engine.editWeightLbs(55)
+        XCTAssertTrue(engine.reviewValuesDifferFromLogged)
+
+        engine.swipeBy(1)
+        XCTAssertFalse(engine.awayFromLive)
+        XCTAssertEqual(engine.setNum, 2)
+        XCTAssertEqual(engine.logged["bench"]?[1]?.completedReps, 8)
+        XCTAssertEqual(engine.logged["bench"]?[1]?.completedWeight, 40)
+        XCTAssertTrue(engine.pendingOps.isEmpty)
+
+        engine.swipeBy(-1)
+        XCTAssertEqual(engine.currentDraft().reps, 8)
+        XCTAssertEqual(engine.currentDraft().weightLbs, 40)
+        XCTAssertFalse(engine.reviewValuesDifferFromLogged)
+    }
+
+    func testChangingBackThenLeavingKeepsTheLoggedSet() {
+        let engine = engine()
+        let now = Date(timeIntervalSince1970: 1_788_100_430)
+        log(engine, reps: 8, weight: 40, now: now)
+        engine.markSynced()
+        engine.swipeBy(-1)
+        engine.editReps(12)
+        engine.editReps(8)
+        engine.editWeightLbs(40)
+        XCTAssertFalse(engine.reviewValuesDifferFromLogged)
+
+        engine.swipeBy(1)
+        XCTAssertEqual(engine.logged["bench"]?[1]?.completedReps, 8)
+        XCTAssertEqual(engine.logged["bench"]?[1]?.completedWeight, 40)
+        XCTAssertTrue(engine.pendingOps.isEmpty)
+        engine.swipeBy(-1)
+        XCTAssertEqual(engine.currentDraft().reps, 8)
+        XCTAssertEqual(engine.currentDraft().weightLbs, 40)
+    }
+
+    func testSwipeForwardFromCurrentSetGoesToNextExercise() {
+        let engine = engine()
+        log(engine, reps: 8, weight: 40, now: Date(timeIntervalSince1970: 1_788_100_440))
+        engine.skipRest()
+        XCTAssertEqual(engine.currentExercise?.id, "bench")
+        XCTAssertEqual(engine.setNum, 2)
+
+        engine.swipeBy(1)
+        XCTAssertEqual(engine.currentExercise?.id, "row")
+        XCTAssertFalse(engine.awayFromLive)
+
+        engine.swipeBy(-1)
+        XCTAssertEqual(engine.currentExercise?.id, "bench")
+        XCTAssertEqual(engine.setNum, 3)
+        engine.swipeBy(-1)
+        XCTAssertEqual(engine.setNum, 2)
+        engine.swipeBy(1)
+        XCTAssertEqual(engine.setNum, 3)
+        engine.swipeBy(1)
+        XCTAssertEqual(engine.currentExercise?.id, "row")
+        XCTAssertEqual(engine.setNum, 1)
+        XCTAssertFalse(engine.awayFromLive)
+    }
+
     func testRelogRejectedWhenWorkoutIsNotActive() {
         let engine = engine()
         log(engine, reps: 8, weight: 40, now: Date(timeIntervalSince1970: 1_788_100_400))

@@ -39,8 +39,10 @@ public final class SessionEngine: @unchecked Sendable {
     public private(set) var healthKitSavedAttemptIds: Set<String> = []
     public private(set) var finishedEntry: WorkoutLogEntry?
     public private(set) var crownPreviewPartner: Bool = false
-    /// True while a logged set is open for Re-log. Rest keeps running underneath.
+    /// True while a logged set is open for Re-Log Set. Rest keeps running underneath.
     public private(set) var reviewingLoggedSet: Bool = false
+    /// True while the screen is on a set behind the live set.
+    public private(set) var awayFromLive: Bool = false
     public private(set) var lastLoggedExerciseIndex: Int?
     public private(set) var lastLoggedSetNum: Int?
     private var liveExerciseIndex: Int = 0
@@ -126,6 +128,7 @@ public final class SessionEngine: @unchecked Sendable {
         self.remoteStamps = [:]
         self.localStamps = [:]
         self.reviewingLoggedSet = false
+        self.awayFromLive = false
         self.lastLoggedExerciseIndex = nil
         self.lastLoggedSetNum = nil
         self.exerciseIndex = WorkoutRules.firstUnfinishedExerciseIndex(exercises: day.exercises, logged: logged)
@@ -173,6 +176,7 @@ public final class SessionEngine: @unchecked Sendable {
         logDate = snapshot.logDate
         prefs = snapshot.prefs
         reviewingLoggedSet = snapshot.reviewingLoggedSet ?? false
+        awayFromLive = snapshot.awayFromLive ?? reviewingLoggedSet
         lastLoggedExerciseIndex = snapshot.lastLoggedExerciseIndex
         lastLoggedSetNum = snapshot.lastLoggedSetNum
         liveExerciseIndex = snapshot.liveExerciseIndex ?? exerciseIndex
@@ -211,6 +215,7 @@ public final class SessionEngine: @unchecked Sendable {
             logDate: logDate,
             prefs: prefs,
             reviewingLoggedSet: reviewingLoggedSet,
+            awayFromLive: awayFromLive,
             lastLoggedExerciseIndex: lastLoggedExerciseIndex,
             lastLoggedSetNum: lastLoggedSetNum,
             liveExerciseIndex: liveExerciseIndex,
@@ -221,7 +226,9 @@ public final class SessionEngine: @unchecked Sendable {
 
     public func swipeToExercise(_ index: Int) {
         guard exercises.indices.contains(index) else { return }
+        discardUnsavedPastEdits()
         reviewingLoggedSet = false
+        awayFromLive = false
         exerciseIndex = index
         crownPreviewPartner = false
         openCurrentExerciseAtNextUnfinishedSet()
@@ -230,23 +237,23 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     /// Horizontal swipe. Vertical stays metrics.
-    /// Back from the live set or rest opens the just-logged set, then earlier
-    /// logged sets of this exercise, then earlier exercises' logged sets.
-    /// Forward from a reviewed set walks back toward the live set or rest.
+    /// Back steps one set at a time, including into the previous exercise's last set.
+    /// Forward from a past set steps one set at a time back toward the live set.
     /// Forward from the live set still moves to the next exercise.
     public func swipeBy(_ delta: Int) {
         guard phase == .active, delta != 0 else { return }
         crownPreviewPartner = false
-        if reviewingLoggedSet {
-            moveReview(by: delta)
+        if awayFromLive {
+            discardUnsavedPastEdits()
+            movePast(by: delta)
             return
         }
         if delta < 0 {
-            if let target = backTargetFromLive() {
-                beginReview(exerciseIndex: target.exerciseIndex, setNum: target.setNum)
-            } else {
-                swipeToExercise(exerciseIndex - 1)
-            }
+            guard let target = adjacentSet(from: SetCursor(exerciseIndex: exerciseIndex, setNum: setNum), delta: -1) else { return }
+            liveExerciseIndex = exerciseIndex
+            liveSetNum = setNum
+            liveSide = side
+            showPastSet(target)
             return
         }
         swipeToExercise(exerciseIndex + 1)
@@ -278,10 +285,10 @@ public final class SessionEngine: @unchecked Sendable {
             || draft.distance != set.completedDistance
     }
 
-    /// Rest stays visible only on the live screen. A reviewed set covers it
+    /// Rest stays visible only on the live screen. A past set covers it
     /// without stopping the countdown.
     public var showsRestScreen: Bool {
-        !reviewingLoggedSet && (restRunning || (restRemaining ?? 0) > 0)
+        !awayFromLive && (restRunning || (restRemaining ?? 0) > 0)
     }
 
     public func setCrownPreview(_ preview: Bool) {
@@ -301,7 +308,13 @@ public final class SessionEngine: @unchecked Sendable {
         guard phase == .active, let exercise = currentExercise else { return }
         guard number >= 1 && number <= exercise.prescribedSets else { return }
         guard logged[exercise.id]?[number]?.completed == true else { return }
-        beginReview(exerciseIndex: exerciseIndex, setNum: number)
+        discardUnsavedPastEdits()
+        if !awayFromLive {
+            liveExerciseIndex = exerciseIndex
+            liveSetNum = setNum
+            liveSide = side
+        }
+        showPastSet(SetCursor(exerciseIndex: exerciseIndex, setNum: number))
     }
 
     public func editReps(_ value: Int?) {
@@ -543,54 +556,68 @@ public final class SessionEngine: @unchecked Sendable {
         var setNum: Int
     }
 
-    private func loggedTrail() -> [SetCursor] {
+    private func setSequence() -> [SetCursor] {
         var trail: [SetCursor] = []
         for (index, exercise) in exercises.enumerated() {
             let count = exercise.prescribedSets
             guard count > 0 else { continue }
-            for number in 1...count where logged[exercise.id]?[number]?.completed == true {
+            for number in 1...count {
                 trail.append(SetCursor(exerciseIndex: index, setNum: number))
             }
         }
         return trail
     }
 
-    private func backTargetFromLive() -> SetCursor? {
-        let trail = loggedTrail()
-        let current = SetCursor(exerciseIndex: exerciseIndex, setNum: setNum)
-        if let exerciseIndex = lastLoggedExerciseIndex,
-           let setNum = lastLoggedSetNum {
-            let logged = SetCursor(exerciseIndex: exerciseIndex, setNum: setNum)
-            if trail.contains(logged), logged != current {
-                return logged
-            }
-        }
-        // Already sitting on the just-logged set, so back means the set before it.
-        if let index = trail.firstIndex(of: current), index > 0 {
-            return trail[index - 1]
-        }
-        if trail.last != current {
-            return trail.last
-        }
-        return nil
+    private func adjacentSet(from cursor: SetCursor, delta: Int) -> SetCursor? {
+        let trail = setSequence()
+        guard let index = trail.firstIndex(of: cursor) else { return nil }
+        let next = index + delta
+        guard trail.indices.contains(next) else { return nil }
+        return trail[next]
     }
 
-    private func beginReview(exerciseIndex: Int, setNum: Int) {
-        guard exercises.indices.contains(exerciseIndex) else { return }
-        let exercise = exercises[exerciseIndex]
-        guard setNum >= 1, setNum <= exercise.prescribedSets else { return }
-        guard logged[exercise.id]?[setNum]?.completed == true else { return }
-        if !reviewingLoggedSet {
-            liveExerciseIndex = self.exerciseIndex
-            liveSetNum = self.setNum
-            liveSide = side
-        }
-        reviewingLoggedSet = true
+    private func showPastSet(_ cursor: SetCursor) {
+        guard exercises.indices.contains(cursor.exerciseIndex) else { return }
+        let exercise = exercises[cursor.exerciseIndex]
+        guard cursor.setNum >= 1, cursor.setNum <= exercise.prescribedSets else { return }
+        awayFromLive = true
         crownPreviewPartner = false
-        self.exerciseIndex = exerciseIndex
-        self.setNum = setNum
+        exerciseIndex = cursor.exerciseIndex
+        setNum = cursor.setNum
         side = .first
-        seedReviewDraft(exercise: exercise, setNum: setNum)
+        if logged[exercise.id]?[cursor.setNum]?.completed == true {
+            reviewingLoggedSet = true
+            seedReviewDraft(exercise: exercise, setNum: cursor.setNum)
+        } else {
+            reviewingLoggedSet = false
+            seedDraftFromLoggedIfNeeded()
+        }
+    }
+
+    private func movePast(by delta: Int) {
+        let current = SetCursor(exerciseIndex: exerciseIndex, setNum: setNum)
+        guard let target = adjacentSet(from: current, delta: delta) else { return }
+        let live = SetCursor(exerciseIndex: liveExerciseIndex, setNum: liveSetNum)
+        if target == live {
+            endReview()
+            return
+        }
+        showPastSet(target)
+    }
+
+    /// Leaving a past set without Re-Log Set drops crown edits. The logged
+    /// record and the outbox stay unchanged.
+    private func discardUnsavedPastEdits() {
+        guard awayFromLive, let exercise = currentExercise else { return }
+        if exercise.isUnilateral {
+            drafts[draftKey(exercise.id, setNum, .first)] = nil
+            drafts[draftKey(exercise.id, setNum, .other)] = nil
+        } else {
+            drafts[draftKey(exercise.id, setNum, nil)] = nil
+        }
+        if logged[exercise.id]?[setNum]?.completed == true {
+            seedReviewDraft(exercise: exercise, setNum: setNum)
+        }
     }
 
     private func seedReviewDraft(exercise: ExercisePrescription, setNum: Int) {
@@ -605,24 +632,9 @@ public final class SessionEngine: @unchecked Sendable {
         )
     }
 
-    private func moveReview(by delta: Int) {
-        let trail = loggedTrail()
-        guard let current = trail.firstIndex(of: SetCursor(exerciseIndex: exerciseIndex, setNum: setNum)) else {
-            endReview()
-            return
-        }
-        let next = current + delta
-        if next < 0 { return }
-        if next >= trail.count {
-            endReview()
-            return
-        }
-        let target = trail[next]
-        beginReview(exerciseIndex: target.exerciseIndex, setNum: target.setNum)
-    }
-
     private func endReview() {
         reviewingLoggedSet = false
+        awayFromLive = false
         exerciseIndex = liveExerciseIndex
         setNum = liveSetNum
         side = liveSide
@@ -844,7 +856,9 @@ public final class SessionEngine: @unchecked Sendable {
     }
 
     public func jumpToFirstUnfinished() {
+        discardUnsavedPastEdits()
         reviewingLoggedSet = false
+        awayFromLive = false
         exerciseIndex = WorkoutRules.firstUnfinishedExerciseIndex(exercises: exercises, logged: logged)
         openCurrentExerciseAtNextUnfinishedSet()
     }
@@ -1399,6 +1413,7 @@ public struct SessionSnapshot: Codable, Sendable {
     public var logDate: String
     public var prefs: WeightLoggingPrefs
     public var reviewingLoggedSet: Bool? = nil
+    public var awayFromLive: Bool? = nil
     public var lastLoggedExerciseIndex: Int? = nil
     public var lastLoggedSetNum: Int? = nil
     public var liveExerciseIndex: Int? = nil
