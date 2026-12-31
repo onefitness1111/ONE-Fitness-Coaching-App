@@ -629,6 +629,32 @@ struct PauseView: View {
     }
 }
 
+struct LeaveWorkoutConfirmView: View {
+    @EnvironmentObject var store: WatchSessionStore
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Text("Leave workout?")
+                .font(.system(size: 15, weight: .bold))
+                .foregroundStyle(WatchTheme.txt)
+                .multilineTextAlignment(.center)
+            Text("Logged sets stay saved.")
+                .font(.system(size: 12))
+                .foregroundStyle(WatchTheme.mute)
+                .multilineTextAlignment(.center)
+            WatchPrimaryButton(title: "Leave") { store.confirmLeaveLoggedWorkout() }
+            Button("Keep going") { store.cancelLeaveWorkout() }
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(WatchTheme.mute)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+                .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+}
+
 struct FinishConfirmView: View {
     @EnvironmentObject var store: WatchSessionStore
 

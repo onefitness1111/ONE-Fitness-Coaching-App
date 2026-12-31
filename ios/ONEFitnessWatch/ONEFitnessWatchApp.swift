@@ -53,6 +53,8 @@ struct RootView: View {
                                 FinishConfirmView()
                             } else if store.engine.phase == .paused {
                                 PauseView()
+                            } else if store.confirmLeaveWorkout {
+                                LeaveWorkoutConfirmView()
                             } else if store.showingWorkout {
                                 WorkoutPager()
                             } else if store.chooseDay {
@@ -73,12 +75,33 @@ struct RootView: View {
             }
             .toolbar {
                 if store.screenshotScene != "icons" {
-                    ToolbarItem(placement: .topBarLeading) {
-                        SyncChip(
-                            status: store.syncStatus,
-                            reconnect: store.statusMessage == "Reconnect iPhone",
-                            offline: store.offline
-                        )
+                    if store.showsWorkoutBackButton {
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button {
+                                store.requestLeaveWorkout()
+                            } label: {
+                                Image(systemName: "chevron.backward")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(WatchTheme.txt)
+                            }
+                            .accessibilityLabel("Back")
+                        }
+                        ToolbarItem(placement: .topBarTrailing) {
+                            SyncChip(
+                                status: store.syncStatus,
+                                reconnect: store.statusMessage == "Reconnect iPhone",
+                                offline: store.offline,
+                                iconOnly: true
+                            )
+                        }
+                    } else {
+                        ToolbarItem(placement: .topBarLeading) {
+                            SyncChip(
+                                status: store.syncStatus,
+                                reconnect: store.statusMessage == "Reconnect iPhone",
+                                offline: store.offline
+                            )
+                        }
                     }
                 }
             }

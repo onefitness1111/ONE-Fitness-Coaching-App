@@ -87,13 +87,16 @@ struct SyncChip: View {
     let status: SyncStatus
     var reconnect: Bool = false
     var offline: Bool = false
+    var iconOnly: Bool = false
 
     var body: some View {
         HStack(spacing: 3) {
             Image(systemName: icon)
                 .font(.system(size: 9, weight: .semibold))
-            Text(label)
-                .font(.system(size: 10, weight: .medium))
+            if !iconOnly {
+                Text(label)
+                    .font(.system(size: 10, weight: .medium))
+            }
         }
         .foregroundStyle(WatchTheme.mute)
         .offset(y: -11)

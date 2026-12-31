@@ -366,6 +366,8 @@ public final class WatchRuntime: @unchecked Sendable {
             try? await backend.endAttempt(attemptId: attempt, accessToken: access)
         }
         health.discard(attemptId: attempt)
+        boxing = nil
+        clearExerciseTimer()
         engine = SessionEngine()
         persist()
     }
