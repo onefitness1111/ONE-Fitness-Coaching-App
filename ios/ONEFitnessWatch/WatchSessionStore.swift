@@ -632,7 +632,9 @@ final class WatchSessionStore: ObservableObject {
                 weight: draft.weightLbs,
                 time: draft.time,
                 distance: draft.distance,
-                roundsCompleted: boxingRound
+                roundsCompleted: boxingRound,
+                requiresWeight: exercise.map(WorkoutRules.requiresWeight) ?? false,
+                requiresAssist: exercise.map(WorkoutRules.showsAssistBox) ?? false
             )
         }()
         let historyRecall = exercise.flatMap {
@@ -814,6 +816,10 @@ final class WatchSessionStore: ObservableObject {
             }
             let generation = authGeneration
             let account = clientId
+            if let library = try? await BackendClient.shared.loadExerciseLibrary(accessToken: token), !library.isEmpty {
+                guard self.authGeneration == generation, self.clientId == account else { return }
+                runtime.applyLibrary(library)
+            }
             let payload = try await BackendClient.shared.loadClient(clientId: clientId, accessToken: token)
             guard self.authGeneration == generation, self.clientId == account else { return }
             runtime.applyPrograms(payload.programs, history: payload.logs)
@@ -886,11 +892,17 @@ final class WatchSessionStore: ObservableObject {
         case .strength:
             return "Enter reps and weight, then log the set."
         case .bodyweight:
-            return "Enter reps, then log the set."
+            return WorkoutRules.showsAssistBox(exercise)
+                ? "Enter reps and assist, then log the set."
+                : "Enter reps, then log the set."
         case .timed:
-            return "Enter a time, then log the set."
+            return WorkoutRules.requiresWeight(exercise)
+                ? "Enter a time and weight, then log the set."
+                : "Enter a time, then log the set."
         case .distance:
-            return "Enter a distance, then log the set."
+            return WorkoutRules.requiresWeight(exercise)
+                ? "Enter a distance and weight, then log the set."
+                : "Enter a distance, then log the set."
         case .boxing:
             return "Finish a round, then log it."
         }
@@ -981,6 +993,49 @@ final class WatchSessionStore: ObservableObject {
         case "exercise":
             start(program: program, day: day)
             beginEdit("weight")
+        case "weight-box":
+            let press = ExercisePrescription(
+                id: "rx-low-foot",
+                name: "Low-foot leg press",
+                exerciseId: "ex-low-foot-leg-press",
+                sets: 3,
+                reps: 10,
+                rest: "90",
+                equipment: ["Leg Press Machine"]
+            )
+            let pressDay = ProgramDay(id: "legs", title: "Legs", exercises: [press])
+            let pressProgram = SavedProgram(id: "prog-weight-box", name: "Legs", programDays: [pressDay])
+            programs = [pressProgram]
+            start(program: pressProgram, day: pressDay)
+        case "weight-carry":
+            let carry = ExercisePrescription(
+                id: "rx-farmer",
+                name: "Farmer carry",
+                exerciseId: "ex-farmer-carry",
+                sets: 3,
+                reps: 0,
+                time: "40s",
+                rest: "60",
+                equipment: ["Dumbbell"]
+            )
+            let carryDay = ProgramDay(id: "carry", title: "Carry", exercises: [carry])
+            let carryProgram = SavedProgram(id: "prog-weight-carry", name: "Carry", programDays: [carryDay])
+            programs = [carryProgram]
+            start(program: carryProgram, day: carryDay)
+        case "assist-box":
+            let assisted = ExercisePrescription(
+                id: "rx-assisted-pull",
+                name: "Assisted pull-up",
+                exerciseId: "ex-assisted-pull-up",
+                sets: 3,
+                reps: 8,
+                rest: "90",
+                equipment: ["Assisted Pull-Up Machine"]
+            )
+            let assistDay = ProgramDay(id: "pull", title: "Pull", exercises: [assisted])
+            let assistProgram = SavedProgram(id: "prog-assist-box", name: "Pull", programDays: [assistDay])
+            programs = [assistProgram]
+            start(program: assistProgram, day: assistDay)
         case "long-name":
             start(program: program, day: day)
             engine.editReps(10)
@@ -1179,7 +1234,7 @@ final class WatchSessionStore: ObservableObject {
                 continue
             }
             fillDraftFromPlaceholders()
-            if engine.currentDraft().weightLbs == nil, engine.currentExercise.map(WorkoutRules.logKind) == .strength {
+            if engine.currentDraft().weightLbs == nil, engine.currentExercise.map(WorkoutRules.showsLoadInput) == true {
                 engine.editWeightLbs(engine.placeholderWeightLbs() ?? 45)
             }
             if !engine.logSet() { break }

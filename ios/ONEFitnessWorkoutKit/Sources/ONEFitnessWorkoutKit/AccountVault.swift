@@ -32,6 +32,7 @@ public struct AccountVault {
     public let prefsKey = "onefitness.watch.prefs.v1"
     public let clientKey = "onefitness.watch.client"
     public let pendingStartKey = "onefitness.watch.pendingStart.v1"
+    public let libraryKey = "onefitness.watch.exerciseLibrary.v1"
 
     public init(storage: WatchStorage) {
         self.storage = storage
@@ -114,6 +115,20 @@ public struct AccountVault {
 
     public func clearPendingStart(clientId: String) {
         storage.remove(forKey: scoped(pendingStartKey, clientId: clientId))
+    }
+
+    /// Library equipment is shared across accounts. Cache it for offline use.
+    public func saveLibrary(_ library: ExerciseLibrary) {
+        guard let data = try? JSONEncoder().encode(library) else { return }
+        storage.set(data, forKey: libraryKey)
+    }
+
+    public func loadLibrary() -> ExerciseLibrary {
+        guard let data = storage.data(forKey: libraryKey),
+              let library = try? JSONDecoder().decode(ExerciseLibrary.self, from: data) else {
+            return ExerciseLibrary()
+        }
+        return library
     }
 
     /// Sign-out hides this account. Disk copies stay bound to the client id.

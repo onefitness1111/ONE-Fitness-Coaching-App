@@ -6,6 +6,7 @@ public final class WatchRuntime: @unchecked Sendable {
     public var engine = SessionEngine()
     public var programs: [SavedProgram] = []
     public var history: [WorkoutLogEntry] = []
+    public var library = ExerciseLibrary()
     public var clientId = ""
     public var signedIn = false
     public var generation = 0
@@ -41,6 +42,7 @@ public final class WatchRuntime: @unchecked Sendable {
         self.now = now
         self.capabilityOn = capabilityOn
         self.sync.vault = vault
+        self.library = vault.loadLibrary()
     }
 
     public func applyAuth(clientId: String, accessToken: String, prefs: WeightLoggingPrefs? = nil) {
@@ -141,10 +143,20 @@ public final class WatchRuntime: @unchecked Sendable {
         start(program: program, day: day, attemptId: attemptId)
     }
 
+    public func applyLibrary(_ library: ExerciseLibrary) {
+        guard !library.isEmpty else { return }
+        self.library = library
+        vault.saveLibrary(library)
+        programs = library.applying(to: programs)
+        persistPrograms()
+        engine.applyLibrary(library)
+    }
+
     public func applyPrograms(_ programs: [SavedProgram], history: [WorkoutLogEntry]) {
-        self.programs = programs
+        self.programs = library.applying(to: programs)
         self.history = history
         persistPrograms()
+        engine.applyLibrary(library)
         let workoutOpen = engine.phase == .active || engine.phase == .paused || engine.phase == .finishing
         if !workoutOpen, let pending = sync.takePendingStart(clientId: clientId, generation: generation) {
             applyRemoteStart(
@@ -186,7 +198,8 @@ public final class WatchRuntime: @unchecked Sendable {
 
     public func restore() {
         guard !clientId.isEmpty else { return }
-        programs = vault.loadPrograms(clientId: clientId)
+        library = vault.loadLibrary()
+        programs = library.applying(to: vault.loadPrograms(clientId: clientId))
         history = vault.loadHistory(clientId: clientId)
         if let prefs = vault.loadPrefs(clientId: clientId) {
             engine.prefs = prefs
@@ -194,6 +207,7 @@ public final class WatchRuntime: @unchecked Sendable {
         if let snap = vault.loadSnapshot(clientId: clientId), snap.clientId == clientId, snap.phase != .idle {
             engine.restore(snap)
             restoreTimers(from: snap)
+            engine.applyLibrary(library)
         }
         sync.queue = vault.loadOutbox(clientId: clientId)
         engine.dropRejected(sync.queue.deadLetters.compactMap(\.op))
@@ -212,6 +226,7 @@ public final class WatchRuntime: @unchecked Sendable {
         if engine.phase == .idle, let snap = sync.snapshot, snap.clientId == clientId, snap.phase != .idle {
             engine.restore(snap)
             restoreTimers(from: snap)
+            engine.applyLibrary(library)
         }
         sync.bind(clientId: clientId, generation: generation, attemptId: engine.attempt?.id ?? "", restored: sync.queue)
         refreshStatus()

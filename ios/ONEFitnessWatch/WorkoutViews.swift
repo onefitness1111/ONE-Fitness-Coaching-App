@@ -366,25 +366,35 @@ struct ExerciseView: View {
     }
 
     private func valuesRow(engine: SessionEngine, numeral: CGFloat) -> some View {
-        let kind = engine.displayedExercise.map(WorkoutRules.logKind) ?? .strength
+        let exercise = engine.displayedExercise
+        let kind = exercise.map(WorkoutRules.logKind) ?? .strength
+        let showWeight = exercise.map(WorkoutRules.showsLoadInput) ?? (kind == .strength)
         return HStack(spacing: 0) {
             switch kind {
             case .strength, .bodyweight:
                 valueColumn(field: "reps", unit: "REPS", text: repsText(engine), confirmed: repsConfirmed(engine), numeral: numeral)
-                if kind == .strength {
+                if showWeight {
                     divider
                     valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine), numeral: numeral)
                 }
             case .timed, .boxing:
-                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.displayedExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
-                if let distance = engine.displayedExercise?.distance, !distance.isEmpty {
+                valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? exercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
+                if let distance = exercise?.distance, !distance.isEmpty {
                     divider
                     valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? distance, confirmed: engine.currentDraft().distance != nil, numeral: numeral)
+                }
+                if showWeight {
+                    divider
+                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine), numeral: numeral)
                 }
             case .distance:
                 valueColumn(field: "time", unit: "TIME", text: engine.currentDraft().time ?? engine.currentExercise?.time ?? "—", confirmed: engine.currentDraft().time != nil, numeral: numeral)
                 divider
                 valueColumn(field: "distance", unit: "DIST", text: engine.currentDraft().distance ?? engine.currentExercise?.distance ?? "—", confirmed: engine.currentDraft().distance != nil, numeral: numeral)
+                if showWeight {
+                    divider
+                    valueColumn(field: "weight", unit: weightUnitLabel(engine), text: weightText(engine), confirmed: weightConfirmed(engine), numeral: numeral)
+                }
             }
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -477,6 +487,9 @@ struct ExerciseView: View {
         guard let exercise = engine.displayedExercise ?? engine.currentExercise else {
             return WorkoutRules.displayUnitLabel(unit: engine.prefs.unit).uppercased()
         }
+        if WorkoutRules.showsAssistBox(exercise) {
+            return "ASSIST"
+        }
         let kind = WorkoutRules.loadKind(equipment: exercise.equipment, name: exercise.name, laterality: exercise.laterality)
         if store.editingField == "weight" {
             return WorkoutRules.weightInputLabel(prefs: engine.prefs, kind: kind).uppercased()
@@ -494,6 +507,13 @@ struct ExerciseView: View {
                 confirmed: confirmed
             )
         case "weight":
+            if let exercise = engine.displayedExercise ?? engine.currentExercise, WorkoutRules.showsAssistBox(exercise) {
+                return SetPerformanceColor.assistTone(
+                    enteredLbs: engine.currentDraft().weightLbs,
+                    suggestedLbs: suggestedWeightLbs(engine),
+                    confirmed: confirmed
+                )
+            }
             return SetPerformanceColor.weightTone(
                 enteredLbs: engine.currentDraft().weightLbs,
                 suggestedLbs: suggestedWeightLbs(engine),
@@ -535,21 +555,22 @@ struct ExerciseView: View {
     private func suggestedWeightLbs(_ engine: SessionEngine) -> Double? {
         guard let exercise = engine.displayedExercise ?? engine.currentExercise else { return nil }
         let setNum = engine.currentDraftSetNum
+        let assist = WorkoutRules.showsAssistBox(exercise)
         if setNum <= 1 {
             if let last = WorkoutRules.previousPerformance(
                 logs: store.history,
                 exercise: exercise,
                 setNum: 1,
                 dayId: engine.day?.id
-            )?.weight, last > 0 {
+            )?.weight, assist ? last >= 0 : last > 0 {
                 return last
             }
-            return WorkoutRules.parseTargetWeight(exercise.weight)
+            return assist ? WorkoutRules.parseAssistTarget(exercise.weight) : WorkoutRules.parseTargetWeight(exercise.weight)
         }
-        if let previous = engine.logged[exercise.id]?[setNum - 1]?.completedWeight, previous > 0 {
+        if let previous = engine.logged[exercise.id]?[setNum - 1]?.completedWeight, assist ? previous >= 0 : previous > 0 {
             return previous
         }
-        return WorkoutRules.parseTargetWeight(exercise.weight)
+        return assist ? WorkoutRules.parseAssistTarget(exercise.weight) : WorkoutRules.parseTargetWeight(exercise.weight)
     }
 
     private func repsConfirmed(_ engine: SessionEngine) -> Bool {

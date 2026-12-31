@@ -35,6 +35,7 @@ final class V1WatchRepairTests: XCTestCase {
             clientId: "client"
         )
         engine.editTime("0:30")
+        engine.editWeightLbs(40)
         XCTAssertTrue(engine.logSet())
         XCTAssertEqual(engine.currentDraft().time, "0:30")
     }

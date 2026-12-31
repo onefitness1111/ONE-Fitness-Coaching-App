@@ -141,6 +141,18 @@ public final class SessionEngine: @unchecked Sendable {
         if phase == .idle { phase = .active }
     }
 
+    /// Fill library equipment onto the open workout without resetting sets.
+    public func applyLibrary(_ library: ExerciseLibrary) {
+        if var current = day {
+            current = library.applying(to: current)
+            day = current
+        }
+        if var current = program {
+            current = library.applying(to: current)
+            program = current
+        }
+    }
+
     /// Keep the open attempt so the home screen can offer Resume Workout.
     public func parkForHome() {
         guard day != nil, attempt != nil else { return }
@@ -363,7 +375,12 @@ public final class SessionEngine: @unchecked Sendable {
             guard let reps = recalled.reps else { return false }
             editReps(reps)
         case "weight":
-            guard let weight = recalled.weight, weight > 0 else { return false }
+            guard let weight = recalled.weight else { return false }
+            if WorkoutRules.showsAssistBox(exercise) {
+                guard weight >= 0 else { return false }
+            } else {
+                guard weight > 0 else { return false }
+            }
             editWeightLbs(weight)
         case "time":
             guard WorkoutRules.hasPositiveMeasure(recalled.time) else { return false }
@@ -396,18 +413,19 @@ public final class SessionEngine: @unchecked Sendable {
         guard let exercise = displayedExercise ?? currentExercise else { return nil }
         if let draft = currentDraft().weightLbs { return draft }
         let setNum = displayedSetNum(for: exercise)
+        let assist = WorkoutRules.showsAssistBox(exercise)
         if setNum <= 1 {
             if let last = WorkoutRules.previousPerformance(
                 logs: history,
                 exercise: exercise,
                 setNum: 1,
                 dayId: day?.id
-            )?.weight, last > 0 {
+            )?.weight, assist ? last >= 0 : last > 0 {
                 return last
             }
-            return WorkoutRules.parseTargetWeight(exercise.weight)
+            return assist ? WorkoutRules.parseAssistTarget(exercise.weight) : WorkoutRules.parseTargetWeight(exercise.weight)
         }
-        if let previous = logged[exercise.id]?[setNum - 1]?.completedWeight, previous > 0 {
+        if let previous = logged[exercise.id]?[setNum - 1]?.completedWeight, assist ? previous >= 0 : previous > 0 {
             return previous
         }
         if let last = WorkoutRules.previousPerformance(
@@ -415,10 +433,10 @@ public final class SessionEngine: @unchecked Sendable {
             exercise: exercise,
             setNum: setNum,
             dayId: day?.id
-        )?.weight, last > 0 {
+        )?.weight, assist ? last >= 0 : last > 0 {
             return last
         }
-        return WorkoutRules.parseTargetWeight(exercise.weight)
+        return assist ? WorkoutRules.parseAssistTarget(exercise.weight) : WorkoutRules.parseTargetWeight(exercise.weight)
     }
 
     /// Confirms the current draft. Placeholders are not logged until this call.
@@ -441,7 +459,9 @@ public final class SessionEngine: @unchecked Sendable {
             weight: draft.weightLbs,
             time: draft.time,
             distance: draft.distance,
-            roundsCompleted: kind == .boxing ? draft.reps : nil
+            roundsCompleted: kind == .boxing ? draft.reps : nil,
+            requiresWeight: WorkoutRules.requiresWeight(exercise),
+            requiresAssist: WorkoutRules.showsAssistBox(exercise)
         ) else {
             return false
         }
@@ -493,7 +513,9 @@ public final class SessionEngine: @unchecked Sendable {
             weight: draft.weightLbs,
             time: draft.time,
             distance: draft.distance,
-            roundsCompleted: kind == .boxing ? draft.reps : nil
+            roundsCompleted: kind == .boxing ? draft.reps : nil,
+            requiresWeight: WorkoutRules.requiresWeight(exercise),
+            requiresAssist: WorkoutRules.showsAssistBox(exercise)
         ) else {
             return false
         }
@@ -993,7 +1015,9 @@ public final class SessionEngine: @unchecked Sendable {
                 reps: set.completedReps,
                 weight: set.completedWeight,
                 time: set.completedTime,
-                distance: set.completedDistance
+                distance: set.completedDistance,
+                requiresWeight: WorkoutRules.requiresWeight(exercise),
+                requiresAssist: WorkoutRules.showsAssistBox(exercise)
             )
         }
         set.setLoggedAt = WatchTimestamp.string(from: at)
@@ -1085,7 +1109,9 @@ public final class SessionEngine: @unchecked Sendable {
             reps: draft.reps,
             weight: draft.weightLbs,
             time: draft.time,
-            distance: draft.distance
+            distance: draft.distance,
+            requiresWeight: WorkoutRules.requiresWeight(exercise),
+            requiresAssist: WorkoutRules.showsAssistBox(exercise)
         ) else {
             return false
         }
