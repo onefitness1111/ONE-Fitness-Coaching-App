@@ -141,6 +141,12 @@ final class WatchSessionStore: ObservableObject {
         engine.phase == .active && !confirmLeaveWorkout
     }
 
+    /// In-workout tips sit in the middle of the screen so they do not cover
+    /// the status row or the bottom action.
+    var centersWorkoutTips: Bool {
+        showingWorkout && !confirmLeaveWorkout && !showHelp
+    }
+
     func handleWatchAppStart(_ configuration: HKWorkoutConfiguration) {
         HealthWorkoutController.shared.start(
             attemptId: engine.attempt?.id ?? "",

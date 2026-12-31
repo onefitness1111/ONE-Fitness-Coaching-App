@@ -7,54 +7,50 @@ struct TipOverlay: View {
 
     var body: some View {
         GeometryReader { geo in
-            let top = max(18, geo.size.height * 0.10)
-            let bottom = max(16, geo.size.height * 0.08)
-            ZStack(alignment: .bottom) {
-                Color.black.ignoresSafeArea()
-                tipCard(compact: geo.size.height < 220)
-                    .frame(maxHeight: geo.size.height - top - bottom, alignment: .top)
-                    .padding(.bottom, bottom)
-                    .offset(y: -6)
+            let compact = geo.size.height < 220
+            ZStack {
+                // Swallow taps so Log Set and Skip Rest stay visible but inactive,
+                // matching the previous modal tip. The fill itself stays clear.
+                Color.black.opacity(0.01)
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                WorkoutTipPlacement {
+                    tipCard(compact: compact)
+                }
             }
         }
+        .ignoresSafeArea()
     }
 
     private func tipCard(compact: Bool) -> some View {
-        VStack(spacing: compact ? 4 : 6) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: compact ? 3 : 4) {
-                    Text(tip.title)
-                        .font(.system(size: compact ? 16 : WatchScale.pf(18), weight: .bold))
-                        .foregroundStyle(WatchTheme.txt)
-                    if !tip.usesCrownDemo {
-                        gestureArt
-                            .frame(height: 20)
-                            .accessibilityHidden(true)
-                    }
-                    Text(tip.sentence)
-                        .font(.system(size: compact ? 12 : 13))
-                        .foregroundStyle(WatchTheme.bodyText)
-                        .lineSpacing(compact ? 1 : 2)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 8) {
+                Text(tip.sentence)
+                    .font(.system(size: compact ? 12 : 13, weight: .medium))
+                    .foregroundStyle(WatchTheme.txt)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if tip.usesCrownDemo {
-                    CrownDemoArt(reduceMotion: reduceMotion, compact: compact)
+                    CrownDemoArt(reduceMotion: reduceMotion, compact: true)
+                        .accessibilityHidden(true)
+                } else {
+                    gestureArt
                         .accessibilityHidden(true)
                 }
+                TipOKButton { store.dismissTip() }
             }
-            WatchPrimaryButton(title: "Got it", height: compact ? 32 : 38) { store.dismissTip() }
             Button("Skip all tips") { store.skipAllTips() }
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(WatchTheme.mute)
                 .buttonStyle(.plain)
-                .frame(minHeight: compact ? 20 : 28)
+                .lineLimit(1)
         }
-        .padding(.horizontal, 12)
-        .padding(.top, compact ? 8 : 10)
-        .padding(.bottom, compact ? 8 : 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(WatchTheme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .padding(.horizontal, 6)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 8)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(tip.title). \(tip.sentence)")
         .accessibilityAddTraits(.isModal)
@@ -147,31 +143,84 @@ struct CrownLineArt: View {
     }
 }
 
+/// Places a tip card in the vertical middle, clear of the status row and the
+/// bottom action (Log Set, Skip Rest, Start timer).
+struct WorkoutTipPlacement<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        GeometryReader { geo in
+            let topReserve = max(42, geo.size.height * 0.20)
+            let bottomReserve = max(54, geo.size.height * 0.24)
+            VStack(spacing: 0) {
+                Color.clear.frame(height: topReserve)
+                Spacer(minLength: 2)
+                content()
+                    .frame(maxWidth: .infinity)
+                Spacer(minLength: 2)
+                Color.clear.frame(height: bottomReserve)
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+        }
+        .ignoresSafeArea()
+    }
+}
+
+struct CenteredHintOverlay: View {
+    let tip: WatchTip
+
+    var body: some View {
+        WorkoutTipPlacement {
+            HintBanner(tip: tip)
+        }
+    }
+}
+
+/// Neutral dismiss control. Plain style keeps watchOS from tinting the pill.
+struct TipOKButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text("OK")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.black)
+                .padding(.horizontal, 10)
+                .frame(minWidth: 36, minHeight: 26)
+                .background(Color.white)
+                .clipShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
+        .accessibilityLabel("OK")
+    }
+}
+
 struct HintBanner: View {
     @EnvironmentObject var store: WatchSessionStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let tip: WatchTip
 
     var body: some View {
-        HStack(alignment: .center, spacing: 6) {
+        HStack(alignment: .center, spacing: 8) {
             Text(tip.sentence)
-                .font(.system(size: 11))
-                .foregroundStyle(WatchTheme.bodyText)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(WatchTheme.txt)
+                .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 4)
+                .frame(maxWidth: .infinity, alignment: .leading)
             if tip.gesture == .crown {
                 CrownDemoArt(reduceMotion: reduceMotion, compact: true)
                     .accessibilityHidden(true)
             }
-            Button("OK") { store.dismissHint() }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(WatchTheme.txt)
+            TipOKButton { store.dismissHint() }
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background(WatchTheme.card)
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .padding(.horizontal, 6)
+        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .padding(.horizontal, 8)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel(tip.sentence)
     }
 }

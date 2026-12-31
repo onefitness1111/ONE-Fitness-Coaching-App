@@ -41,7 +41,7 @@ struct RootView: View {
                         .onAppear { IconSheetExport.write() }
                 } else {
                     VStack(spacing: 4) {
-                        if store.tips.current?.isFullScreen != true, let hint = store.tips.hint {
+                        if !store.centersWorkoutTips, store.tips.current?.isFullScreen != true, let hint = store.tips.hint {
                             HintBanner(tip: hint)
                         }
                         Group {
@@ -68,7 +68,13 @@ struct RootView: View {
                             }
                         }
                     }
-                    if let tip = store.tips.current, tip.isFullScreen {
+                    if store.centersWorkoutTips {
+                        if let tip = store.tips.current, tip.isFullScreen {
+                            TipOverlay(tip: tip)
+                        } else if let hint = store.tips.hint {
+                            CenteredHintOverlay(tip: hint)
+                        }
+                    } else if let tip = store.tips.current, tip.isFullScreen {
                         TipOverlay(tip: tip)
                     }
                 }
