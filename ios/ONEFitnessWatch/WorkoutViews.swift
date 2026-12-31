@@ -1,6 +1,99 @@
 import SwiftUI
 import UIKit
 
+/// Reps and weight digits only. Same font, size, and layout as the previous Text.
+/// The gradient, edge highlight, and short shadow stay inside the glyph so the
+/// column frame does not move.
+private struct IlluminatedNumeral: View {
+    enum Tone {
+        case ghost, white, green
+    }
+
+    let text: String
+    let size: CGFloat
+    let tone: Tone
+
+    var body: some View {
+        ZStack {
+            digit
+                .foregroundStyle(fill)
+            digit
+                .foregroundStyle(highlight)
+                .mask(edgeMask)
+                .offset(y: -0.4)
+                .accessibilityHidden(true)
+        }
+        .shadow(color: glow, radius: tone == .ghost ? 0.4 : 1.1, y: 0)
+        .shadow(color: Color.black.opacity(tone == .ghost ? 0.08 : 0.28), radius: 0.4, y: 0.5)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+    }
+
+    private var digit: some View {
+        Text(text)
+            .font(.system(size: size, weight: .bold))
+            .monospacedDigit()
+            .tracking(-1.4)
+            .minimumScaleFactor(0.45)
+            .lineLimit(1)
+    }
+
+    private var fill: LinearGradient {
+        LinearGradient(colors: fillColors, startPoint: .top, endPoint: .bottom)
+    }
+
+    private var fillColors: [Color] {
+        switch tone {
+        case .ghost:
+            return [
+                Color.white.opacity(0.36),
+                Color.white.opacity(0.32),
+                Color.white.opacity(0.28)
+            ]
+        case .white:
+            return [
+                Color.white,
+                Color(white: 0.90),
+                Color(white: 0.78)
+            ]
+        case .green:
+            return [
+                Color(red: 112 / 255, green: 220 / 255, blue: 150 / 255),
+                Color(red: 78 / 255, green: 201 / 255, blue: 122 / 255),
+                Color(red: 52 / 255, green: 156 / 255, blue: 94 / 255)
+            ]
+        }
+    }
+
+    private var highlight: Color {
+        switch tone {
+        case .ghost: return Color.white.opacity(0.08)
+        case .white: return Color.white.opacity(0.55)
+        case .green: return Color(red: 168 / 255, green: 236 / 255, blue: 190 / 255).opacity(0.45)
+        }
+    }
+
+    private var glow: Color {
+        switch tone {
+        case .ghost: return Color.white.opacity(0.05)
+        case .white: return Color.white.opacity(0.22)
+        case .green: return Color(red: 78 / 255, green: 201 / 255, blue: 122 / 255).opacity(0.28)
+        }
+    }
+
+    private var edgeMask: LinearGradient {
+        LinearGradient(
+            stops: [
+                .init(color: .white, location: 0),
+                .init(color: .white.opacity(0.35), location: 0.22),
+                .init(color: .clear, location: 0.48)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
+    }
+}
+
 struct WorkoutPager: View {
     @EnvironmentObject var store: WatchSessionStore
 
@@ -299,13 +392,23 @@ struct ExerciseView: View {
             store.beginEdit(field)
         } label: {
             VStack(spacing: 1) {
-                Text(text)
-                    .font(.system(size: numeral, weight: .bold))
-                    .monospacedDigit()
-                    .tracking(-1.4)
-                    .foregroundStyle(numeralColor(field: field, confirmed: confirmed))
-                    .minimumScaleFactor(0.45)
-                    .lineLimit(1)
+                Group {
+                    if field == "reps" || field == "weight" {
+                        IlluminatedNumeral(
+                            text: text,
+                            size: numeral,
+                            tone: numeralTone(field: field, confirmed: confirmed)
+                        )
+                    } else {
+                        Text(text)
+                            .font(.system(size: numeral, weight: .bold))
+                            .monospacedDigit()
+                            .tracking(-1.4)
+                            .foregroundStyle(confirmed ? WatchTheme.txt : Color.white.opacity(0.32))
+                            .minimumScaleFactor(0.45)
+                            .lineLimit(1)
+                    }
+                }
                     .padding(.horizontal, 6)
                     .padding(.vertical, 1)
                     .overlay {
@@ -391,11 +494,9 @@ struct ExerciseView: View {
         }
     }
 
-    private func numeralColor(field: String, confirmed: Bool) -> Color {
-        guard confirmed else { return Color.white.opacity(0.32) }
-        return performanceTone(field: field, confirmed: confirmed) == .doubleGreen
-            ? Color(red: 78 / 255, green: 201 / 255, blue: 122 / 255)
-            : WatchTheme.txt
+    private func numeralTone(field: String, confirmed: Bool) -> IlluminatedNumeral.Tone {
+        guard confirmed else { return .ghost }
+        return performanceTone(field: field, confirmed: confirmed) == .doubleGreen ? .green : .white
     }
 
     private func outlineColor(field: String, confirmed: Bool) -> Color? {
