@@ -117,7 +117,7 @@ struct ExerciseView: View {
 
     var body: some View {
         let engine = store.engine
-        if engine.restRunning || (engine.restRemaining ?? 0) > 0 {
+        if engine.showsRestScreen {
             RestScreen()
         } else {
             workoutBody(engine: engine)
@@ -172,7 +172,10 @@ struct ExerciseView: View {
                                 timedAndBoxingControls(available: geo.size)
                                     .padding(.bottom, 4)
                             }
-                            if engine.prescribedSetsComplete() && store.editingField == nil {
+                            if engine.reviewingLoggedSet {
+                                WatchPrimaryButton(title: "Re-log", height: logHeight) { store.logSet() }
+                                    .accessibilityLabel(relogSetLabel(engine))
+                            } else if engine.prescribedSetsComplete() && store.editingField == nil {
                                 WatchPrimaryButton(title: "Finish Workout", height: logHeight) { store.requestFinish() }
                             } else {
                                 WatchPrimaryButton(title: "Log Set", height: logHeight) { store.logSet() }
@@ -570,6 +573,14 @@ struct ExerciseView: View {
         return "Log set, \(reps) reps, \(weight) \(unit)"
     }
 
+    private func relogSetLabel(_ engine: SessionEngine) -> String {
+        let reps = repsText(engine)
+        let weight = weightText(engine)
+        if weight == "—" { return "Re-log set, \(reps) reps" }
+        let unit = engine.prefs.unit == .kg ? "kilograms" : "pounds"
+        return "Re-log set, \(reps) reps, \(weight) \(unit)"
+    }
+
     private var showsBelowFold: Bool {
         if store.engine.lastUndo != nil { return true }
         guard let exercise = store.engine.currentExercise else { return false }
@@ -599,6 +610,7 @@ struct ExerciseView: View {
                         Button("Set \(number)") {
                             store.editingField = nil
                             store.engine.openCompletedSet(number)
+                            store.persistAfterReview()
                             store.changed()
                         }
                         .font(.system(size: 11))
@@ -783,6 +795,12 @@ struct RestScreen: View {
         // A vertical TabView page can shrink a GeometryReader to its content and
         // then center that block, which leaves the empty band above the title.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .gesture(
+            DragGesture(minimumDistance: 24)
+                .onEnded { value in
+                    if value.translation.width > 30 { store.swipe(-1) }
+                }
+        )
     }
 
     private var progress: CGFloat {
