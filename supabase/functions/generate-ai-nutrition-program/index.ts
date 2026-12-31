@@ -11,6 +11,10 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildAttachmentBlocks } from "../_shared/intakeAttachments.ts";
 import { intakeForAi } from "../_shared/currentIntake.mjs";
 import { claimProgramBuild, releaseProgramBuild, saveProgramDraft } from "../_shared/programBuild.mjs";
+import {
+  calorieFloorError,
+  sanitizeDayTarget,
+} from "../_shared/nutritionSanitize.mjs";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -177,123 +181,6 @@ serve(async (req) => {
     if (!textBlock) throw new Error("Claude returned no draft content.");
     const parsed = JSON.parse(textBlock.text);
 
-    // deno-lint-ignore no-explicit-any
-    function sanitizeNumericField(value: any): string {
-      if (value == null) return "";
-      const match = String(value).match(/\d+/);
-      return match ? match[0] : "";
-    }
-    // Liters, kept to one decimal. A unit that slipped through is converted.
-    // Anything that is not an amount becomes blank rather than a bad target.
-    function sanitizeWaterLiters(value: any): string {
-      if (value == null) return "";
-      const text = String(value).trim();
-      if (!text) return "";
-      const match = text.match(/^(\d+\.?\d*|\.\d+)\s*([a-zA-Z. ]*)$/);
-      if (!match) return "";
-      const amount = Number(match[1]);
-      if (!Number.isFinite(amount) || amount < 0) return "";
-      const unit = match[2].toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
-      let liters = amount;
-      switch (unit) {
-        case "":
-        case "l":
-        case "liter":
-        case "liters":
-        case "litre":
-        case "litres":
-          liters = amount;
-          break;
-        case "oz":
-        case "ounce":
-        case "ounces":
-        case "fl oz":
-        case "floz":
-        case "fl ounce":
-        case "fl ounces":
-        case "fluid oz":
-        case "fluid ounce":
-        case "fluid ounces":
-          liters = amount / 33.814;
-          break;
-        case "ml":
-        case "milliliter":
-        case "milliliters":
-        case "millilitre":
-        case "millilitres":
-          liters = amount / 1000;
-          break;
-        case "gal":
-        case "gallon":
-        case "gallons":
-          liters = amount * 3.785;
-          break;
-        case "cup":
-        case "cups":
-          liters = amount * 0.2366;
-          break;
-        default:
-          return "";
-      }
-      return formatLiters(liters);
-    }
-    function formatLiters(liters: number): string {
-      if (!Number.isFinite(liters) || liters < 0) return "";
-      const scaled = liters * 10;
-      const base = Math.floor(scaled);
-      const frac = scaled - base;
-      const tenths = frac > 0.5 - 1e-9 ? base + 1 : base;
-      const whole = Math.floor(tenths / 10);
-      const tenth = tenths % 10;
-      return tenth === 0 ? String(whole) : `${whole}.${tenth}`;
-    }
-    function normalizeMacroPercents(p: number, c: number, f: number) {
-      const sum = p + c + f;
-      if (!sum) return { protein: 34, carbs: 33, fats: 33 };
-      const protein = Math.round((p / sum) * 100);
-      const carbs = Math.round((c / sum) * 100);
-      let fats = 100 - protein - carbs;
-      if (fats < 0) fats = 0;
-      return { protein, carbs, fats };
-    }
-    function normalizeMealBudgets(calories: number, b: number, l: number, d: number, s: number) {
-      const keys = ["breakfast", "lunch", "dinner", "snacks"] as const;
-      const raw: Record<string, number> = { breakfast: b, lunch: l, dinner: d, snacks: s };
-      const sum = b + l + d + s;
-      const out: Record<string, string> = {};
-      if (!calories) return { breakfast: "0", lunch: "0", dinner: "0", snacks: "0" };
-      let used = 0;
-      keys.forEach((k, i) => {
-        const v = i === keys.length - 1 ? calories - used : Math.round(sum ? (raw[k] / sum) * calories : calories * [0.25, 0.3, 0.3, 0.15][i]);
-        out[k] = String(v);
-        used += v;
-      });
-      return out;
-    }
-    // deno-lint-ignore no-explicit-any
-    function sanitizeDayTarget(t: any) {
-      const { protein, carbs, fats } = normalizeMacroPercents(
-        Number(sanitizeNumericField(t?.protein)) || 0,
-        Number(sanitizeNumericField(t?.carbs)) || 0,
-        Number(sanitizeNumericField(t?.fats)) || 0,
-      );
-      const calories = sanitizeNumericField(t?.calories);
-      return {
-        calories,
-        protein: String(protein),
-        carbs: String(carbs),
-        fats: String(fats),
-        water: sanitizeWaterLiters(t?.water),
-        mealBudgets: normalizeMealBudgets(
-          Number(calories) || 0,
-          Number(sanitizeNumericField(t?.mealBudgets?.breakfast)) || 0,
-          Number(sanitizeNumericField(t?.mealBudgets?.lunch)) || 0,
-          Number(sanitizeNumericField(t?.mealBudgets?.dinner)) || 0,
-          Number(sanitizeNumericField(t?.mealBudgets?.snacks)) || 0,
-        ),
-      };
-    }
-
     const trainingFull = sanitizeDayTarget(parsed.training);
     const restFull = sanitizeDayTarget(parsed.rest);
     const targets = {
@@ -301,9 +188,9 @@ serve(async (req) => {
       rest: { calories: restFull.calories, protein: restFull.protein, carbs: restFull.carbs, fats: restFull.fats, water: restFull.water },
     };
     if (!targets.training.calories || !targets.rest.calories) throw new Error("Claude's draft was missing calorie targets. Try regenerating.");
-    const MIN_SAFE_CALORIES = 1200;
-    if (Number(targets.training.calories) < MIN_SAFE_CALORIES || Number(targets.rest.calories) < MIN_SAFE_CALORIES) {
-      throw new Error(`Claude's draft set a calorie target below the ${MIN_SAFE_CALORIES} kcal safety floor. Not saved.`);
+    const floor = calorieFloorError(targets.training.calories, targets.rest.calories);
+    if (floor) {
+      throw new Error(`Claude's draft set a calorie target outside the safe range. Not saved.`);
     }
     const mealBudgets = { training: trainingFull.mealBudgets, rest: restFull.mealBudgets };
     const guidelines = typeof parsed.notes === "string" ? parsed.notes.trim() : "";

@@ -23,6 +23,8 @@ import "calorie_budget_panel.dart";
 import "client_tips_field.dart";
 import "meal_picker_sheet.dart";
 import "scaled_meal_card.dart";
+import "adjust_with_ai.dart";
+import "../../../core/programs/program_adjust.dart";
 
 const _mealCategories = [("breakfast", "Breakfast"), ("lunch", "Lunch"), ("dinner", "Dinner"), ("snacks", "Snacks"), ("smoothies", "Smoothies")];
 
@@ -76,6 +78,7 @@ class _NutritionBuilderScreenState extends ConsumerState<NutritionBuilderScreen>
   bool _copied = false;
   String? _error;
   String? _fileErr;
+  NutritionPlan? _adjustUndo;
 
   List<NutritionMeal> _listFor(String cat) => switch (cat) {
         "breakfast" => _breakfast,
@@ -325,6 +328,69 @@ class _NutritionBuilderScreenState extends ConsumerState<NutritionBuilderScreen>
     _persist();
   }
 
+  Future<void> _openNutritionAdjust() async {
+    final clientId = widget.clientId;
+    if (clientId == null) return;
+    if (ref.read(trainerAuthProvider) != "owner") return;
+    final plan = _buildPlan();
+    final fingerprint = nutritionAdjustFingerprint(plan);
+    final roster = ref.read(trainerRosterProvider).where((c) => c.id == clientId);
+    final clientName = roster.isEmpty ? "Client" : roster.first.name;
+    final meals = [...ref.read(mealCatalogProvider), ...ref.read(customMealsProvider)];
+    final preview = await openNutritionAdjustFlow(
+      context: context,
+      clientId: clientId,
+      clientName: clientName,
+      plan: plan,
+      fingerprint: fingerprint,
+      meals: meals,
+    );
+    if (!mounted || preview == null) return;
+    final current = nutritionAdjustFingerprint(_buildPlan());
+    if (programChangedUnderPreview(previewFingerprint: fingerprint, currentFingerprint: current)) {
+      setState(() => _error = adjustConflictText);
+      return;
+    }
+    final next = preview.plan.copyWith(
+      tips: plan.tips,
+      updateTips: true,
+      extraGroceryItems: plan.extraGroceryItems,
+      attachments: plan.attachments,
+    );
+    setState(() {
+      _adjustUndo = plan;
+      _training = next.trainingTargets.withWaterLiters();
+      _rest = next.restTargets.withWaterLiters();
+      _mealBudgets = next.mealBudgets;
+      _breakfast = [...next.breakfast];
+      _lunch = [...next.lunch];
+      _dinner = [...next.dinner];
+      _snacks = [...next.snacks];
+      _smoothies = [...next.smoothies];
+      if (next.guidelines != null) syncControllerText(_guidelines, next.guidelines!);
+      _error = null;
+    });
+    _persist();
+  }
+
+  void _undoNutritionAdjust() {
+    final previous = _adjustUndo;
+    if (previous == null) return;
+    setState(() {
+      _adjustUndo = null;
+      _training = previous.trainingTargets.withWaterLiters();
+      _rest = previous.restTargets.withWaterLiters();
+      _mealBudgets = previous.mealBudgets;
+      _breakfast = [...previous.breakfast];
+      _lunch = [...previous.lunch];
+      _dinner = [...previous.dinner];
+      _snacks = [...previous.snacks];
+      _smoothies = [...previous.smoothies];
+      syncControllerText(_guidelines, previous.guidelines ?? "");
+    });
+    _persist();
+  }
+
   @override
   void dispose() {
     _guidelines.dispose();
@@ -536,8 +602,16 @@ class _NutritionBuilderScreenState extends ConsumerState<NutritionBuilderScreen>
             ),
 
           if (_error != null) ...[
-            Text(_error!, style: TextStyle(color: AppColors.errorText, fontSize: 12)),
+            Text(_error!, style: TextStyle(color: AppColors.statusYellow, fontSize: 12)),
             const SizedBox(height: 10),
+          ],
+
+          if (isOwner && clientId != null) ...[
+            if (_adjustUndo != null) AdjustUndoBanner(onUndo: _undoNutritionAdjust),
+            AdjustWithAiEntry(
+              onTap: _openNutritionAdjust,
+              subtitle: "Change macros, meals, or ingredients",
+            ),
           ],
 
           const SectionLabel("Training Day Targets"),
