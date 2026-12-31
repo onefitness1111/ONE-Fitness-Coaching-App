@@ -12,7 +12,8 @@ import "../../../core/utils/package_expiry.dart";
 import "../../../core/utils/shown_entry_state.dart";
 import "../../../core/widgets/sessions_load_notice.dart";
 import "../../../core/supabase/supabase_service.dart";
-import "../../../core/widgets/expired_package_notice.dart";
+import "../../../core/utils/expired_package_dismiss.dart";
+import "dashboard_expired_package_notice.dart";
 import "../../../core/widgets/package_end_date_line.dart";
 import "../../../core/utils/session_low.dart";
 import "../../../core/web/portal_motion.dart";
@@ -78,7 +79,11 @@ class SessionsRemainingBadge extends ConsumerWidget {
     if (plan == null) {
       final expired = latestExpiredPackage(info, ref.watch(membershipPlansProvider));
       if (expired != null) {
-        return ExpiredPackageNotice(expired: expired, onBuy: onBuyPackage);
+        return DashboardExpiredPackageNotice(
+          expired: expired,
+          userId: expiredPackageDismissUserId(info.id),
+          onBuy: onBuyPackage,
+        );
       }
       if (slot == null) return const SizedBox.shrink();
       return const SizedBox.shrink();
