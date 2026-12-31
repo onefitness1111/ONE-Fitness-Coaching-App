@@ -173,8 +173,15 @@ struct ExerciseView: View {
                                     .padding(.bottom, 4)
                             }
                             if engine.reviewingLoggedSet {
-                                WatchPrimaryButton(title: "Re-log", height: logHeight) { store.logSet() }
-                                    .accessibilityLabel(relogSetLabel(engine))
+                                if engine.reviewValuesDifferFromLogged {
+                                    WatchPrimaryButton(title: "Re-Log Set", height: logHeight) { store.logSet() }
+                                        .accessibilityLabel(relogSetLabel(engine))
+                                } else {
+                                    WatchGhostButton(title: "Logged ✓", height: logHeight) {}
+                                        .opacity(0.55)
+                                        .disabled(true)
+                                        .accessibilityLabel("Logged")
+                                }
                             } else if engine.prescribedSetsComplete() && store.editingField == nil {
                                 WatchPrimaryButton(title: "Finish Workout", height: logHeight) { store.requestFinish() }
                             } else {
@@ -576,9 +583,9 @@ struct ExerciseView: View {
     private func relogSetLabel(_ engine: SessionEngine) -> String {
         let reps = repsText(engine)
         let weight = weightText(engine)
-        if weight == "—" { return "Re-log set, \(reps) reps" }
+        if weight == "—" { return "Re-Log Set, \(reps) reps" }
         let unit = engine.prefs.unit == .kg ? "kilograms" : "pounds"
-        return "Re-log set, \(reps) reps, \(weight) \(unit)"
+        return "Re-Log Set, \(reps) reps, \(weight) \(unit)"
     }
 
     private var showsBelowFold: Bool {

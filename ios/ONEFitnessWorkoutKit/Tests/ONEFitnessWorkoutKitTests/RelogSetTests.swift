@@ -38,6 +38,7 @@ final class RelogSetTests: XCTestCase {
         XCTAssertEqual(engine.setNum, 1)
         XCTAssertEqual(engine.currentDraft().reps, 8)
         XCTAssertEqual(engine.currentDraft().weightLbs, 40)
+        XCTAssertFalse(engine.reviewValuesDifferFromLogged)
         XCTAssertTrue(engine.restRunning)
     }
 
@@ -117,6 +118,32 @@ final class RelogSetTests: XCTestCase {
         XCTAssertEqual(restored.logged["bench"]?.values.filter(\.completed).count, 1)
         XCTAssertTrue(restored.pendingOps.contains { $0.field == "reps" && $0.value == 9 && $0.setNum == 1 })
         XCTAssertTrue(restored.restRunning)
+    }
+
+    func testUnchangedLoggedSetDoesNotRelogOrQueueAnEdit() {
+        let engine = engine()
+        let now = Date(timeIntervalSince1970: 1_788_100_450)
+        log(engine, reps: 8, weight: 40, now: now)
+        engine.markSynced()
+        engine.swipeBy(-1)
+        XCTAssertFalse(engine.reviewValuesDifferFromLogged)
+        XCTAssertFalse(engine.logSet(now: now.addingTimeInterval(4)))
+        XCTAssertTrue(engine.reviewingLoggedSet)
+        XCTAssertEqual(engine.logged["bench"]?[1]?.completedReps, 8)
+        XCTAssertEqual(engine.logged["bench"]?[1]?.completedWeight, 40)
+        XCTAssertTrue(engine.pendingOps.isEmpty)
+
+        engine.editReps(10)
+        XCTAssertTrue(engine.reviewValuesDifferFromLogged)
+        engine.editReps(8)
+        XCTAssertFalse(engine.reviewValuesDifferFromLogged)
+        engine.editWeightLbs(45)
+        XCTAssertTrue(engine.reviewValuesDifferFromLogged)
+        engine.editWeightLbs(40)
+        XCTAssertFalse(engine.reviewValuesDifferFromLogged)
+        XCTAssertFalse(engine.logSet(now: now.addingTimeInterval(6)))
+        XCTAssertTrue(engine.pendingOps.isEmpty)
+        XCTAssertTrue(engine.restRunning)
     }
 
     func testRelogRejectedWhenWorkoutIsNotActive() {

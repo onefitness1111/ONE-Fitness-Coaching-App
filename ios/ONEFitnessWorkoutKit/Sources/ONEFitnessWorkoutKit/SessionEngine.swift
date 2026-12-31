@@ -257,6 +257,27 @@ public final class SessionEngine: @unchecked Sendable {
         return logged[exercise.id]?[setNum]?.completed == true
     }
 
+    /// True when the open logged set's draft no longer matches what was saved.
+    /// Re-Log Set is offered only in that case.
+    public var reviewValuesDifferFromLogged: Bool {
+        guard reviewingLoggedSet, let exercise = currentExercise,
+              let set = logged[exercise.id]?[setNum] else { return false }
+        let draft = currentDraft()
+        if exercise.isUnilateral {
+            let loggedReps = side == .other ? set.otherSideReps : (set.firstSideReps ?? set.completedReps)
+            let loggedWeight = side == .other ? set.otherSideWeight : (set.firstSideWeight ?? set.completedWeight)
+            let loggedTime = side == .other ? (set.otherSideTime ?? set.completedTime) : (set.firstSideTime ?? set.completedTime)
+            return draft.reps != loggedReps
+                || draft.weightLbs != loggedWeight
+                || draft.time != loggedTime
+                || draft.distance != set.completedDistance
+        }
+        return draft.reps != set.completedReps
+            || draft.weightLbs != set.completedWeight
+            || draft.time != set.completedTime
+            || draft.distance != set.completedDistance
+    }
+
     /// Rest stays visible only on the live screen. A reviewed set covers it
     /// without stopping the countdown.
     public var showsRestScreen: Bool {
@@ -449,6 +470,8 @@ public final class SessionEngine: @unchecked Sendable {
     @discardableResult
     private func relogCurrentSet(now: Date) -> Bool {
         guard phase == .active, let exercise = currentExercise, let attempt else { return false }
+        // Unchanged values stay logged. Do not write the set or enqueue an edit.
+        if reviewingLoggedSet && !reviewValuesDifferFromLogged { return false }
         var draft = currentDraft()
         let kind = WorkoutRules.logKind(exercise)
         guard WorkoutRules.setIsValidCompletion(
