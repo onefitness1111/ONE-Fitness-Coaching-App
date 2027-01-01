@@ -1,3 +1,5 @@
+import "dart:async";
+
 import "package:flutter/material.dart";
 import "package:flutter/services.dart";
 import "package:flutter_riverpod/flutter_riverpod.dart";
@@ -429,6 +431,16 @@ class _NutritionTabState extends ConsumerState<NutritionTab> {
         final fresh = await SupabaseService.loadMeritBadgesFor(id);
         ref.read(earnedBadgesProvider.notifier).replaceForClient(id, fresh);
       } catch (_) {}
+      if (mounted) {
+        unawaited(
+          SuccessRipple.afterServer(
+            context,
+            confirmed: true,
+            event: SuccessRippleEvent.nutrition,
+            subtitle: item.name,
+          ),
+        );
+      }
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

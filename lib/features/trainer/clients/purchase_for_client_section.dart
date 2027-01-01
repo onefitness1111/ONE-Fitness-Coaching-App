@@ -607,12 +607,19 @@ class _PurchaseForClientSectionState extends ConsumerState<PurchaseForClientSect
         );
         if (!isProgramKind(plan.kind)) widget.onPlanAssigned(plan.id);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(plan.priceCents > 0
+          await SuccessRipple.afterServer(
+            context,
+            confirmed: true,
+            event: SuccessRippleEvent.purchase,
+            subtitle: plan.priceCents > 0
                 ? "${plan.name} given to ${widget.info.name} free of charge."
-                : "${plan.name} assigned to ${widget.info.name}."),
-          ));
-          widget.onBack();
+                : "${plan.name} assigned to ${widget.info.name}.",
+            details: [
+              SuccessRippleDetail("Plan", plan.name),
+              SuccessRippleDetail("Client", widget.info.name),
+            ],
+          );
+          if (mounted) widget.onBack();
         }
         return;
       }
@@ -684,15 +691,22 @@ class _PurchaseForClientSectionState extends ConsumerState<PurchaseForClientSect
         final receipt = result["receiptText"] as String?;
         final membership = plan.kind == PlanKind.membership;
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text(staffPurchaseSnack(
+          await SuccessRipple.afterServer(
+            context,
+            confirmed: true,
+            event: SuccessRippleEvent.purchase,
+            subtitle: staffPurchaseSnack(
               bankProcessing: false,
               planName: plan.name,
               clientName: widget.info.name,
               receipt: receipt,
-            )),
-          ));
-          widget.onBack();
+            ),
+            details: [
+              SuccessRippleDetail("Plan", plan.name),
+              SuccessRippleDetail("Client", widget.info.name),
+            ],
+          );
+          if (mounted) widget.onBack();
         }
         final noticeBody = staffClientNoticeBody(
           bankProcessing: false,
@@ -763,15 +777,22 @@ class _PurchaseForClientSectionState extends ConsumerState<PurchaseForClientSect
       final bank = result.bankProcessing;
       final membership = plan.kind == PlanKind.membership;
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(staffPurchaseSnack(
+        await SuccessRipple.afterServer(
+          context,
+          confirmed: true,
+          event: SuccessRippleEvent.purchase,
+          subtitle: staffPurchaseSnack(
             bankProcessing: bank,
             planName: plan.name,
             clientName: widget.info.name,
             receipt: result.receipt,
-          ))),
+          ),
+          details: [
+            SuccessRippleDetail("Plan", plan.name),
+            SuccessRippleDetail("Client", widget.info.name),
+          ],
         );
-        widget.onBack();
+        if (mounted) widget.onBack();
       }
       // The client is told every time they are charged. A bank debit that
       // is still processing is not described as received. Best-effort: a

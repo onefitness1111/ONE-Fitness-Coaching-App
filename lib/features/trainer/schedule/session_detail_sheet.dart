@@ -240,6 +240,19 @@ class _SessionDetailBodyState extends ConsumerState<_SessionDetailBody> {
           "slot": "${widget.slot}",
         }),
       );
+      if (mounted) {
+        await SuccessRipple.afterServer(
+          context,
+          confirmed: true,
+          event: SuccessRippleEvent.booking,
+          subtitle:
+              "${client.name} · ${niceDate(widget.date)} at ${fmtSlot(widget.slot)}",
+          details: [
+            SuccessRippleDetail("Client", client.name),
+            SuccessRippleDetail("Coach", trainerName),
+          ],
+        );
+      }
       if (planId == null && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -346,6 +359,19 @@ class _SessionDetailBodyState extends ConsumerState<_SessionDetailBody> {
             "slot": "${widget.slot}",
           }),
         );
+        if (mounted) {
+          await SuccessRipple.afterServer(
+            context,
+            confirmed: true,
+            event: SuccessRippleEvent.booking,
+            subtitle:
+                "${client.name} · ${niceDate(widget.date)} at ${fmtSlot(widget.slot)}",
+            details: [
+              SuccessRippleDetail("Client", client.name),
+              SuccessRippleDetail("Coach", trainerName),
+            ],
+          );
+        }
         return;
       }
     }

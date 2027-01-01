@@ -203,6 +203,9 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  shaders:
+    - shaders/soft_ripple.frag
+
   assets:
     - assets/images/logo.png
     - assets/images/share/

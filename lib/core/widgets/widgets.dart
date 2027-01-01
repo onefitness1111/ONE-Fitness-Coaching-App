@@ -72,4 +72,5 @@ export "status_dot.dart";
 export "sub_badge_icon.dart";
 export "swipeable_tab_view.dart";
 export "theme_mode_picker.dart";
+export "success_ripple.dart";
 export "tag.dart";

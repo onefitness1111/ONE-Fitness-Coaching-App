@@ -264,7 +264,21 @@ class _AddManualBookingBodyState extends ConsumerState<_AddManualBookingBody> {
       ref.read(allBookingsProvider.notifier).addBooking(saved);
       pokeDeviceCalendar(ref);
       if (!mounted) return;
+      final rootContext = Navigator.of(context, rootNavigator: true).context;
       Navigator.of(context).pop();
+      if (rootContext.mounted) {
+        await SuccessRipple.afterServer(
+          rootContext,
+          confirmed: true,
+          event: SuccessRippleEvent.booking,
+          subtitle:
+              "${_client!.name} · ${niceDate(dateIso)} at ${fmtSlot(slot)}",
+          details: [
+            SuccessRippleDetail("Client", _client!.name),
+            SuccessRippleDetail("Coach", coachName),
+          ],
+        );
+      }
     }
 
     // No plan covers this: charge a single session or book it free (the
@@ -358,7 +372,21 @@ class _AddManualBookingBodyState extends ConsumerState<_AddManualBookingBody> {
           pokeDeviceCalendar(ref);
         }
         if (!mounted) return;
+        final rootContext = Navigator.of(context, rootNavigator: true).context;
         Navigator.of(context).pop();
+        if (rootContext.mounted) {
+          await SuccessRipple.afterServer(
+            rootContext,
+            confirmed: true,
+            event: SuccessRippleEvent.booking,
+            subtitle:
+                "${_client!.name} · ${niceDate(dateIso)} at ${fmtSlot(slot)}",
+            details: [
+              SuccessRippleDetail("Client", _client!.name),
+              SuccessRippleDetail("Coach", coachName),
+            ],
+          );
+        }
         return;
       }
     }

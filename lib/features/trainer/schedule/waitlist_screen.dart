@@ -77,6 +77,14 @@ class _WaitlistScreenState extends ConsumerState<WaitlistScreen> {
         ));
         ref.read(allBookingsProvider.notifier).addBooking(saved);
         pokeDeviceCalendar(ref);
+        if (mounted) {
+          await SuccessRipple.afterServer(
+            context,
+            confirmed: true,
+            event: SuccessRippleEvent.booking,
+            subtitle: "${niceDate(w.date)} at ${fmtSlot(w.slot)}",
+          );
+        }
       }
       await SupabaseService.deleteWaitlistEntry(w.id);
       ref.read(waitlistProvider.notifier).remove(w.id);

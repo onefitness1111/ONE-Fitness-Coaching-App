@@ -1,3 +1,4 @@
+import "dart:async";
 import "dart:convert";
 import "dart:math" as math;
 
@@ -99,7 +100,7 @@ class _FoodLogSectionState extends ConsumerState<FoodLogSection> {
     return int.tryParse(targets.calories ?? "") ?? 0;
   }
 
-  Future<void> _save(FoodLog next) async {
+  Future<bool> _save(FoodLog next) async {
     final id = ref.read(clientInfoProvider).id;
     ref
         .read(clientRecordProvider.notifier)
@@ -110,8 +111,9 @@ class _FoodLogSectionState extends ConsumerState<FoodLogSection> {
         final fresh = await SupabaseService.loadMeritBadgesFor(id);
         ref.read(earnedBadgesProvider.notifier).replaceForClient(id, fresh);
       } catch (_) {}
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       final text = e.toString().replaceFirst("Exception: ", "");
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -120,6 +122,7 @@ class _FoodLogSectionState extends ConsumerState<FoodLogSection> {
           ),
         ),
       );
+      return false;
     }
   }
 
@@ -152,7 +155,17 @@ class _FoodLogSectionState extends ConsumerState<FoodLogSection> {
       log = log.rememberIngredient(picked.item);
     }
     if (picked.meal != null) log = log.rememberMeal(picked.meal!);
-    await _save(log);
+    final saved = await _save(log);
+    if (saved && mounted) {
+      unawaited(
+        SuccessRipple.afterServer(
+          context,
+          confirmed: true,
+          event: SuccessRippleEvent.nutrition,
+          subtitle: picked.item.name,
+        ),
+      );
+    }
   }
 
   /// Calories allotted to a meal row. Snacks and smoothies share one row, so

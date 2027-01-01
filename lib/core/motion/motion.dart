@@ -77,6 +77,18 @@ const motionFluidButton = Duration(milliseconds: 380);
 /// How long a success check stays visible before the control settles.
 const motionFluidSuccessHold = Duration(milliseconds: 720);
 
+/// Soft Ripple success: the glass wave leaving the tapped control.
+const motionRippleWave = Duration(milliseconds: 440);
+
+/// Soft Ripple success: the ring, then the check, drawing in.
+const motionRippleDraw = Duration(milliseconds: 420);
+
+/// Frequent logs (workout, meal) play a shorter ripple and leave on their own.
+const motionRippleBrief = Duration(milliseconds: 1200);
+
+/// Reduce Motion success: a simple fade onto the check.
+const motionRippleFade = Duration(milliseconds: 320);
+
 /// Swipe thumb gliding home after a short drag. Crisp ease-out, zero bounce.
 const motionSwipeSnap = Duration(milliseconds: 360);
 

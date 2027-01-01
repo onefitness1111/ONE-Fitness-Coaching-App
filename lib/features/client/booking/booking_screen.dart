@@ -5,7 +5,6 @@ import "package:flutter_riverpod/flutter_riverpod.dart";
 import "package:lucide_flutter/lucide_flutter.dart";
 import "../../../core/analytics/meta_events.dart";
 import "../../../core/calendar/device_calendar_sync.dart";
-import "../../../core/motion/booked_screen.dart";
 import "coach_profile_screen.dart";
 import "../../../core/navigation/local_back_stack.dart";
 import "../../../core/session/prompt_data.dart";
@@ -318,11 +317,16 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         "slot": slot,
       });
       if (mounted) {
-        await BookedScreen.show(
+        await SuccessRipple.afterServer(
           context,
-          when: "${niceDate(_date)} at ${fmtSlot(slot)}",
-          coach: t.displayTitle,
-          place: saved?.locationName ?? "",
+          confirmed: true,
+          event: SuccessRippleEvent.booking,
+          subtitle: "${niceDate(_date)} at ${fmtSlot(slot)}",
+          details: [
+            SuccessRippleDetail("Coach", t.displayTitle),
+            if ((saved?.locationName ?? "").trim().isNotEmpty)
+              SuccessRippleDetail("Place", saved!.locationName!),
+          ],
         );
       }
       _loadCredits();
@@ -970,11 +974,15 @@ class _BookingScreenState extends ConsumerState<BookingScreen> {
         });
         if (mounted) {
           final place = _pickLocation(pick)?.name ?? "";
-          await BookedScreen.show(
+          await SuccessRipple.afterServer(
             context,
-            when: "${niceDate(_date)} at ${fmtSlot(pick.slot)}",
-            coach: pick.trainer.displayTitle,
-            place: place,
+            confirmed: true,
+            event: SuccessRippleEvent.booking,
+            subtitle: "${niceDate(_date)} at ${fmtSlot(pick.slot)}",
+            details: [
+              SuccessRippleDetail("Coach", pick.trainer.displayTitle),
+              if (place.trim().isNotEmpty) SuccessRippleDetail("Place", place),
+            ],
           );
         }
         notifyClientAndCoach(
