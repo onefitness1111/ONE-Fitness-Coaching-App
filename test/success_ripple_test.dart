@@ -70,6 +70,11 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.byKey(SuccessRipple.overlayKey), findsOneWidget);
+      if (!successRippleHolds(event)) {
+        expect(find.text(successRippleTitle(event)), findsOneWidget);
+        expect(find.text("Saving workout"), findsNothing);
+        expect(find.text("Saving meal"), findsNothing);
+      }
       await tester.pump(const Duration(milliseconds: 900));
       expect(find.text(successRippleTitle(event)), findsOneWidget);
       if (successRippleHolds(event)) {

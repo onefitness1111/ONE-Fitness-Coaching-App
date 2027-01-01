@@ -120,7 +120,29 @@ void main() {
     await _save(tester, "ripple-booking.png");
   });
 
-  testWidgets("workout mid-ripple", (tester) async {
+  testWidgets("purchase mid-ripple", (tester) async {
+    await tester.binding.setSurfaceSize(const Size(390, 844));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(
+      _frame(
+        event: SuccessRippleEvent.purchase,
+        held: true,
+        light: false,
+        subtitle: "8 Semi-Private Sessions",
+        details: const [
+          SuccessRippleDetail("Package", "8 Semi-Private Sessions"),
+          SuccessRippleDetail("Client", "Sample Client"),
+          SuccessRippleDetail("Total", "\$400"),
+        ],
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    await _save(tester, "ripple-mid.png");
+  });
+
+  testWidgets("workout end state", (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -132,11 +154,13 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 180));
+    await tester.pump(const Duration(milliseconds: 920));
+    expect(find.text("Workout logged"), findsOneWidget);
+    expect(find.text("Saving workout"), findsNothing);
     await _save(tester, "ripple-workout.png");
   });
 
-  testWidgets("nutrition mid-ripple", (tester) async {
+  testWidgets("nutrition end state", (tester) async {
     await tester.binding.setSurfaceSize(const Size(390, 844));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -148,7 +172,9 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 180));
+    await tester.pump(const Duration(milliseconds: 920));
+    expect(find.text("Meal logged"), findsOneWidget);
+    expect(find.text("Saving meal"), findsNothing);
     await _save(tester, "ripple-nutrition.png");
   });
 }

@@ -4,6 +4,7 @@ import "dart:ui" as ui;
 
 import "package:flutter/foundation.dart";
 import "package:flutter/material.dart";
+import "package:flutter/rendering.dart";
 
 import "../motion/motion.dart";
 import "../motion/tactile_press.dart";
@@ -34,7 +35,9 @@ String successRippleTitle(SuccessRippleEvent event) {
   }
 }
 
-/// Present-tense title shown while the ripple is still crossing the card.
+/// Present-tense title for a held purchase or booking card, before it
+/// settles on the past tense. Workout and meal logs never use this: they
+/// play only after the save has already succeeded.
 String successRipplePendingTitle(SuccessRippleEvent event) {
   switch (event) {
     case SuccessRippleEvent.purchase:
@@ -42,9 +45,9 @@ String successRipplePendingTitle(SuccessRippleEvent event) {
     case SuccessRippleEvent.booking:
       return "Confirm booking";
     case SuccessRippleEvent.workout:
-      return "Saving workout";
+      return "Workout logged";
     case SuccessRippleEvent.nutrition:
-      return "Saving meal";
+      return "Meal logged";
   }
 }
 
@@ -286,7 +289,7 @@ class _SuccessRippleOverlayState extends State<SuccessRippleOverlay>
   }
 }
 
-class _SuccessCard extends StatelessWidget {
+class _SuccessCard extends StatefulWidget {
   const _SuccessCard({
     required this.event,
     required this.held,
@@ -312,11 +315,62 @@ class _SuccessCard extends StatelessWidget {
   static const _mute = Color(0xFF8B8A85);
 
   @override
+  State<_SuccessCard> createState() => _SuccessCardState();
+}
+
+class _SuccessCardState extends State<_SuccessCard> {
+  final _boundaryKey = GlobalKey();
+  ui.Image? _shot;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _capture());
+  }
+
+  @override
+  void didUpdateWidget(_SuccessCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_shot == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _capture());
+    }
+  }
+
+  void _capture() {
+    if (!mounted || _shot != null) return;
+    final boundary =
+        _boundaryKey.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+    if (boundary == null || !boundary.hasSize) return;
+    try {
+      final image = boundary.toImageSync(pixelRatio: 2);
+      setState(() => _shot = image);
+    } catch (_) {
+      // A missed snapshot falls back to the painted ring and bloom.
+    }
+  }
+
+  @override
+  void dispose() {
+    _shot?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final event = widget.event;
+    final held = widget.held;
+    final progress = widget.progress;
+    final reduced = widget.reduced;
+    final subtitle = widget.subtitle;
+    final details = widget.details;
+    final program = widget.program;
+    final onDone = widget.onDone;
     final wave = reduced
         ? 0.0
-        : motionLuxuryCurve.transform((progress / 0.28).clamp(0.0, 1.0));
-    final titleT = reduced
+        : motionLuxuryCurve.transform(
+            (progress / (held ? 0.28 : 0.36)).clamp(0.0, 1.0),
+          );
+    final titleT = reduced || !held
         ? 1.0
         : motionLuxuryCurve.transform(
             ((progress - 0.22) / 0.18).clamp(0.0, 1.0),
@@ -324,35 +378,36 @@ class _SuccessCard extends StatelessWidget {
     final ringT = reduced
         ? 1.0
         : motionLuxuryCurve.transform(
-            ((progress - (held ? 0.42 : 0.28)) / 0.22).clamp(0.0, 1.0),
+            ((progress - (held ? 0.42 : 0.34)) / 0.22).clamp(0.0, 1.0),
           );
     final checkT = reduced
         ? 1.0
         : motionLuxuryCurve.transform(
-            ((progress - (held ? 0.62 : 0.48)) / 0.22).clamp(0.0, 1.0),
+            ((progress - (held ? 0.62 : 0.54)) / 0.22).clamp(0.0, 1.0),
           );
     final title = titleT > 0.5
         ? successRippleTitle(event)
         : successRipplePendingTitle(event);
     final gold = AppColors.statusYellow;
+    final mark = held ? 72.0 : 56.0;
 
     final body = ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: 360),
       child: DecoratedBox(
         key: SuccessRipple.cardKey,
         decoration: BoxDecoration(
-          color: _card,
+          color: _SuccessCard._card,
           borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: _line),
+          border: Border.all(color: _SuccessCard._line),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+          padding: EdgeInsets.fromLTRB(20, held ? 18 : 16, 20, held ? 18 : 16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               SizedBox(
-                width: 72,
-                height: 72,
+                width: mark,
+                height: mark,
                 child: CustomPaint(
                   key: SuccessRipple.checkKey,
                   painter: _CheckRingPainter(
@@ -362,28 +417,28 @@ class _SuccessCard extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: held ? 12 : 8),
               Text(
                 title,
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 22,
+                  fontSize: held ? 22 : 20,
                   fontWeight: FontWeight.w800,
                   fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
                 ),
               ),
-              if (subtitle != null && subtitle!.trim().isNotEmpty) ...[
+              if (subtitle != null && subtitle.trim().isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text(
-                  subtitle!,
+                  subtitle,
                   textAlign: TextAlign.center,
-                  style: const TextStyle(color: _mute, fontSize: 14),
+                  style: const TextStyle(color: _SuccessCard._mute, fontSize: 14),
                 ),
               ],
               if (details.isNotEmpty) ...[
                 const SizedBox(height: 14),
-                const Divider(color: _line, height: 1),
+                const Divider(color: _SuccessCard._line, height: 1),
                 const SizedBox(height: 10),
                 for (final row in details)
                   Padding(
@@ -393,7 +448,10 @@ class _SuccessCard extends StatelessWidget {
                         Expanded(
                           child: Text(
                             row.label,
-                            style: const TextStyle(color: _mute, fontSize: 13),
+                            style: const TextStyle(
+                              color: _SuccessCard._mute,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                         Text(
@@ -447,13 +505,14 @@ class _SuccessCard extends StatelessWidget {
         borderRadius: BorderRadius.circular(22),
         child: Stack(
           children: [
-            body,
+            RepaintBoundary(key: _boundaryKey, child: body),
             if (!reduced && wave > 0 && wave < 1)
               Positioned.fill(
                 child: IgnorePointer(
                   child: _RippleGlass(
                     progress: wave,
                     program: program,
+                    shot: _shot,
                   ),
                 ),
               ),
@@ -466,10 +525,11 @@ class _SuccessCard extends StatelessWidget {
 
 /// Glass wave. Shader refraction on capable devices; blur and bloom elsewhere.
 class _RippleGlass extends StatelessWidget {
-  const _RippleGlass({required this.progress, this.program});
+  const _RippleGlass({required this.progress, this.program, this.shot});
 
   final double progress;
   final ui.FragmentProgram? program;
+  final ui.Image? shot;
 
   @override
   Widget build(BuildContext context) {
@@ -479,13 +539,13 @@ class _RippleGlass extends StatelessWidget {
         .toString()
         .contains("TestWidgetsFlutterBinding");
     final bloomOnly = CustomPaint(
-      painter: _RippleBloomPainter(progress: progress),
+      painter: _RippleBloomPainter(progress: progress, shot: shot),
       child: const SizedBox.expand(),
     );
     final fallback = inWidgetTest
         ? bloomOnly
         : CustomPaint(
-            painter: _RippleBloomPainter(progress: progress),
+            painter: _RippleBloomPainter(progress: progress, shot: shot),
             child: BackdropFilter(
               filter: ui.ImageFilter.blur(
                 sigmaX: 7 * (1.0 - progress * 0.4),
@@ -508,7 +568,7 @@ class _RippleGlass extends StatelessWidget {
       return BackdropFilter(
         filter: ui.ImageFilter.shader(shader),
         child: CustomPaint(
-          painter: _RippleBloomPainter(progress: progress),
+          painter: _RippleBloomPainter(progress: progress, shot: shot),
           child: const SizedBox.expand(),
         ),
       );
@@ -519,38 +579,65 @@ class _RippleGlass extends StatelessWidget {
 }
 
 class _RippleBloomPainter extends CustomPainter {
-  const _RippleBloomPainter({required this.progress});
+  const _RippleBloomPainter({required this.progress, this.shot});
 
   final double progress;
+  final ui.Image? shot;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-    final origin = Offset(size.width / 2, size.height * 0.86);
-    final radius = ui.lerpDouble(28, size.longestSide * 1.05, progress)!;
-    final fade = (1.0 - progress * 0.55).clamp(0.0, 1.0);
+    final origin = Offset(size.width / 2, size.height * 0.38);
+    final maxRadius = size.shortestSide * 0.46;
+    final radius = ui.lerpDouble(28, maxRadius, progress)!;
+    final fade = (1.0 - progress * 0.2).clamp(0.0, 1.0);
+    final image = shot;
+    if (image != null) {
+      // Magnify the card inside the ring so the receipt bends like glass.
+      canvas.save();
+      canvas.clipPath(
+        Path()..addOval(Rect.fromCircle(center: origin, radius: radius - 2)),
+      );
+      final scale = 1.0 + 0.22 * (1.0 - progress * 0.4);
+      canvas.translate(origin.dx, origin.dy);
+      canvas.scale(scale);
+      canvas.translate(-origin.dx, -origin.dy);
+      paintImage(
+        canvas: canvas,
+        rect: Offset.zero & size,
+        image: image,
+        fit: BoxFit.fill,
+        filterQuality: FilterQuality.low,
+      );
+      canvas.restore();
+    }
     final bloom = Paint()
       ..shader = ui.Gradient.radial(
         origin,
         radius,
         [
-          Colors.white.withValues(alpha: 0.78 * fade),
-          Colors.white.withValues(alpha: 0.34 * fade),
+          Colors.white.withValues(alpha: 0.28 * fade),
+          Colors.white.withValues(alpha: 0.10 * fade),
           Colors.white.withValues(alpha: 0),
         ],
-        const [0.0, 0.42, 1.0],
+        const [0.0, 0.62, 1.0],
       );
     canvas.drawCircle(origin, radius, bloom);
     final ring = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3
-      ..color = Colors.white.withValues(alpha: 0.85 * fade);
+      ..strokeWidth = 4
+      ..color = Colors.white.withValues(alpha: 0.98 * fade);
     canvas.drawCircle(origin, radius, ring);
+    final lens = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 10
+      ..color = Colors.white.withValues(alpha: 0.22 * fade);
+    canvas.drawCircle(origin, (radius - 8).clamp(0, radius), lens);
   }
 
   @override
   bool shouldRepaint(_RippleBloomPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+      oldDelegate.progress != progress || oldDelegate.shot != shot;
 }
 
 class _CheckRingPainter extends CustomPainter {
