@@ -51,13 +51,20 @@ class _WaitlistOfferBannerState extends ConsumerState<WaitlistOfferBanner> {
         ref.read(openSpotsProvider.notifier).ready(await SupabaseService.loadOpenSpots());
       } catch (_) {}
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(booked
-                ? "Booked — see you there."
-                : "No problem — we've offered it to the next person."),
-          ),
-        );
+        if (booked) {
+          await SuccessRipple.afterServer(
+            context,
+            confirmed: true,
+            event: SuccessRippleEvent.booking,
+            subtitle: "See you there.",
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("No problem — we've offered it to the next person."),
+            ),
+          );
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst("Exception: ", ""));

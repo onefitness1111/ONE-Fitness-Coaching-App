@@ -466,6 +466,14 @@ class _AdvancedBookingScreenState extends ConsumerState<AdvancedBookingScreen> {
       _busy = false;
       _step = "summary";
     });
+    if (booked > 0 && mounted) {
+      await SuccessRipple.afterServer(
+        context,
+        confirmed: true,
+        event: SuccessRippleEvent.booking,
+        subtitle: "$booked session${booked == 1 ? "" : "s"} booked",
+      );
+    }
   }
 
   @override

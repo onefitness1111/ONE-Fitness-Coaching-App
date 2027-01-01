@@ -14,6 +14,7 @@ import "../../../core/motion/tactile_press.dart";
 import "../../../core/widgets/card_primary_button.dart";
 import "../../../core/widgets/app_card.dart";
 import "../../../core/widgets/billing_address_form.dart";
+import "../../../core/widgets/success_ripple.dart";
 import "../../../data/providers/client_providers.dart";
 import "../../../data/providers/dashboard_extras.dart";
 import "../../../data/providers/platform_settings_provider.dart";
@@ -205,11 +206,17 @@ class _PackageRenewalCardState extends ConsumerState<PackageRenewalCard> {
             dismissedEntryKey: offer.entryKey,
           )).toList(),
         ));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(renewalConfirmedSentence(
+    await SuccessRipple.afterServer(
+      context,
+      confirmed: true,
+      event: SuccessRippleEvent.purchase,
+      subtitle: renewalConfirmedSentence(
         bankProcessing: result.bankProcessing,
         amount: renewalMoney(offer.chargeCents),
-      ))),
+      ),
+      details: [
+        SuccessRippleDetail("Package", offer.planName),
+      ],
     );
   }
 

@@ -487,6 +487,15 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       _sessionStarted = false;
     });
     _writePlace();
+    if (mounted) {
+      unawaited(
+        SuccessRipple.afterServer(
+          context,
+          confirmed: true,
+          event: SuccessRippleEvent.workout,
+        ),
+      );
+    }
   }
 
   Future<void> _openSingleTimer(ProgramDay day, SavedProgram prog) async {
@@ -538,6 +547,15 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       _sessionStarted = false;
     });
     _writePlace();
+    if (mounted) {
+      unawaited(
+        SuccessRipple.afterServer(
+          context,
+          confirmed: true,
+          event: SuccessRippleEvent.workout,
+        ),
+      );
+    }
   }
 
   @override
@@ -1997,6 +2015,15 @@ class _SessionLoggerViewState extends State<SessionLoggerView> with WidgetsBindi
       _restSecondsLeft = null;
     });
     _writePlace();
+    if (mounted) {
+      unawaited(
+        SuccessRipple.afterServer(
+          context,
+          confirmed: true,
+          event: SuccessRippleEvent.workout,
+        ),
+      );
+    }
   }
 
   double? _previousCompletedWeight(ExercisePrescription exercise, int setNum) {

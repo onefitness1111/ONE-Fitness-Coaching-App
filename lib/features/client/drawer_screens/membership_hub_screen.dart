@@ -299,6 +299,14 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
                 plans: [...i.plans.where((e) => e.planId != plan.id), enrollment],
               ),
             );
+        if (mounted) {
+          await SuccessRipple.afterServer(
+            context,
+            confirmed: true,
+            event: SuccessRippleEvent.purchase,
+            subtitle: plan.name,
+          );
+        }
       } else {
         // Which tenders are offered depends on the product type, not a
         // global setting: a membership takes card/debit/ACH, a package also
@@ -351,17 +359,25 @@ class _MembershipHubScreenState extends ConsumerState<MembershipHubScreen> {
         );
         final membership = plan.kind == PlanKind.membership;
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(clientPurchaseSnack(
-            bankProcessing: result.bankProcessing,
-            membership: membership,
-            receipt: result.receipt,
-          ))),
-        );
+          await SuccessRipple.afterServer(
+            context,
+            confirmed: true,
+            event: SuccessRippleEvent.purchase,
+            subtitle: result.bankProcessing
+                ? clientPurchaseSnack(
+                    bankProcessing: true,
+                    membership: membership,
+                    receipt: result.receipt,
+                  )
+                : plan.name,
+            details: [
+              SuccessRippleDetail("Plan", plan.name),
+            ],
+          );
         }
         final activated = await _waitForActivation(clientId, plan.id);
         if (activated) widget.onPurchased?.call();
-        if (mounted) {
+        if (mounted && !activated) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(clientPurchaseFollowUp(
